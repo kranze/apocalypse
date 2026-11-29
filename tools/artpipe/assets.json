@@ -1,0 +1,13 @@
+{
+  "bett_doppel":    {"kind": "sprite", "width_m": 1.6, "height_m": 2.0},
+  "kuechenzeile":   {"kind": "sprite", "width_m": 3.0, "height_m": 0.6},
+  "sofa":           {"kind": "sprite", "width_m": 2.0, "height_m": 0.9},
+  "kuehlschrank":   {"kind": "sprite", "width_m": 0.6, "height_m": 0.65},
+  "tisch_stuehle":  {"kind": "sprite", "width_m": 1.6, "height_m": 1.4, "keep_aspect": true},
+  "kleiderschrank": {"kind": "sprite", "width_m": 1.5, "height_m": 0.6},
+  "figur_a":        {"kind": "sprite", "width_m": 0.5, "height_m": 0.5, "keep_aspect": true},
+  "figur_b":        {"kind": "sprite", "width_m": 0.5, "height_m": 0.5, "keep_aspect": true},
+  "auto":           {"kind": "sprite", "width_m": 1.8, "height_m": 4.2},
+  "boden_holz":     {"kind": "texture", "tile_m": 2.0},
+  "boden_gras":     {"kind": "texture", "tile_m": 2.0}
+}

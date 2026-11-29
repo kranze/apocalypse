@@ -235,7 +235,16 @@ Issue-Workflow existiert ohnehin schon.
   Erzeugung mit **Grok**, **Nachbearbeitungs-Pipeline** (Hintergrund entfernen,
   skalieren, Palette reduzieren, Sprite-Sheets packen).
 - Heavy Content bleibt abstrahiert wie in v1.
-- **[OFFEN]** Kachelgröße und Stil.
+- **Entschieden (2026-11-29): gezeichneter Stil, keine Pixel-Art.** Raster
+  0,25 m; Assets werden mit **32 px je Kachel (128 px/m)** erstellt.
+  Standardansicht herausgezoomt mit ca. 10–16 px je Kachel (20–40 m Sicht),
+  Zoom von ca. 50 m Überblick bis ca. 8 m Nahsicht, Herunterskalieren per
+  Mipmaps.
+- Nicht pro Kachel zeichnen: Böden als großflächige Texturen, Wände als
+  Auto-Tiles, Möbel/Autos/Figuren als ein Sprite über mehrere Kacheln
+  (z. B. Doppelbett 1,6 × 2,0 m = 205 × 256 px).
+- Grok-Rohbilder werden in der Pipeline auf diese Zielgröße gerechnet; eine
+  spätere Änderung der Auflösung erfordert nur einen neuen Pipeline-Lauf.
 
 ---
 
@@ -281,7 +290,7 @@ gemeinsame Schnittstelle. Grok-API-Details und Bildrechte vor Einsatz prüfen.
 3. ~~Engine für die lokale Szene~~ → **Phaser 4** (§10)
 4. ~~Große Gebäude~~ → **zugänglicher Kern, Rest verschlossen** (§4)
 5. **Strategische Karte** – Leaflet behalten oder in Phaser? (§3.3)
-6. **Grafikstil** – Kachelgröße, Pixel-Art vs. gezeichnet (§8), erst nach Szene-Gate.
+6. ~~Grafikstil~~ → **gezeichnet, 32 px je 0,25-m-Kachel** (§8)
 7. **Kanon-Review** – wer, wie oft (§7.1).
 8. **Startregion** – frei wählbar oder festes Testviertel (Straße des Besitzers)?
 
