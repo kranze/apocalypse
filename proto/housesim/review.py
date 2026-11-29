@@ -4,7 +4,8 @@ Jede vom LLM vorgeschlagene, vom Sim-Kern validierte und im Spiel vorlaeufig gue
 landet in ``proto/housesim/review/pending.jsonl`` (gitignored): Vorschlag, ausloesende Eingabe,
 Ergebnis. Ein Mensch prueft und legt Werte fest:
 
-    python -m proto.housesim.review list [--all]
+    python -m proto.housesim.review list [--all]        (Aktionsvorschlaege und Luecken getrennt)
+    python -m proto.housesim.review gap-issue <id>      (Markdown-Entwurf, KEIN gh issue create)
     python -m proto.housesim.review show <id>
     python -m proto.housesim.review accept <id> [--as <neue_id>]   -> actions/<id>.json (Kanon)
     python -m proto.housesim.review reject <id>
@@ -12,6 +13,12 @@ Ergebnis. Ein Mensch prueft und legt Werte fest:
 
 Die Liste wird nie vom Spiel gelesen: sie beeinflusst keine laufende Sitzung. Erst die Aufnahme in
 den Kanon (Datei in ``actions/``) wirkt - in der NAECHSTEN Sitzung.
+
+Luecken (#61): Wuensche, fuer die es weder Aktion noch Wirkung gibt, landen als Eintrag
+``kind: gap`` in derselben Datei (Wunsch, Begruendung, ausloesende Eingabe, Spielstand-Kontext,
+Einordnung ``missing`` = item|source|effect|state|unclear - vom LLM vorgeschlagen, nur Hinweis).
+Gleicher Wunsch -> ``uses`` wird hochgezaehlt, kein Duplikat. Eintraege ohne ``kind`` sind
+Aktionsvorschlaege (aeltere Dateien).
 """
 from __future__ import annotations
 
@@ -19,6 +26,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -73,6 +81,27 @@ class ReviewList:
         self._save(entries)
         return e
 
+    def add_gap(self, gap, trigger, context=None, seed=None, session=None, turn=None):
+        """Luecke aufnehmen (oder zaehlen, wenn derselbe Wunsch schon offen ist)."""
+        entries = self.load()
+        key = _gap_key(gap["wish"])
+        for e in entries:
+            if e.get("kind") == "gap" and e["status"] == "pending" and e["gap_key"] == key:
+                e["uses"] = e.get("uses", 1) + 1
+                e["triggers"] = (e.get("triggers", []) + [trigger[:200]])[-5:]
+                self._save(entries)
+                return e
+        e = {"id": f"r{len(entries) + 1:04d}", "kind": "gap",
+             "ts": datetime.now().isoformat(timespec="seconds"), "status": "pending",
+             "gap_key": key, "seed": seed, "session": session, "turn": turn,
+             "wish": gap["wish"][:200], "why": str(gap.get("why") or "")[:200],
+             "missing": gap.get("missing") if gap.get("missing") in GAP_KINDS else "unclear",
+             "trigger": trigger[:300], "triggers": [trigger[:200]], "uses": 1,
+             "context": dict(context or {})}
+        entries.append(e)
+        self._save(entries)
+        return e
+
     # -- Entscheidungen
     def _update(self, rid, **kw):
         entries = self.load()
@@ -87,6 +116,8 @@ class ReviewList:
         e = self.get(rid)
         if e["status"] != "pending":
             raise ValueError(f"{rid} ist bereits {e['status']}")
+        if e.get("kind") == "gap":
+            raise ValueError(f"{rid} ist eine Luecke, kein Aktionsentwurf (gap-issue / reject)")
         d = copy.deepcopy(e["definition"])
         if new_id:
             d["id"] = new_id
@@ -112,6 +143,8 @@ class ReviewList:
         """Definition in einer temporaeren JSON-Datei bearbeiten; gespeichert wird nur eine
         erneut validierte Fassung. Rueckgabe (ok, Gruende)."""
         e = self.get(rid)
+        if e.get("kind") == "gap":
+            return False, ["Luecken lassen sich nicht bearbeiten"]
         self.dir.mkdir(parents=True, exist_ok=True)
         tmp = self.dir / f"edit_{rid}.json"
         tmp.write_text(json.dumps(e["definition"], ensure_ascii=False, indent=2) + "\n",
@@ -132,6 +165,40 @@ class ReviewList:
             tmp.unlink(missing_ok=True)
 
 
+GAP_KINDS = ("item", "source", "effect", "state", "unclear")
+GAP_KIND_DE = {"item": "Gegenstand/Typ", "source": "Datenquelle", "effect": "Wirkungsart",
+               "state": "Objektzustand", "unclear": "unklar"}
+
+
+def _gap_key(wish):
+    return re.sub(r"[^a-z0-9äöüß ]", "", wish.lower()).strip()
+
+
+def gap_issue_draft(e):
+    """Markdown-Entwurf fuer ein GitHub-Issue. Gibt nur TEXT zurueck - legt nichts an."""
+    ctx = e.get("context", {})
+    miss = e.get("missing", "unclear")
+    lines = [f"# v2-Proto: Luecke - {e['wish']}", "",
+             "## Anlass",
+             f"Wunsch des Spielers: \u201e{e['wish']}\u201c. Der Planer fand weder eine Aktion noch "
+             f"eine passende Wirkung/Datenquelle (gemeldet {e.get('uses', 1)}x).", "",
+             f"Begruendung des Planers: {e.get('why') or '-'}", "",
+             "## Einordnung (Hinweis des LLM, ungeprueft)",
+             f"Es fehlt vermutlich: **{miss}** ({GAP_KIND_DE.get(miss, miss)}).", "",
+             "## Ausloesende Eingabe(n)"]
+    lines += [f"- \u201e{t}\u201c" for t in e.get("triggers", [e["trigger"]])]
+    lines += ["", "## Spielstand-Kontext (erste Meldung)"]
+    lines += [f"- {k}: {v}" for k, v in sorted(ctx.items())] or ["- (keiner)"]
+    lines += ["", f"Seed {e.get('seed')}, Sitzung {e.get('session')}, Zug {e.get('turn')}, "
+              f"Review-Eintrag {e['id']}.", "",
+              "## Akzeptanzkriterien",
+              "- [ ] Entscheidung: neue Datenquelle / Wirkung / Gegenstand / Zustand oder bewusst nicht umsetzen",
+              "- [ ] Eisernes Prinzip: Ergebnisse nur aus Daten und Sim-Kern, das LLM erfindet nichts",
+              "- [ ] Tests ohne Netz (Fake-LLM), Gesamtsuite gruen", "",
+              "Label: `v2-proto`"]
+    return "\n".join(lines)
+
+
 def _default_editor(path):
     ed = os.environ.get("VISUAL") or os.environ.get("EDITOR") or \
         ("notepad" if os.name == "nt" else "vi")
@@ -139,7 +206,15 @@ def _default_editor(path):
 
 
 # ------------------------------------------------------------------ CLI
+def _brief_gap(e):
+    return (f"{e['id']}  [{e['status']:8s}]  Lücke ({GAP_KIND_DE.get(e.get('missing'), '?')}): "
+            f"{e['wish'][:60]}  (x{e.get('uses', 1)}, seed {e.get('seed')}) "
+            f"<- \"{e['trigger'][:50]}\"")
+
+
 def _brief(e):
+    if e.get("kind") == "gap":
+        return _brief_gap(e)
     d = e["definition"]
     return (f"{e['id']}  [{e['status']:8s}]  {d['id']:28s} {d['name']}  "
             f"(x{e.get('uses', 1)}, seed {e.get('seed')}) <- \"{e['trigger'][:50]}\"")
@@ -153,6 +228,7 @@ def main(argv=None, out=print, editor=None, review=None):
     ls.add_argument("--all", action="store_true", help="auch angenommene/abgelehnte")
     for c in ("show", "reject", "edit"):
         sub.add_parser(c).add_argument("id")
+    sub.add_parser("gap-issue").add_argument("id")
     ac = sub.add_parser("accept")
     ac.add_argument("id")
     ac.add_argument("--as", dest="new_id", default=None)
@@ -161,16 +237,36 @@ def main(argv=None, out=print, editor=None, review=None):
     try:
         if a.cmd == "list":
             es = [e for e in rv.load() if a.all or e["status"] == "pending"]
-            for e in es:
-                out(_brief(e))
+            acts = [e for e in es if e.get("kind") != "gap"]
+            gaps = [e for e in es if e.get("kind") == "gap"]
             if not es:
                 out("keine offenen Eintraege")
+                return 0
+            out("Aktionsvorschläge:")
+            for e in acts:
+                out("  " + _brief(e))
+            if not acts:
+                out("  (keine)")
+            out("Lücken:")
+            for e in gaps:
+                out("  " + _brief(e))
+            if not gaps:
+                out("  (keine)")
         elif a.cmd == "show":
             e = rv.get(a.id)
             out(_brief(e))
             out("ausloesend: " + " | ".join(e.get("triggers", [e["trigger"]])))
-            out("Ergebnis: " + json.dumps(e["result"], ensure_ascii=False))
-            out(json.dumps(e["definition"], ensure_ascii=False, indent=2))
+            if e.get("kind") == "gap":
+                out("Begründung: " + e.get("why", ""))
+                out("Kontext: " + json.dumps(e.get("context", {}), ensure_ascii=False))
+            else:
+                out("Ergebnis: " + json.dumps(e["result"], ensure_ascii=False))
+                out(json.dumps(e["definition"], ensure_ascii=False, indent=2))
+        elif a.cmd == "gap-issue":
+            e = rv.get(a.id)
+            if e.get("kind") != "gap":
+                raise ValueError(f"{a.id} ist keine Lücke")
+            out(gap_issue_draft(e))
         elif a.cmd == "accept":
             out(f"uebernommen -> {rv.accept(a.id, a.new_id)}")
         elif a.cmd == "reject":

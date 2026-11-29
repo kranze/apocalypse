@@ -1,0 +1,46 @@
+{
+  "id": "call_number",
+  "name": "Jemanden anrufen",
+  "beschreibung": "Mit dem Handy eine Nummer aus den Kontakten wählen (Notruf, Familie, Arbeit, Freunde, Nachbarn, Nummer aus einer Nachricht oder unbekannte Nummer). Das Ergebnis kommt nur aus den Datenquellen; eine lebende Antwort gibt es nicht.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "ziel": {
+      "typ": "enum",
+      "werte": [
+        "emergency",
+        "family:Mama",
+        "family:Papa",
+        "family:Schwester",
+        "work",
+        "friend",
+        "neighbour",
+        "number:sig_funk_1",
+        "number:sig_funk_2",
+        "number:sig_funk_3",
+        "unknown"
+      ],
+      "default": "emergency"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "hat_item",
+      "item": "phone"
+    },
+    {
+      "art": "ressource",
+      "ressource": "phone_battery",
+      "min": 0.02
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "info",
+      "params": {
+        "source": "call",
+        "query": "$ziel"
+      }
+    }
+  ]
+}

@@ -87,6 +87,34 @@ aus `app/data/news_fragments.json` (Auswahl wie `online.pick_news`); neu `data/p
 (je Seed eine Variante je Kategorie Familie/Gruppe/Arbeit; ab Tag 2-3 mit Netz ein Lebenszeichen)
 und `data/outside_view.json` (Fensterblick). `app/` ist unverändert (nur lesend importiert).
 
+### Datenquellen (`sources.SOURCES`)
+
+`info(source, query)` liest nur aus diesen Quellen; jede nennt Dauer (Minuten), ob sie ein Handy bzw.
+Fenster braucht und welche Abfragen erlaubt sind. Das LLM kann keine Quelle hinzufügen (neue Quelle =
+Mod zwischen Sitzungen).
+
+| Quelle | Abfrage | Inhalt |
+|---|---|---|
+| `phone_status`, `network` | `status` | Akku, Netzlage (v1-Timeline) |
+| `phone_messages` | `unread`/`all` | `data/phone_messages.json`, je Seed; Lebenszeichen ab Tag 2-3 mit Netz |
+| `news` | `latest` | v1-Fragmente (`app/data/news_fragments.json`) |
+| `window_view` | `view` | `data/outside_view.json` nach Tag |
+| `clock` | `now` | Uhrzeit, Tageslicht |
+| `call` (#61) | Zielklasse | `data/call_outcomes.json` |
+
+**`call`**: Ziele sind eine feste Klasse: `emergency`, `family:<Name>` (Namen aus `phone_messages.json`),
+`work`, `friend`, `neighbour`, `number:<id>` (nur Nummern aus bereits gelesenen Nachrichten) und
+`unknown`. Das LLM wählt nur aus `excerpt["contacts"]` oder `unknown`; ein erfundenes Ziel wird
+statisch (Definition) bzw. beim Ausführen (unbekannte Nummer) abgelehnt. Der Sim-Kern wählt die erste
+passende Regel der Zielklasse aus Mobilfunk-Timeline (`cellular`; unter 0,05 immer „Kein Netz.“), Tag
+und Uhrzeit und zieht den Ausgang mit `Random(seed|call|ziel|Anrufnummer)`. Dauer (1-5 min) und
+Akkuverbrauch (Online-Rate) buchen sich über `sim.phone_use`, nur mit Handy und Akku. Es gibt nie eine
+lebende Antwort (`answered` ist immer false); Mailbox-Ansagen sind Datentext. Beispiel Tag 0 mit Netz:
+Bandansage wegen Überlastung / Warteschleife / Abbruch, danach zunehmend Freizeichen ohne Antwort oder
+„Netz nicht verfügbar“. `sources.lifesign_hook` ist der (derzeit leere) Platzhalter für spätere
+Lebenszeichen (Funkschuld). Kanon-Aktion: `actions/call_number.json` (Parameter `ziel`); für Tests
+ausblendbar (`hide_actions`), das LLM kann sie dann selbst als Definition vorschlagen.
+
 ## 4. Lebenszyklus canon / provisional
 
 1. Planer findet eine passende Aktion (`excerpt["actions"]`) und nennt `action_id` + Argumente, oder
@@ -101,6 +129,23 @@ und `data/outside_view.json` (Fensterblick). `app/` ist unverändert (nur lesend
 6. Mensch: `python -m proto.housesim.review list|show <id>|accept <id> [--as <id>]|reject <id>|edit <id>`.
    `accept` schreibt `actions/<id>.json` (herkunft canon) und gilt ab der **nächsten** Sitzung.
    `edit` öffnet den Editor und validiert erneut. Das Spiel liest die Liste nie.
+
+### Lücken in der Review-Liste (#61)
+
+Wünsche ohne passende Aktion/Wirkung meldet der Planer als `gaps` (`wish`, `why`, `missing`).
+`missing` ist die Einordnung, was fehlt: `item` (Gegenstand/Typ), `source` (Datenquelle), `effect`
+(Wirkungsart), `state` (Objektzustand) oder `unclear`; das LLM schlägt sie vor, sie ist nur Hinweis
+(unbekannte Werte werden zu `unclear`). Jede Lücke landet zusätzlich in `review/pending.jsonl` als
+`kind: gap` mit Wunsch, Begründung, auslösender Eingabe, Spielstand-Kontext (Zeit, Ort, Akku, Netz,
+Bedürfnisse), Seed/Sitzung/Zug. Derselbe Wunsch (Normalisierung: Kleinschrift, ohne Satzzeichen) wird
+nur gezählt (`uses`, die letzten 5 Eingaben bleiben). Das Spiel liest die Liste nie.
+
+- `python -m proto.housesim.review list` zeigt „Aktionsvorschläge“ und „Lücken“ getrennt.
+- `... review gap-issue <id>` gibt einen Markdown-Entwurf für ein GitHub-Issue **nur aus**; es wird
+  nie `gh issue create` aufgerufen (Mensch entscheidet, ob daraus ein Issue wird).
+- `accept`/`edit` gelten nur für Aktionsvorschläge; Lücken lassen sich `reject`en.
+- Typischer Weg einer Lücke: Mensch liest die Liste, öffnet ein Issue, ein Mod ergänzt Quelle/Wirkung,
+  danach genügt ein Kanon-JSON (z. B. `call_number` entstand so aus der Lücke „Notruf wählen“).
 
 ## 5. Determinismus, Replay
 

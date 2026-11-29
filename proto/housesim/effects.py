@@ -392,7 +392,9 @@ class DrainE(Effect):
 class InfoE(Effect):
     name = "info"
     doc = ("liefert Information AUS DATENQUELLEN (" + ", ".join(sorted(SRC.SOURCES))
-           + "); Zeit/Akku bucht die Quelle; nie LLM-Text als Fakt")
+           + "); Zeit/Akku bucht die Quelle; nie LLM-Text als Fakt. Quelle call: query = Ziel "
+           "(emergency|family:<Name>|work|friend|neighbour|number:<id>|unknown); Ergebnis nur "
+           "aus Daten, nie eine lebende Antwort")
     params = {"source": dict(t="enum", values=tuple(sorted(SRC.SOURCES))),
               "query": dict(t="str", req=False)}
 
@@ -403,6 +405,15 @@ class InfoE(Effect):
         if not is_ref(p["source"]) and "query" in p and not is_ref(p["query"]):
             if p["query"] not in SRC.SOURCES[p["source"]]["queries"]:
                 return f"info: Abfrage {p['query']!r} fuer {p['source']} nicht erlaubt"
+        if p.get("source") == "call":
+            q = p.get("query")
+            if q is None:
+                return "info: call braucht ein Ziel (query)"
+            if is_ref(q):
+                vals = ((decl or {}).get(q[1:]) or {}).get("werte", [])
+                bad = [v for v in vals if v not in SRC.SOURCES["call"]["queries"]]
+                if bad:
+                    return f"info: ungueltige Anrufziele {bad}"
         return None
 
     def check_state(self, p, sim):
@@ -414,10 +425,20 @@ class InfoE(Effect):
                 return "der Akku des Handys ist leer"
         if spec.get("window") and not SRC.has_window(sim):
             return "hier gibt es kein Fenster"
+        if p["source"] == "call":
+            return SRC.call_known(sim, p.get("query"))
         return None
 
     def apply(self, p, sim):
         spec = SRC.SOURCES[p["source"]]
+        if spec.get("dynamic"):         # Dauer/Akku haengen vom Ausgang ab (Anruf)
+            data, why = SRC.fetch(sim, p["source"], p.get("query"))
+            if why:
+                return fail(why)
+            r = sim.phone_use(data["minutes"])
+            if not r.ok:
+                return r
+            return ok(data["minutes"], source=p["source"], data=data)
         if spec.get("phone"):
             r = sim.phone_use(spec["minutes"])
             if not r.ok:
@@ -460,6 +481,8 @@ class InfoE(Effect):
             return [f"Draußen ({d['light']}): {d['text']}"]
         if src == "clock":
             return [f"Es ist {d['clock']} ({d['light']})."]
+        if src == "call":
+            return [d["wahl"], d["text"]]
         return []
 
 

@@ -25,6 +25,7 @@ from pathlib import Path
 from . import actions as ACT
 from . import items as IT
 from . import review as REV
+from . import sources as SRC
 from .execute import describe, run_plan
 from .intent import get_planner, interpret
 from .names import (DE_ITEM, DE_OTYPE, HUNGER, SLEEPY, THIRST, de, de_text,  # noqa: F401
@@ -395,6 +396,15 @@ class Game:
         except (EOFError, KeyboardInterrupt):
             return "n"
 
+    def _gap_context(self):
+        s = self.sim
+        net = SRC.network(s)
+        return {"zeit": clock(s.t), "ort": room(s, s.pos), "handy": s.phone_reachable(),
+                "akku": round(s.devices["phone"]["battery"], 2),
+                "netz_online": net["online"], "mobilfunk": net["cellular"],
+                "hunger": round(s.hunger, 2), "durst": round(s.thirst, 2),
+                "schlaf": round(s.sleep_need, 2)}
+
     def play(self, text):
         sim = self.sim
         self.turn += 1
@@ -443,6 +453,8 @@ class Game:
         self.decisions += 1 if out.calls else 0
         for g in plan.gaps:
             self.gaps.append(g["wish"])
+            self.review.add_gap(g, text, self._gap_context(), seed=self.seed,
+                                session=self.log_path.name, turn=self.turn)
 
         ev = events(sim, out)
         sep = "\n" if any(c.prim == "action" for c in out.calls) else " "

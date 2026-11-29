@@ -116,6 +116,7 @@ class Sim:
         self.devices = {"phone": {"battery": C.DEVICE_START_CHARGE}}
         self.phone_seen = set()                          # gelesene Telefon-Nachrichten
         self.news_read = set()                           # gelesene Nachrichten-Fragmente
+        self.calls = []                                  # gefuehrte Anrufe (t, ziel, ausgang)
         self.objects = {}                                # id -> dict(klasse, node)
         self.obj_state = {}                              # id -> {"zustand": ...}
         self.action_log = []                             # (t, action_id, outcome)

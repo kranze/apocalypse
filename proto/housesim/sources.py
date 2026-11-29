@@ -149,6 +149,102 @@ def clock_info(sim, query):
     return {"clock": clock(sim.t), "light": daylight(sim.t)}
 
 
+# ------------------------------------------------------------------ Anrufe (#61)
+@lru_cache(maxsize=1)
+def _calls():
+    return json.loads((DATA / "call_outcomes.json").read_text(encoding="utf-8"))
+
+
+def family_names():
+    return sorted({v["von"] for v in _messages()["kategorien"]["familie"]})
+
+
+def number_ids():
+    return sorted(s["id"] for s in _messages()["signale"])
+
+
+def call_targets():
+    """Alle statisch gueltigen Ziele (feste Zielklasse)."""
+    return (("emergency",) + tuple(f"family:{n}" for n in family_names())
+            + ("work", "friend", "neighbour") + tuple(f"number:{i}" for i in number_ids())
+            + ("unknown",))
+
+
+def contacts(sim):
+    """Kontakte im Handy des Spielers: Namen aus phone_messages.json + Notruf (+ bereits gelesene
+    Nummern aus Nachrichten). Alles andere ist 'unknown'. Nur Lesen."""
+    out = [{"target": "emergency", "name": "Notruf"}]
+    out += [{"target": f"family:{n}", "name": n} for n in family_names()]
+    out += [{"target": "work", "name": "Arbeit (Büro)"},
+            {"target": "friend", "name": "Freunde"},
+            {"target": "neighbour", "name": "Nachbarn"}]
+    seen = getattr(sim, "phone_seen", set())
+    out += [{"target": f"number:{i}", "name": "Nummer aus gelesener Nachricht"}
+            for i in number_ids() if i in seen]
+    out.append({"target": "unknown", "name": "unbekannte Nummer"})
+    return out
+
+
+def call_known(sim, target):
+    """Grund (str) wenn das Ziel dem Spieler nicht bekannt ist, sonst None."""
+    if target not in call_targets():
+        return f"unbekanntes Ziel {target!r} (nur Kontakte aus dem Handy oder 'unknown')"
+    if target.startswith("number:") and target[7:] not in sim.phone_seen:
+        return "diese Nummer kennst du noch nicht (nicht in einer gelesenen Nachricht)"
+    return None
+
+
+def lifesign_hook(sim, target, outcome):
+    """Platzhalter fuer spaetere Lebenszeichen (Funkschuld). Aktuell: nie eine Antwort."""
+    return None
+
+
+def _rule_matches(w, day, hour, cellular):
+    if "cellular_min" in w and cellular < w["cellular_min"]:
+        return False
+    if "cellular_max" in w and cellular >= w["cellular_max"]:
+        return False
+    if "day_min" in w and day < w["day_min"]:
+        return False
+    if "day_max" in w and day >= w["day_max"]:
+        return False
+    if "stunden" in w:
+        a, b = w["stunden"]
+        if not ((a <= hour < b) if a < b else (hour >= a or hour < b)):
+            return False
+    return True
+
+
+def call(sim, query):
+    """Ergebnis eines Anrufs - NUR aus Datei, Netz-Timeline, Tag/Uhrzeit und Seed. Nie eine
+    lebende Antwort. Mailbox-Ansagen sind Text aus der Datendatei."""
+    target = query
+    cls, _, arg = target.partition(":")
+    data = _calls()
+    net = network(sim)
+    day = sim.day()
+    hour = int(sim.t + START_MIN) % int(DAY) // 60
+    rules = data["ziele"][cls]
+    rule = next(r for r in rules if _rule_matches(r.get("wenn", {}), day, hour, net["cellular"]))
+    outs = rule["ausgaenge"]
+    r = random.Random(f"{sim.seed}|call|{target}|{len(sim.calls)}")
+    x = r.random() * sum(o["gewicht"] for o in outs)
+    pick = outs[-1]
+    for o in outs:
+        x -= o["gewicht"]
+        if x < 0:
+            pick = o
+            break
+    name = arg if cls == "family" else ""
+    res = {"target": target, "outcome": pick["id"], "kind": pick["kind"],
+           "text": pick["text"].replace("{name}", name), "minutes": float(pick["minuten"]),
+           "wahl": data["wahl"][cls].replace("{name}", name), "answered": False,
+           "network": net}
+    lifesign_hook(sim, target, res)           # Platzhalter: liefert derzeit nie etwas
+    sim.calls.append((round(sim.t, 2), target, pick["id"]))
+    return res
+
+
 # name -> (Funktion, Minuten je Abruf, braucht Handy, braucht Fenster, erlaubte Queries)
 SOURCES = {
     "phone_status": dict(fn=phone_status, minutes=0.5, phone=True, queries=("status",)),
@@ -158,6 +254,8 @@ SOURCES = {
     "news": dict(fn=news, minutes=3.0, phone=True, queries=("latest",)),
     "window_view": dict(fn=window_view, minutes=1.0, window=True, queries=("view",)),
     "clock": dict(fn=clock_info, minutes=0.0, queries=("now",)),
+    # Anruf: Dauer/Akku je Ausgang (1-5 min); minutes = Obergrenze fuer Schaetzungen
+    "call": dict(fn=call, minutes=5.0, phone=True, dynamic=True, queries=call_targets()),
 }
 
 
@@ -171,6 +269,8 @@ def fetch(sim, source, query=None):
     spec = SOURCES.get(source)
     if spec is None:
         return None, f"unbekannte Datenquelle {source!r}"
+    if source == "call" and not query:
+        return None, "call braucht ein Ziel (emergency, family:<Name>, work, friend, neighbour, unknown)"
     q = query or spec["queries"][0]
     if q not in spec["queries"]:
         return None, f"Abfrage {q!r} fuer {source} nicht erlaubt"
