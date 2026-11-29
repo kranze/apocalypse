@@ -14,8 +14,9 @@ __pycache__/
 .env
 *.env
 
-# Claude Code lokale Einstellungen
-.claude/
+# Claude Code lokale Einstellungen (Skills sind geteilt und versioniert)
+.claude/*
+!.claude/skills/
 
 # OS / Editor
 .DS_Store
