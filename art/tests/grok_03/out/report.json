@@ -1,0 +1,50 @@
+[
+  {
+    "name": "figur_a",
+    "kind": "sprite",
+    "key_color": "#EE02F0",
+    "key_noise": 4.0,
+    "key_lo": 36,
+    "key_hi": 96,
+    "size_px": [
+      64,
+      48
+    ],
+    "target_px": [
+      64,
+      64
+    ],
+    "aspect_dev_pct": 32.4,
+    "fringe_score": 0.0,
+    "transparent_share": 0.2399,
+    "touches_border": false,
+    "warnings": [
+      "aspect deviation 32.4% > 15%"
+    ],
+    "file": "figur_a.jpg"
+  },
+  {
+    "name": "figur_b",
+    "kind": "sprite",
+    "key_color": "#EE04F0",
+    "key_noise": 4.0,
+    "key_lo": 36,
+    "key_hi": 96,
+    "size_px": [
+      64,
+      53
+    ],
+    "target_px": [
+      64,
+      64
+    ],
+    "aspect_dev_pct": 20.9,
+    "fringe_score": 0.0,
+    "transparent_share": 0.2925,
+    "touches_border": false,
+    "warnings": [
+      "aspect deviation 20.9% > 15%"
+    ],
+    "file": "figur_b.jpg"
+  }
+]

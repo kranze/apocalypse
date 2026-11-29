@@ -1,0 +1,212 @@
+[
+  {
+    "name": "auto",
+    "kind": "sprite",
+    "key_color": "#ED038B",
+    "key_noise": 2.0,
+    "key_lo": 36,
+    "key_hi": 96,
+    "size_px": [
+      230,
+      538
+    ],
+    "target_px": [
+      230,
+      538
+    ],
+    "aspect_dev_pct": 21.0,
+    "fringe_score": 0.0,
+    "transparent_share": 0.2651,
+    "touches_border": false,
+    "warnings": [
+      "aspect deviation 21.0% > 15%"
+    ],
+    "file": "auto.jpg"
+  },
+  {
+    "name": "bett_doppel",
+    "kind": "sprite",
+    "key_color": "#E40A78",
+    "key_noise": 2.0,
+    "key_lo": 36,
+    "key_hi": 96,
+    "size_px": [
+      205,
+      256
+    ],
+    "target_px": [
+      205,
+      256
+    ],
+    "aspect_dev_pct": 27.3,
+    "fringe_score": 0.0,
+    "transparent_share": 0.0402,
+    "touches_border": false,
+    "warnings": [
+      "aspect deviation 27.3% > 15%"
+    ],
+    "file": "bett_doppel.jpg"
+  },
+  {
+    "name": "figur_a",
+    "kind": "sprite",
+    "key_color": "#DE0C8C",
+    "key_noise": 2.0,
+    "key_lo": 36,
+    "key_hi": 96,
+    "size_px": [
+      32,
+      64
+    ],
+    "target_px": [
+      64,
+      64
+    ],
+    "aspect_dev_pct": 50.5,
+    "fringe_score": 0.0,
+    "transparent_share": 0.2769,
+    "touches_border": false,
+    "warnings": [
+      "aspect deviation 50.5% > 15%"
+    ],
+    "file": "figur_a.jpg"
+  },
+  {
+    "name": "figur_b",
+    "kind": "sprite",
+    "key_color": "#CB2687",
+    "key_noise": 2.0,
+    "key_lo": 36,
+    "key_hi": 96,
+    "size_px": [
+      32,
+      64
+    ],
+    "target_px": [
+      64,
+      64
+    ],
+    "aspect_dev_pct": 50.1,
+    "fringe_score": 0.0,
+    "transparent_share": 0.3877,
+    "touches_border": false,
+    "warnings": [
+      "aspect deviation 50.1% > 15%"
+    ],
+    "file": "figur_b.jpg"
+  },
+  {
+    "name": "kleiderschrank",
+    "kind": "sprite",
+    "key_color": "#F707DD",
+    "key_noise": 2.0,
+    "key_lo": 36,
+    "key_hi": 96,
+    "size_px": [
+      192,
+      77
+    ],
+    "target_px": [
+      192,
+      77
+    ],
+    "aspect_dev_pct": 16.4,
+    "fringe_score": 0.0,
+    "transparent_share": 0.0003,
+    "touches_border": false,
+    "warnings": [
+      "aspect deviation 16.4% > 15%"
+    ],
+    "file": "kleiderschrank.jpg"
+  },
+  {
+    "name": "kuechenzeile",
+    "kind": "sprite",
+    "key_color": "#F109C6",
+    "key_noise": 4.0,
+    "key_lo": 36,
+    "key_hi": 96,
+    "size_px": [
+      384,
+      77
+    ],
+    "target_px": [
+      384,
+      77
+    ],
+    "aspect_dev_pct": 8.4,
+    "fringe_score": 0.0,
+    "transparent_share": 0.0001,
+    "touches_border": false,
+    "warnings": [],
+    "file": "kuechenzeile.jpg"
+  },
+  {
+    "name": "kuehlschrank",
+    "kind": "sprite",
+    "key_color": "#F80CCD",
+    "key_noise": 2.0,
+    "key_lo": 36,
+    "key_hi": 96,
+    "size_px": [
+      77,
+      83
+    ],
+    "target_px": [
+      77,
+      83
+    ],
+    "aspect_dev_pct": 15.9,
+    "fringe_score": 0.0,
+    "transparent_share": 0.0,
+    "touches_border": false,
+    "warnings": [
+      "aspect deviation 15.9% > 15%"
+    ],
+    "file": "kuehlschrank.jpg"
+  },
+  {
+    "name": "sofa",
+    "kind": "sprite",
+    "key_color": "#F807F5",
+    "key_noise": 4.0,
+    "key_lo": 36,
+    "key_hi": 96,
+    "size_px": [
+      256,
+      115
+    ],
+    "target_px": [
+      256,
+      115
+    ],
+    "aspect_dev_pct": 7.1,
+    "fringe_score": 0.0,
+    "transparent_share": 0.1254,
+    "touches_border": false,
+    "warnings": [],
+    "file": "sofa.jpg"
+  },
+  {
+    "name": "tisch_stuehle",
+    "kind": "sprite",
+    "key_color": "#ED068D",
+    "key_noise": 2.0,
+    "key_lo": 36,
+    "key_hi": 96,
+    "size_px": [
+      205,
+      166
+    ],
+    "target_px": [
+      205,
+      179
+    ],
+    "aspect_dev_pct": 7.8,
+    "fringe_score": 0.0,
+    "transparent_share": 0.5545,
+    "touches_border": false,
+    "warnings": [],
+    "file": "tisch_stuehle.jpg"
+  }
+]
