@@ -1,0 +1,6 @@
+Generate game art for a 2D top-down survival game with the tool image_gen. Use no other tool. Create ONE image per entry below, call image_gen once per entry (all calls may run in parallel), and name each result file exactly as given (<name>.jpg). Put the STYLE text below verbatim into every image prompt, then the entry description. Finally report the file names.
+
+STYLE (copy verbatim into EVERY image prompt): exact top-down view like from the ceiling (orthographic, no perspective, no visible fronts/sides), drawn clean illustration style with clear dark outlines, flat colours with subtle shading, no pixel art, no photorealism, muted palette (grey, brown, beige, olive) with single accent colours, even light from above, NO cast shadow, background completely flat pure magenta #FF00FF, object contains no magenta/pink, single object centred with margin, no text. Abandoned mood after a pandemic, nothing bloody.
+
+ENTRIES:
+1. bench: landscape format (wider than tall). Real size 1.8 x 0.5 m. park bench 1.8 x 0.5 m seen from above: wooden slat seat made of tightly packed slats with NO gaps between them (one closed wooden surface) and a backrest strip along one long edge, dark green metal frame ends. Only this one object; fill most of the frame while keeping a margin.

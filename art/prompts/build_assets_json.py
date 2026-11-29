@@ -1,0 +1,43 @@
+"""Schreibt die Round-4-Eintraege in tools/artpipe/assets.json (Pipeline-Manifest).
+
+Aufruf: python -I art/prompts/build_assets_json.py
+Texturen: tile_m = Kachelgroesse in Metern. Sprites: Masse aus proto/worldgen/data.py bzw. Designwahl.
+Bei starker Seitenverhaeltnis-Abweichung des Rohbilds wird keep_aspect gesetzt (Ausnahmeliste unten).
+"""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from build_prompts import SPR, TEXTURES  # noqa: E402
+
+TARGET = Path(__file__).resolve().parents[2] / "tools/artpipe/assets.json"
+# vorhandene Assets aus Runde 2/3 (wiederverwendete Rohbilder: Mass wie im Generator)
+REUSE = {
+    "bed_double": (1.6, 2.0), "sofa": (2.0, 0.9), "fridge": (0.6, 0.6),
+    "wardrobe": (1.5, 0.6), "car_orange": (1.8, 4.5),
+}
+FIGURES = ["figur_spieler", "figur_spieler_geh", "figur_gefaehrte", "figur_gefaehrte_geh", "figur_ueberlebender"]
+KEEP_ASPECT_FILE = Path(__file__).with_name("keep_aspect.json")  # Liste von Namen, per Hand nach Pipeline-Bericht
+
+
+def main():
+    keep = set(json.loads(KEEP_ASPECT_FILE.read_text())) if KEEP_ASPECT_FILE.exists() else set()
+    m = {}
+    for n in TEXTURES:
+        m[n] = {"kind": "texture", "tile_m": 1.0 if n.startswith("wand_") else 2.5 if n == "boden_parkplatz" else 2.0}
+    for n, (_, _, w, h) in SPR.items():
+        m[n] = {"kind": "sprite", "width_m": w, "height_m": h}
+    for n, (w, h) in REUSE.items():
+        m[n] = {"kind": "sprite", "width_m": w, "height_m": h}
+    for n in FIGURES:
+        m[n] = {"kind": "sprite", "width_m": 0.5, "height_m": 0.5, "keep_aspect": True}
+    for n in keep:
+        if n in m and m[n]["kind"] == "sprite":
+            m[n]["keep_aspect"] = True
+    TARGET.write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+    print(len(m), "entries ->", TARGET)
+
+
+if __name__ == "__main__":
+    main()

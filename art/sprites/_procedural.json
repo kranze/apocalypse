@@ -1,0 +1,92 @@
+{
+ "wall_int": {
+  "file": "wall_int.png",
+  "kind": "autotile",
+  "width_m": 1.0,
+  "height_m": 1.0,
+  "anchor": "topleft",
+  "tile_m": 0.25,
+  "cols": 4,
+  "rows": 4,
+  "mask": "N1+E2+S4+W8"
+ },
+ "wall_ext": {
+  "file": "wall_ext.png",
+  "kind": "autotile",
+  "width_m": 1.0,
+  "height_m": 1.0,
+  "anchor": "topleft",
+  "tile_m": 0.25,
+  "cols": 4,
+  "rows": 4,
+  "mask": "N1+E2+S4+W8"
+ },
+ "fence": {
+  "file": "fence.png",
+  "kind": "autotile",
+  "width_m": 1.0,
+  "height_m": 1.0,
+  "anchor": "topleft",
+  "tile_m": 0.25,
+  "cols": 4,
+  "rows": 4,
+  "mask": "N1+E2+S4+W8"
+ },
+ "door_closed": {
+  "file": "door_closed.png",
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.25,
+  "anchor": "center"
+ },
+ "door_open": {
+  "file": "door_open.png",
+  "kind": "sprite",
+  "width_m": 0.25,
+  "height_m": 1.0,
+  "anchor": "topleft",
+  "note": "Scharnier oben; Blatt 90 Grad aufgeschwenkt"
+ },
+ "door_broken": {
+  "file": "door_broken.png",
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.25,
+  "anchor": "center"
+ },
+ "window": {
+  "file": "window.png",
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.25,
+  "anchor": "center"
+ },
+ "door_glass": {
+  "file": "door_glass.png",
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.25,
+  "anchor": "center"
+ },
+ "door_garage": {
+  "file": "door_garage.png",
+  "kind": "sprite",
+  "width_m": 2.5,
+  "height_m": 0.25,
+  "anchor": "center"
+ },
+ "door_gate": {
+  "file": "door_gate.png",
+  "kind": "sprite",
+  "width_m": 3.0,
+  "height_m": 0.25,
+  "anchor": "center"
+ },
+ "post": {
+  "file": "post.png",
+  "kind": "sprite",
+  "width_m": 0.25,
+  "height_m": 0.25,
+  "anchor": "center"
+ }
+}

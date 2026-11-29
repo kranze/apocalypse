@@ -1,13 +1,352 @@
 {
-  "bett_doppel":    {"kind": "sprite", "width_m": 1.6, "height_m": 2.0},
-  "kuechenzeile":   {"kind": "sprite", "width_m": 3.0, "height_m": 0.6},
-  "sofa":           {"kind": "sprite", "width_m": 2.0, "height_m": 0.9},
-  "kuehlschrank":   {"kind": "sprite", "width_m": 0.6, "height_m": 0.65},
-  "tisch_stuehle":  {"kind": "sprite", "width_m": 1.6, "height_m": 1.4, "keep_aspect": true},
-  "kleiderschrank": {"kind": "sprite", "width_m": 1.5, "height_m": 0.6},
-  "figur_a":        {"kind": "sprite", "width_m": 0.5, "height_m": 0.5, "keep_aspect": true},
-  "figur_b":        {"kind": "sprite", "width_m": 0.5, "height_m": 0.5, "keep_aspect": true},
-  "auto":           {"kind": "sprite", "width_m": 1.8, "height_m": 4.2},
-  "boden_holz":     {"kind": "texture", "tile_m": 2.0},
-  "boden_gras":     {"kind": "texture", "tile_m": 2.0}
+ "boden_holz": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "boden_fliesen": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "boden_teppich": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "boden_beton": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "boden_asphalt": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "boden_gehweg": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "boden_gras": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "boden_park": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "boden_erde": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "boden_kies": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "boden_parkplatz": {
+  "kind": "texture",
+  "tile_m": 2.5
+ },
+ "boden_pflaster": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "dach_ziegel": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "dach_flach": {
+  "kind": "texture",
+  "tile_m": 2.0
+ },
+ "wand_putz": {
+  "kind": "texture",
+  "tile_m": 1.0
+ },
+ "wand_klinker": {
+  "kind": "texture",
+  "tile_m": 1.0
+ },
+ "bed_single": {
+  "kind": "sprite",
+  "width_m": 0.9,
+  "height_m": 2.0
+ },
+ "nightstand": {
+  "kind": "sprite",
+  "width_m": 0.4,
+  "height_m": 0.4
+ },
+ "tv_stand": {
+  "kind": "sprite",
+  "width_m": 1.2,
+  "height_m": 0.4
+ },
+ "living_room_shelf": {
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.4
+ },
+ "coffee_table": {
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.6
+ },
+ "hallway_cabinet": {
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.4
+ },
+ "kitchen_table": {
+  "kind": "sprite",
+  "width_m": 1.2,
+  "height_m": 0.8,
+  "keep_aspect": true
+ },
+ "kitchen_cabinet": {
+  "kind": "sprite",
+  "width_m": 1.2,
+  "height_m": 0.6,
+  "keep_aspect": true
+ },
+ "kitchen_counter": {
+  "kind": "sprite",
+  "width_m": 2.4,
+  "height_m": 0.6
+ },
+ "toilet": {
+  "kind": "sprite",
+  "width_m": 0.4,
+  "height_m": 0.7
+ },
+ "sink": {
+  "kind": "sprite",
+  "width_m": 0.6,
+  "height_m": 0.5
+ },
+ "shower": {
+  "kind": "sprite",
+  "width_m": 0.9,
+  "height_m": 0.9
+ },
+ "bathroom_cabinet": {
+  "kind": "sprite",
+  "width_m": 0.6,
+  "height_m": 0.3
+ },
+ "shelf": {
+  "kind": "sprite",
+  "width_m": 4.0,
+  "height_m": 1.0,
+  "keep_aspect": true
+ },
+ "counter": {
+  "kind": "sprite",
+  "width_m": 2.4,
+  "height_m": 0.8
+ },
+ "cooler": {
+  "kind": "sprite",
+  "width_m": 2.0,
+  "height_m": 0.8
+ },
+ "oven": {
+  "kind": "sprite",
+  "width_m": 2.0,
+  "height_m": 0.9,
+  "keep_aspect": true
+ },
+ "storage_crate": {
+  "kind": "sprite",
+  "width_m": 0.8,
+  "height_m": 0.8
+ },
+ "storage_rack": {
+  "kind": "sprite",
+  "width_m": 2.0,
+  "height_m": 0.5
+ },
+ "workbench": {
+  "kind": "sprite",
+  "width_m": 2.0,
+  "height_m": 0.8
+ },
+ "metal_rack": {
+  "kind": "sprite",
+  "width_m": 3.0,
+  "height_m": 0.6,
+  "keep_aspect": true
+ },
+ "high_rack": {
+  "kind": "sprite",
+  "width_m": 3.0,
+  "height_m": 1.1,
+  "keep_aspect": true
+ },
+ "lathe": {
+  "kind": "sprite",
+  "width_m": 2.4,
+  "height_m": 1.0,
+  "keep_aspect": true
+ },
+ "tool_chest": {
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.6
+ },
+ "car_lift": {
+  "kind": "sprite",
+  "width_m": 4.0,
+  "height_m": 2.5
+ },
+ "tire_rack": {
+  "kind": "sprite",
+  "width_m": 3.0,
+  "height_m": 0.6
+ },
+ "assembly_line": {
+  "kind": "sprite",
+  "width_m": 6.0,
+  "height_m": 1.0,
+  "keep_aspect": true
+ },
+ "parts_bin_rack": {
+  "kind": "sprite",
+  "width_m": 3.0,
+  "height_m": 1.1,
+  "keep_aspect": true
+ },
+ "office_desk": {
+  "kind": "sprite",
+  "width_m": 1.6,
+  "height_m": 0.8
+ },
+ "office_cabinet": {
+  "kind": "sprite",
+  "width_m": 0.8,
+  "height_m": 0.4
+ },
+ "fuel_pump": {
+  "kind": "sprite",
+  "width_m": 0.6,
+  "height_m": 1.2,
+  "keep_aspect": true
+ },
+ "shed": {
+  "kind": "sprite",
+  "width_m": 2.0,
+  "height_m": 2.5,
+  "keep_aspect": true
+ },
+ "bench": {
+  "kind": "sprite",
+  "width_m": 1.8,
+  "height_m": 0.5,
+  "keep_aspect": true
+ },
+ "remains": {
+  "kind": "sprite",
+  "width_m": 0.5,
+  "height_m": 0.5
+ },
+ "tree_a": {
+  "kind": "sprite",
+  "width_m": 3.0,
+  "height_m": 3.0
+ },
+ "tree_b": {
+  "kind": "sprite",
+  "width_m": 2.5,
+  "height_m": 2.5
+ },
+ "tree_c": {
+  "kind": "sprite",
+  "width_m": 3.5,
+  "height_m": 3.5
+ },
+ "hedge": {
+  "kind": "sprite",
+  "width_m": 0.5,
+  "height_m": 0.5
+ },
+ "trash_bin": {
+  "kind": "sprite",
+  "width_m": 0.6,
+  "height_m": 0.6
+ },
+ "car_rot": {
+  "kind": "sprite",
+  "width_m": 1.8,
+  "height_m": 4.5
+ },
+ "car_blau": {
+  "kind": "sprite",
+  "width_m": 1.8,
+  "height_m": 4.5,
+  "keep_aspect": true
+ },
+ "car_grau": {
+  "kind": "sprite",
+  "width_m": 1.8,
+  "height_m": 4.5
+ },
+ "car_weiss": {
+  "kind": "sprite",
+  "width_m": 1.8,
+  "height_m": 4.5
+ },
+ "bed_double": {
+  "kind": "sprite",
+  "width_m": 1.6,
+  "height_m": 2.0,
+  "keep_aspect": true
+ },
+ "sofa": {
+  "kind": "sprite",
+  "width_m": 2.0,
+  "height_m": 0.9
+ },
+ "fridge": {
+  "kind": "sprite",
+  "width_m": 0.6,
+  "height_m": 0.6
+ },
+ "wardrobe": {
+  "kind": "sprite",
+  "width_m": 1.5,
+  "height_m": 0.6,
+  "keep_aspect": true
+ },
+ "car_orange": {
+  "kind": "sprite",
+  "width_m": 1.8,
+  "height_m": 4.5,
+  "keep_aspect": true
+ },
+ "figur_spieler": {
+  "kind": "sprite",
+  "width_m": 0.5,
+  "height_m": 0.5,
+  "keep_aspect": true
+ },
+ "figur_spieler_geh": {
+  "kind": "sprite",
+  "width_m": 0.5,
+  "height_m": 0.5,
+  "keep_aspect": true
+ },
+ "figur_gefaehrte": {
+  "kind": "sprite",
+  "width_m": 0.5,
+  "height_m": 0.5,
+  "keep_aspect": true
+ },
+ "figur_gefaehrte_geh": {
+  "kind": "sprite",
+  "width_m": 0.5,
+  "height_m": 0.5,
+  "keep_aspect": true
+ },
+ "figur_ueberlebender": {
+  "kind": "sprite",
+  "width_m": 0.5,
+  "height_m": 0.5,
+  "keep_aspect": true
+ }
 }

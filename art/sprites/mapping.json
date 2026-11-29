@@ -1,0 +1,122 @@
+{
+ "ground": {
+  "grass": "boden_gras",
+  "park_grass": "boden_park",
+  "asphalt": "boden_asphalt",
+  "sidewalk": "boden_gehweg",
+  "path": "boden_kies",
+  "driveway": "boden_pflaster",
+  "lot": "boden_parkplatz",
+  "floor": "boden_holz",
+  "canopy": "boden_beton",
+  "buffer": "boden_gras",
+  "carport": "boden_beton"
+ },
+ "struct": {
+  "wall": "wall_int",
+  "door": "door_closed",
+  "window": "window",
+  "fence": "fence",
+  "hedge": "hedge",
+  "tree": "tree_a",
+  "post": "post"
+ },
+ "objects": {
+  "bed_double": "bed_double",
+  "bed_single": "bed_single",
+  "wardrobe": "wardrobe",
+  "nightstand": "nightstand",
+  "fridge": "fridge",
+  "kitchen_counter": "kitchen_counter",
+  "kitchen_cabinet": "kitchen_cabinet",
+  "kitchen_table": "kitchen_table",
+  "toilet": "toilet",
+  "sink": "sink",
+  "shower": "shower",
+  "bathroom_cabinet": "bathroom_cabinet",
+  "sofa": "sofa",
+  "tv_stand": "tv_stand",
+  "living_room_shelf": "living_room_shelf",
+  "coffee_table": "coffee_table",
+  "hallway_cabinet": "hallway_cabinet",
+  "shelf": "shelf",
+  "counter": "counter",
+  "cooler": "cooler",
+  "oven": "oven",
+  "storage_crate": "storage_crate",
+  "storage_rack": "storage_rack",
+  "workbench": "workbench",
+  "metal_rack": "metal_rack",
+  "high_rack": "high_rack",
+  "lathe": "lathe",
+  "tool_chest": "tool_chest",
+  "car_lift": "car_lift",
+  "tire_rack": "tire_rack",
+  "assembly_line": "assembly_line",
+  "parts_bin_rack": "parts_bin_rack",
+  "office_desk": "office_desk",
+  "office_cabinet": "office_cabinet",
+  "fuel_pump": "fuel_pump",
+  "shed": "shed",
+  "bench": "bench",
+  "remains": "remains"
+ },
+ "extra": {
+  "objects_variants": {
+   "car": [
+    "car_grau",
+    "car_rot",
+    "car_blau",
+    "car_weiss",
+    "car_orange"
+   ]
+  },
+  "struct_variants": {
+   "wall": {
+    "interior": "wall_int",
+    "exterior": "wall_ext"
+   },
+   "door": {
+    "closed": "door_closed",
+    "open": "door_open",
+    "broken": "door_broken",
+    "glass": "door_glass",
+    "garage": "door_garage",
+    "gate": "door_gate"
+   },
+   "tree": [
+    "tree_a",
+    "tree_b",
+    "tree_c"
+   ]
+  },
+  "floor_variants": {
+   "tile": "boden_fliesen",
+   "carpet": "boden_teppich",
+   "concrete": "boden_beton",
+   "soil": "boden_erde"
+  },
+  "roof": {
+   "tile": "dach_ziegel",
+   "flat": "dach_flach"
+  },
+  "figures": {
+   "player": [
+    "figur_spieler",
+    "figur_spieler_geh"
+   ],
+   "companion": [
+    "figur_gefaehrte",
+    "figur_gefaehrte_geh"
+   ],
+   "survivor": [
+    "figur_ueberlebender"
+   ]
+  },
+  "props": [
+   "trash_bin"
+  ],
+  "figure_facing": "alle Figuren schauen zum oberen Bildrand (Norden); Client rotiert",
+  "car_facing": "Front oben (Norden); Generator-Autos 1,8 x 4,5 m hochkant"
+ }
+}

@@ -1,0 +1,1496 @@
+[
+ {
+  "name": "assembly_line",
+  "kind": "sprite",
+  "key_color": "#FC05BF",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   402,
+   128
+  ],
+  "target_px": [
+   768,
+   128
+  ],
+  "aspect_dev_pct": 47.6,
+  "fringe_score": 0.0,
+  "transparent_share": 0.2751,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 47.6% > 15%"
+  ],
+  "file": "assembly_line.jpg"
+ },
+ {
+  "name": "bathroom_cabinet",
+  "kind": "sprite",
+  "key_color": "#FB02F7",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   77,
+   38
+  ],
+  "target_px": [
+   77,
+   38
+  ],
+  "aspect_dev_pct": 2.6,
+  "fringe_score": 0.0,
+  "transparent_share": 0.001,
+  "touches_border": false,
+  "warnings": [],
+  "file": "bathroom_cabinet.jpg"
+ },
+ {
+  "name": "bed_double",
+  "kind": "sprite",
+  "key_color": "#E40A78",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   149,
+   256
+  ],
+  "target_px": [
+   205,
+   256
+  ],
+  "aspect_dev_pct": 27.3,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0407,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 27.3% > 15%"
+  ],
+  "file": "bed_double.jpg"
+ },
+ {
+  "name": "bed_single",
+  "kind": "sprite",
+  "key_color": "#E40879",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   115,
+   256
+  ],
+  "target_px": [
+   115,
+   256
+  ],
+  "aspect_dev_pct": 4.0,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0162,
+  "touches_border": false,
+  "warnings": [],
+  "file": "bed_single.jpg"
+ },
+ {
+  "name": "bench",
+  "kind": "sprite",
+  "key_color": "#FA07F1",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   230,
+   64
+  ],
+  "target_px": [
+   230,
+   64
+  ],
+  "aspect_dev_pct": 20.1,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0359,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 20.1% > 15%"
+  ],
+  "file": "bench.jpg"
+ },
+ {
+  "name": "boden_asphalt",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0022,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_asphalt.jpg"
+ },
+ {
+  "name": "boden_beton",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0081,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_beton.jpg"
+ },
+ {
+  "name": "boden_erde",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0035,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_erde.jpg"
+ },
+ {
+  "name": "boden_fliesen",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_fliesen.jpg"
+ },
+ {
+  "name": "boden_gehweg",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_gehweg.jpg"
+ },
+ {
+  "name": "boden_gras",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0052,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_gras.jpg"
+ },
+ {
+  "name": "boden_holz",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0162,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_holz.jpg"
+ },
+ {
+  "name": "boden_kies",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0045,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_kies.jpg"
+ },
+ {
+  "name": "boden_park",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0113,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_park.jpg"
+ },
+ {
+  "name": "boden_parkplatz",
+  "kind": "texture",
+  "size_px": [
+   320,
+   320
+  ],
+  "target_px": [
+   320,
+   320
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0052,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_parkplatz.jpg"
+ },
+ {
+  "name": "boden_pflaster",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0288,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_pflaster.jpg"
+ },
+ {
+  "name": "boden_teppich",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0027,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "boden_teppich.jpg"
+ },
+ {
+  "name": "car_blau",
+  "kind": "sprite",
+  "key_color": "#FA05CF",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   230,
+   495
+  ],
+  "target_px": [
+   230,
+   576
+  ],
+  "aspect_dev_pct": 16.3,
+  "fringe_score": 0.0,
+  "transparent_share": 0.1604,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 16.3% > 15%"
+  ],
+  "file": "car_blau.jpg"
+ },
+ {
+  "name": "car_grau",
+  "kind": "sprite",
+  "key_color": "#FB04A8",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   230,
+   576
+  ],
+  "target_px": [
+   230,
+   576
+  ],
+  "aspect_dev_pct": 0.6,
+  "fringe_score": 0.0,
+  "transparent_share": 0.1559,
+  "touches_border": false,
+  "warnings": [],
+  "file": "car_grau.jpg"
+ },
+ {
+  "name": "car_lift",
+  "kind": "sprite",
+  "key_color": "#F904C4",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   512,
+   320
+  ],
+  "target_px": [
+   512,
+   320
+  ],
+  "aspect_dev_pct": 1.2,
+  "fringe_score": 0.0,
+  "transparent_share": 0.3903,
+  "touches_border": false,
+  "warnings": [],
+  "file": "car_lift.jpg"
+ },
+ {
+  "name": "car_orange",
+  "kind": "sprite",
+  "key_color": "#ED038B",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   230,
+   445
+  ],
+  "target_px": [
+   230,
+   576
+  ],
+  "aspect_dev_pct": 29.5,
+  "fringe_score": 0.0,
+  "transparent_share": 0.2645,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 29.5% > 15%"
+  ],
+  "file": "car_orange.jpg"
+ },
+ {
+  "name": "car_rot",
+  "kind": "sprite",
+  "key_color": "#EC0583",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   230,
+   576
+  ],
+  "target_px": [
+   230,
+   576
+  ],
+  "aspect_dev_pct": 10.8,
+  "fringe_score": 0.0,
+  "transparent_share": 0.1603,
+  "touches_border": false,
+  "warnings": [],
+  "file": "car_rot.jpg"
+ },
+ {
+  "name": "car_weiss",
+  "kind": "sprite",
+  "key_color": "#F906B9",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   230,
+   576
+  ],
+  "target_px": [
+   230,
+   576
+  ],
+  "aspect_dev_pct": 5.5,
+  "fringe_score": 0.0,
+  "transparent_share": 0.1404,
+  "touches_border": false,
+  "warnings": [],
+  "file": "car_weiss.jpg"
+ },
+ {
+  "name": "coffee_table",
+  "kind": "sprite",
+  "key_color": "#F804B4",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   128,
+   77
+  ],
+  "target_px": [
+   128,
+   77
+  ],
+  "aspect_dev_pct": 5.8,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0004,
+  "touches_border": false,
+  "warnings": [],
+  "file": "coffee_table.jpg"
+ },
+ {
+  "name": "cooler",
+  "kind": "sprite",
+  "key_color": "#FB01C5",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   256,
+   102
+  ],
+  "target_px": [
+   256,
+   102
+  ],
+  "aspect_dev_pct": 6.4,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0018,
+  "touches_border": false,
+  "warnings": [],
+  "file": "cooler.jpg"
+ },
+ {
+  "name": "counter",
+  "kind": "sprite",
+  "key_color": "#FC06D9",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   307,
+   102
+  ],
+  "target_px": [
+   307,
+   102
+  ],
+  "aspect_dev_pct": 13.3,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0003,
+  "touches_border": false,
+  "warnings": [],
+  "file": "counter.jpg"
+ },
+ {
+  "name": "dach_flach",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0087,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "dach_flach.jpg"
+ },
+ {
+  "name": "dach_ziegel",
+  "kind": "texture",
+  "size_px": [
+   256,
+   256
+  ],
+  "target_px": [
+   256,
+   256
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.001,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "dach_ziegel.jpg"
+ },
+ {
+  "name": "figur_gefaehrte",
+  "kind": "sprite",
+  "key_color": "#DF03E0",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   64,
+   48
+  ],
+  "target_px": [
+   64,
+   64
+  ],
+  "aspect_dev_pct": 34.6,
+  "fringe_score": 0.0,
+  "transparent_share": 0.1852,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 34.6% > 15%"
+  ],
+  "file": "figur_gefaehrte.jpg"
+ },
+ {
+  "name": "figur_gefaehrte_geh",
+  "kind": "sprite",
+  "key_color": "#E202E6",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   64,
+   56
+  ],
+  "target_px": [
+   64,
+   64
+  ],
+  "aspect_dev_pct": 15.0,
+  "fringe_score": 0.0,
+  "transparent_share": 0.2773,
+  "touches_border": false,
+  "warnings": [],
+  "file": "figur_gefaehrte_geh.jpg"
+ },
+ {
+  "name": "figur_spieler",
+  "kind": "sprite",
+  "key_color": "#D503D6",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   64,
+   50
+  ],
+  "target_px": [
+   64,
+   64
+  ],
+  "aspect_dev_pct": 28.4,
+  "fringe_score": 0.0,
+  "transparent_share": 0.21,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 28.4% > 15%"
+  ],
+  "file": "figur_spieler.jpg"
+ },
+ {
+  "name": "figur_spieler_geh",
+  "kind": "sprite",
+  "key_color": "#DE04E0",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   64,
+   52
+  ],
+  "target_px": [
+   64,
+   64
+  ],
+  "aspect_dev_pct": 23.9,
+  "fringe_score": 0.0,
+  "transparent_share": 0.2401,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 23.9% > 15%"
+  ],
+  "file": "figur_spieler_geh.jpg"
+ },
+ {
+  "name": "figur_ueberlebender",
+  "kind": "sprite",
+  "key_color": "#E002E4",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   64,
+   39
+  ],
+  "target_px": [
+   64,
+   64
+  ],
+  "aspect_dev_pct": 66.0,
+  "fringe_score": 0.0,
+  "transparent_share": 0.1386,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 66.0% > 15%"
+  ],
+  "file": "figur_ueberlebender.jpg"
+ },
+ {
+  "name": "fridge",
+  "kind": "sprite",
+  "key_color": "#F80CCD",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   77,
+   77
+  ],
+  "target_px": [
+   77,
+   77
+  ],
+  "aspect_dev_pct": 7.5,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0,
+  "touches_border": false,
+  "warnings": [],
+  "file": "fridge.jpg"
+ },
+ {
+  "name": "fuel_pump",
+  "kind": "sprite",
+  "key_color": "#F50686",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   57,
+   154
+  ],
+  "target_px": [
+   77,
+   154
+  ],
+  "aspect_dev_pct": 25.5,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0009,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 25.5% > 15%"
+  ],
+  "file": "fuel_pump.jpg"
+ },
+ {
+  "name": "hallway_cabinet",
+  "kind": "sprite",
+  "key_color": "#FA08EC",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   128,
+   51
+  ],
+  "target_px": [
+   128,
+   51
+  ],
+  "aspect_dev_pct": 1.4,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0,
+  "touches_border": false,
+  "warnings": [],
+  "file": "hallway_cabinet.jpg"
+ },
+ {
+  "name": "hedge",
+  "kind": "sprite",
+  "key_color": "#F803F9",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   64,
+   64
+  ],
+  "target_px": [
+   64,
+   64
+  ],
+  "aspect_dev_pct": 2.4,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0215,
+  "touches_border": false,
+  "warnings": [],
+  "file": "hedge.jpg"
+ },
+ {
+  "name": "high_rack",
+  "kind": "sprite",
+  "key_color": "#F405C2",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   384,
+   108
+  ],
+  "target_px": [
+   384,
+   141
+  ],
+  "aspect_dev_pct": 30.2,
+  "fringe_score": 0.0004,
+  "transparent_share": 0.0551,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 30.2% > 15%"
+  ],
+  "file": "high_rack.jpg"
+ },
+ {
+  "name": "kitchen_cabinet",
+  "kind": "sprite",
+  "key_color": "#E6057E",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   154,
+   56
+  ],
+  "target_px": [
+   154,
+   77
+  ],
+  "aspect_dev_pct": 36.4,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0012,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 36.4% > 15%"
+  ],
+  "file": "kitchen_cabinet.jpg"
+ },
+ {
+  "name": "kitchen_counter",
+  "kind": "sprite",
+  "key_color": "#F207A2",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   307,
+   77
+  ],
+  "target_px": [
+   307,
+   77
+  ],
+  "aspect_dev_pct": 9.5,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0001,
+  "touches_border": false,
+  "warnings": [],
+  "file": "kitchen_counter.jpg"
+ },
+ {
+  "name": "kitchen_table",
+  "kind": "sprite",
+  "key_color": "#ED0287",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   154,
+   88
+  ],
+  "target_px": [
+   154,
+   102
+  ],
+  "aspect_dev_pct": 16.0,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0134,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 16.0% > 15%"
+  ],
+  "file": "kitchen_table.jpg"
+ },
+ {
+  "name": "lathe",
+  "kind": "sprite",
+  "key_color": "#FA03E7",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   307,
+   97
+  ],
+  "target_px": [
+   307,
+   128
+  ],
+  "aspect_dev_pct": 31.5,
+  "fringe_score": 0.0,
+  "transparent_share": 0.1545,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 31.5% > 15%"
+  ],
+  "file": "lathe.jpg"
+ },
+ {
+  "name": "living_room_shelf",
+  "kind": "sprite",
+  "key_color": "#F206C2",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   128,
+   51
+  ],
+  "target_px": [
+   128,
+   51
+  ],
+  "aspect_dev_pct": 2.7,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0,
+  "touches_border": false,
+  "warnings": [],
+  "file": "living_room_shelf.jpg"
+ },
+ {
+  "name": "metal_rack",
+  "kind": "sprite",
+  "key_color": "#F908D7",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   292,
+   77
+  ],
+  "target_px": [
+   384,
+   77
+  ],
+  "aspect_dev_pct": 24.1,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0048,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 24.1% > 15%"
+  ],
+  "file": "metal_rack.jpg"
+ },
+ {
+  "name": "nightstand",
+  "kind": "sprite",
+  "key_color": "#FC06D5",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   51,
+   51
+  ],
+  "target_px": [
+   51,
+   51
+  ],
+  "aspect_dev_pct": 0.0,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0,
+  "touches_border": false,
+  "warnings": [],
+  "file": "nightstand.jpg"
+ },
+ {
+  "name": "office_cabinet",
+  "kind": "sprite",
+  "key_color": "#F006B5",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   102,
+   51
+  ],
+  "target_px": [
+   102,
+   51
+  ],
+  "aspect_dev_pct": 6.7,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0031,
+  "touches_border": false,
+  "warnings": [],
+  "file": "office_cabinet.jpg"
+ },
+ {
+  "name": "office_desk",
+  "kind": "sprite",
+  "key_color": "#E60484",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   205,
+   102
+  ],
+  "target_px": [
+   205,
+   102
+  ],
+  "aspect_dev_pct": 8.9,
+  "fringe_score": 0.0,
+  "transparent_share": 0.021,
+  "touches_border": false,
+  "warnings": [],
+  "file": "office_desk.jpg"
+ },
+ {
+  "name": "oven",
+  "kind": "sprite",
+  "key_color": "#F803DC",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   181,
+   115
+  ],
+  "target_px": [
+   256,
+   115
+  ],
+  "aspect_dev_pct": 29.3,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0003,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 29.3% > 15%"
+  ],
+  "file": "oven.jpg"
+ },
+ {
+  "name": "parts_bin_rack",
+  "kind": "sprite",
+  "key_color": "#F4057C",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   384,
+   105
+  ],
+  "target_px": [
+   384,
+   141
+  ],
+  "aspect_dev_pct": 34.6,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 34.6% > 15%"
+  ],
+  "file": "parts_bin_rack.jpg"
+ },
+ {
+  "name": "remains",
+  "kind": "sprite",
+  "key_color": "#FD06DD",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   64,
+   64
+  ],
+  "target_px": [
+   64,
+   64
+  ],
+  "aspect_dev_pct": 2.6,
+  "fringe_score": 0.0,
+  "transparent_share": 0.2117,
+  "touches_border": false,
+  "warnings": [],
+  "file": "remains.jpg"
+ },
+ {
+  "name": "shed",
+  "kind": "sprite",
+  "key_color": "#FD059A",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   217,
+   320
+  ],
+  "target_px": [
+   256,
+   320
+  ],
+  "aspect_dev_pct": 15.4,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0268,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 15.4% > 15%"
+  ],
+  "file": "shed.jpg"
+ },
+ {
+  "name": "shelf",
+  "kind": "sprite",
+  "key_color": "#F5058B",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   379,
+   128
+  ],
+  "target_px": [
+   512,
+   128
+  ],
+  "aspect_dev_pct": 25.9,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 25.9% > 15%"
+  ],
+  "file": "shelf.jpg"
+ },
+ {
+  "name": "shower",
+  "kind": "sprite",
+  "key_color": "#FF02FB",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   115,
+   115
+  ],
+  "target_px": [
+   115,
+   115
+  ],
+  "aspect_dev_pct": 2.1,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0,
+  "touches_border": false,
+  "warnings": [],
+  "file": "shower.jpg"
+ },
+ {
+  "name": "sink",
+  "kind": "sprite",
+  "key_color": "#DB2395",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   77,
+   64
+  ],
+  "target_px": [
+   77,
+   64
+  ],
+  "aspect_dev_pct": 1.0,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0,
+  "touches_border": false,
+  "warnings": [],
+  "file": "sink.jpg"
+ },
+ {
+  "name": "sofa",
+  "kind": "sprite",
+  "key_color": "#F807F5",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   256,
+   115
+  ],
+  "target_px": [
+   256,
+   115
+  ],
+  "aspect_dev_pct": 7.1,
+  "fringe_score": 0.0,
+  "transparent_share": 0.1254,
+  "touches_border": false,
+  "warnings": [],
+  "file": "sofa.jpg"
+ },
+ {
+  "name": "storage_crate",
+  "kind": "sprite",
+  "key_color": "#F207B7",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   102,
+   102
+  ],
+  "target_px": [
+   102,
+   102
+  ],
+  "aspect_dev_pct": 0.1,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0004,
+  "touches_border": false,
+  "warnings": [],
+  "file": "storage_crate.jpg"
+ },
+ {
+  "name": "storage_rack",
+  "kind": "sprite",
+  "key_color": "#F706C4",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   256,
+   64
+  ],
+  "target_px": [
+   256,
+   64
+  ],
+  "aspect_dev_pct": 9.1,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0023,
+  "touches_border": false,
+  "warnings": [],
+  "file": "storage_rack.jpg"
+ },
+ {
+  "name": "tire_rack",
+  "kind": "sprite",
+  "key_color": "#F705B0",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   384,
+   77
+  ],
+  "target_px": [
+   384,
+   77
+  ],
+  "aspect_dev_pct": 11.8,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0519,
+  "touches_border": false,
+  "warnings": [],
+  "file": "tire_rack.jpg"
+ },
+ {
+  "name": "toilet",
+  "kind": "sprite",
+  "key_color": "#E90284",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   51,
+   90
+  ],
+  "target_px": [
+   51,
+   90
+  ],
+  "aspect_dev_pct": 11.1,
+  "fringe_score": 0.0,
+  "transparent_share": 0.1584,
+  "touches_border": false,
+  "warnings": [],
+  "file": "toilet.jpg"
+ },
+ {
+  "name": "tool_chest",
+  "kind": "sprite",
+  "key_color": "#F807D6",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   128,
+   77
+  ],
+  "target_px": [
+   128,
+   77
+  ],
+  "aspect_dev_pct": 10.2,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0093,
+  "touches_border": false,
+  "warnings": [],
+  "file": "tool_chest.jpg"
+ },
+ {
+  "name": "trash_bin",
+  "kind": "sprite",
+  "key_color": "#FE04DE",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   77,
+   77
+  ],
+  "target_px": [
+   77,
+   77
+  ],
+  "aspect_dev_pct": 7.0,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0315,
+  "touches_border": false,
+  "warnings": [],
+  "file": "trash_bin.jpg"
+ },
+ {
+  "name": "tree_a",
+  "kind": "sprite",
+  "key_color": "#FC04F5",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   384,
+   384
+  ],
+  "target_px": [
+   384,
+   384
+  ],
+  "aspect_dev_pct": 1.2,
+  "fringe_score": 0.0,
+  "transparent_share": 0.2657,
+  "touches_border": false,
+  "warnings": [],
+  "file": "tree_a.jpg"
+ },
+ {
+  "name": "tree_b",
+  "kind": "sprite",
+  "key_color": "#FE01AC",
+  "key_noise": 0.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   320,
+   320
+  ],
+  "target_px": [
+   320,
+   320
+  ],
+  "aspect_dev_pct": 3.1,
+  "fringe_score": 0.0025,
+  "transparent_share": 0.4409,
+  "touches_border": false,
+  "warnings": [],
+  "file": "tree_b.jpg"
+ },
+ {
+  "name": "tree_c",
+  "kind": "sprite",
+  "key_color": "#F905BE",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   448,
+   448
+  ],
+  "target_px": [
+   448,
+   448
+  ],
+  "aspect_dev_pct": 2.7,
+  "fringe_score": 0.0019,
+  "transparent_share": 0.3284,
+  "touches_border": false,
+  "warnings": [],
+  "file": "tree_c.jpg"
+ },
+ {
+  "name": "tv_stand",
+  "kind": "sprite",
+  "key_color": "#FD05C7",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   154,
+   51
+  ],
+  "target_px": [
+   154,
+   51
+  ],
+  "aspect_dev_pct": 6.8,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0,
+  "touches_border": false,
+  "warnings": [],
+  "file": "tv_stand.jpg"
+ },
+ {
+  "name": "wand_klinker",
+  "kind": "texture",
+  "size_px": [
+   128,
+   128
+  ],
+  "target_px": [
+   128,
+   128
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.0,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "wand_klinker.jpg"
+ },
+ {
+  "name": "wand_putz",
+  "kind": "texture",
+  "size_px": [
+   128,
+   128
+  ],
+  "target_px": [
+   128,
+   128
+  ],
+  "aspect_dev_pct": 0.0,
+  "seam_score": 0.003,
+  "fringe_score": null,
+  "transparent_share": 0.0,
+  "warnings": [],
+  "file": "wand_putz.jpg"
+ },
+ {
+  "name": "wardrobe",
+  "kind": "sprite",
+  "key_color": "#F707DD",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   160,
+   77
+  ],
+  "target_px": [
+   192,
+   77
+  ],
+  "aspect_dev_pct": 16.4,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0003,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 16.4% > 15%"
+  ],
+  "file": "wardrobe.jpg"
+ },
+ {
+  "name": "workbench",
+  "kind": "sprite",
+  "key_color": "#F506AF",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   256,
+   102
+  ],
+  "target_px": [
+   256,
+   102
+  ],
+  "aspect_dev_pct": 13.5,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0248,
+  "touches_border": false,
+  "warnings": [],
+  "file": "workbench.jpg"
+ }
+]
