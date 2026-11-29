@@ -1,0 +1,25 @@
+{
+  "name": "apocalypse-client",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Phaser-4-Client (Issue #66): zeigt das Startgebiet aus proto.worldgen an",
+  "scripts": {
+    "worldgen": "node scripts/prepare.mjs worldgen",
+    "sprites": "node scripts/prepare.mjs sprites",
+    "prepare:assets": "node scripts/prepare.mjs auto",
+    "predev": "npm run prepare:assets",
+    "dev": "vite",
+    "prebuild": "npm run prepare:assets",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "phaser": "4.2.1"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

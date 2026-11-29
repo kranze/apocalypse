@@ -1,0 +1,235 @@
+// Objekte (Sprites/Platzhalter + Silhouettenschatten), Spielfigur und Dachoverlays.
+import Phaser from 'phaser';
+import type { AssetIndex, AssetRef } from './assets';
+import { WORLD_PPM } from './terrain';
+import type { Building, Obj, World } from './world';
+
+const T = 8; // Weltpixel pro Kachel
+const SHADOW_OFFSET_M = 0.06;
+const SHADOW_ALPHA = 0.35;
+const SHADOW_BLUR_PX = 4; // in Texturpixeln
+
+const OBJ_COLORS = { container: 0xc0792a, plain: 0x8a6a9a, remains: 0xd62d2d, fuel_pump: 0xe5c100, car: 0x4a78c2 };
+function objColor(o: Obj): number {
+  if (o.type === 'remains') return OBJ_COLORS.remains;
+  if (o.type === 'fuel_pump') return OBJ_COLORS.fuel_pump;
+  if (o.type === 'car') return OBJ_COLORS.car;
+  return o.loot_tag ? OBJ_COLORS.container : OBJ_COLORS.plain;
+}
+
+const ROOF_COLORS: Record<string, string> = {
+  house: '#a4573f', garage: '#767676', gas_station: '#b53b3b', default: '#808690',
+};
+
+function mkCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  return [c, c.getContext('2d')!];
+}
+
+/** Weicher Schatten aus der Silhouette eines Bildes (Texturgroesse + 2 * Rand). */
+function shadowCanvas(src: CanvasImageSource, w: number, h: number): HTMLCanvasElement {
+  const pad = SHADOW_BLUR_PX * 2;
+  const [sil, sctx] = mkCanvas(w, h);
+  sctx.drawImage(src, 0, 0, w, h);
+  sctx.globalCompositeOperation = 'source-in';
+  sctx.fillStyle = '#000';
+  sctx.fillRect(0, 0, w, h);
+  const [out, octx] = mkCanvas(w + 2 * pad, h + 2 * pad);
+  octx.filter = `blur(${SHADOW_BLUR_PX}px)`;
+  octx.drawImage(sil, pad, pad);
+  return out;
+}
+
+export interface Roof {
+  b: Building;
+  img: Phaser.GameObjects.Image;
+  alpha: number;
+}
+
+export class Props {
+  readonly roofs: Roof[] = [];
+  figure!: Phaser.GameObjects.Image;
+  ring!: Phaser.GameObjects.Image;
+
+  constructor(
+    private scene: Phaser.Scene,
+    private world: World,
+    private assets: AssetIndex,
+  ) {
+    this.makeBaseTextures();
+    this.addObjects();
+    this.addFigure();
+    this.addRoofs();
+  }
+
+  private makeBaseTextures(): void {
+    const tex = this.scene.textures;
+    // Platzhalter-Block: weiss mit grauem Rand (wird per Tint eingefaerbt)
+    let [c, x] = mkCanvas(16, 16);
+    x.fillStyle = '#fff';
+    x.fillRect(0, 0, 16, 16);
+    x.strokeStyle = '#8a8a8a';
+    x.lineWidth = 2;
+    x.strokeRect(1, 1, 14, 14);
+    tex.addCanvas('ph', c);
+    // weicher Rechteckschatten
+    [c, x] = mkCanvas(48, 48);
+    x.filter = 'blur(4px)';
+    x.fillStyle = '#000';
+    x.fillRect(12, 12, 24, 24);
+    tex.addCanvas('ph-shadow', c);
+    // Figur-Platzhalter
+    [c, x] = mkCanvas(64, 64);
+    x.fillStyle = '#00e5ff';
+    x.strokeStyle = '#000';
+    x.lineWidth = 4;
+    x.beginPath();
+    x.arc(32, 36, 22, 0, Math.PI * 2);
+    x.fill();
+    x.stroke();
+    x.fillStyle = '#000';
+    x.beginPath();
+    x.moveTo(32, 2);
+    x.lineTo(42, 18);
+    x.lineTo(22, 18);
+    x.fill();
+    tex.addCanvas('fig', c);
+    // Markierungsring
+    [c, x] = mkCanvas(64, 64);
+    x.strokeStyle = '#00e5ff';
+    x.lineWidth = 5;
+    x.beginPath();
+    x.arc(32, 32, 28, 0, Math.PI * 2);
+    x.stroke();
+    tex.addCanvas('ring', c);
+  }
+
+  private texImage(a: AssetRef): HTMLImageElement | null {
+    return this.scene.textures.exists(a.key) ? (this.scene.textures.get(a.key).getSourceImage() as HTMLImageElement) : null;
+  }
+
+  private shadowKey(a: AssetRef, img: HTMLImageElement): string {
+    const k = `sh:${a.key}`;
+    if (!this.scene.textures.exists(k)) this.scene.textures.addCanvas(k, shadowCanvas(img, img.width, img.height));
+    return k;
+  }
+
+  private addObjects(): void {
+    const sc = this.scene;
+    const off = SHADOW_OFFSET_M * WORLD_PPM;
+    for (const o of this.world.json.objects) {
+      const fw = o.w * T, fh = o.h * T;
+      const cx = o.x * T + fw / 2, cy = o.y * T + fh / 2;
+      const asset = this.assets.objects.get(o.type);
+      const img = asset ? this.texImage(asset) : null;
+      if (asset && img) {
+        const sw = asset.entry.width_m ?? img.width, sh = asset.entry.height_m ?? img.height;
+        // Sprite-Ausrichtung gegen Footprint pruefen; bei Querformat/Hochformat-Unterschied 90 Grad drehen
+        const rot = sw / sh > 1.15 !== fw / fh > 1.15 && Math.abs(sw / sh - 1) > 0.15 && Math.abs(fw / fh - 1) > 0.15;
+        const dw = rot ? fh : fw, dh = rot ? fw : fh; // Anzeigegroesse vor Drehung
+        const sk = this.shadowKey(asset, img);
+        const pad = SHADOW_BLUR_PX * 2;
+        sc.add
+          .image(cx + off, cy + off, sk)
+          .setDisplaySize(dw * (1 + (2 * pad) / img.width), dh * (1 + (2 * pad) / img.height))
+          .setAngle(rot ? 90 : 0)
+          .setAlpha(SHADOW_ALPHA)
+          .setDepth(5);
+        sc.add.image(cx, cy, asset.key).setDisplaySize(dw, dh).setAngle(rot ? 90 : 0).setDepth(10);
+      } else {
+        sc.add
+          .image(cx + off, cy + off, 'ph-shadow')
+          .setDisplaySize(fw * 2, fh * 2) // Textur: Kern 24 von 48 px
+          .setAlpha(SHADOW_ALPHA)
+          .setDepth(5);
+        sc.add.image(cx, cy, 'ph').setDisplaySize(fw, fh).setTint(objColor(o)).setDepth(10);
+      }
+    }
+  }
+
+  private addFigure(): void {
+    const [px, py] = this.world.json.player_start;
+    const cx = (px + 1) * T, cy = (py + 1) * T; // Figur belegt 2x2 Kacheln = 0,5 m
+    const a = this.assets.player;
+    const img = a ? this.texImage(a) : null;
+    const sc = this.scene;
+    if (a && img) {
+      const hm = a.entry.height_m ?? 0.5;
+      const wm = a.entry.width_m ?? (hm * img.width) / img.height;
+      const dw = wm * WORLD_PPM, dh = hm * WORLD_PPM;
+      sc.add
+        .image(cx + SHADOW_OFFSET_M * WORLD_PPM, cy + SHADOW_OFFSET_M * WORLD_PPM, this.shadowKey(a, img))
+        .setDisplaySize(dw * (1 + (SHADOW_BLUR_PX * 4) / img.width), dh * (1 + (SHADOW_BLUR_PX * 4) / img.height))
+        .setAlpha(SHADOW_ALPHA)
+        .setDepth(19);
+      this.figure = sc.add.image(cx, cy, a.key).setDisplaySize(dw, dh).setDepth(20);
+    } else {
+      this.figure = sc.add.image(cx, cy, 'fig').setDisplaySize(0.5 * WORLD_PPM, 0.5 * WORLD_PPM).setDepth(20);
+    }
+    this.ring = sc.add.image(cx, cy, 'ring').setDepth(19).setAlpha(0.85);
+  }
+
+  /** Markierungsring: mindestens ~16 Bildschirmpixel gross. */
+  updateRing(zoom: number): void {
+    const d = Math.max(1.2 * WORLD_PPM, 16 / zoom);
+    this.ring.setDisplaySize(d, d);
+  }
+
+  private addRoofs(): void {
+    const roofAsset = this.assets.roof;
+    const roofImg = roofAsset ? this.texImage(roofAsset) : null;
+    for (const b of this.world.json.buildings) {
+      const [bx, by, bw, bh] = b.rect;
+      const ppt = 6;
+      const [cv, x] = mkCanvas(bw * ppt, bh * ppt);
+      if (roofImg && roofAsset) {
+        const pat = x.createPattern(roofImg, 'repeat')!;
+        const period = ((roofAsset.entry.tile_m ?? 1) / this.world.tileM) * ppt;
+        pat.setTransform(new DOMMatrix().scale(period / roofImg.width, period / roofImg.height));
+        x.fillStyle = pat;
+        x.fillRect(0, 0, cv.width, cv.height);
+      } else {
+        x.fillStyle = ROOF_COLORS[b.type] ?? ROOF_COLORS.default;
+        x.fillRect(0, 0, cv.width, cv.height);
+        // Dachziegel-Andeutung: Streifen quer zur kurzen Seite + First
+        x.strokeStyle = 'rgba(0,0,0,0.18)';
+        x.lineWidth = 1;
+        const step = 4 * ppt; // 1 m
+        x.beginPath();
+        if (bw >= bh) for (let i = step; i < cv.width; i += step) { x.moveTo(i, 0); x.lineTo(i, cv.height); }
+        else for (let i = step; i < cv.height; i += step) { x.moveTo(0, i); x.lineTo(cv.width, i); }
+        x.stroke();
+        x.strokeStyle = 'rgba(0,0,0,0.3)';
+        x.lineWidth = 2;
+        x.beginPath();
+        if (bw >= bh) { x.moveTo(0, cv.height / 2); x.lineTo(cv.width, cv.height / 2); }
+        else { x.moveTo(cv.width / 2, 0); x.lineTo(cv.width / 2, cv.height); }
+        x.stroke();
+      }
+      x.strokeStyle = 'rgba(0,0,0,0.55)';
+      x.lineWidth = 3;
+      x.strokeRect(1.5, 1.5, cv.width - 3, cv.height - 3);
+      const key = `roof:${b.id}`;
+      this.scene.textures.addCanvas(key, cv);
+      const img = this.scene.add
+        .image(bx * T, by * T, key)
+        .setOrigin(0, 0)
+        .setDisplaySize(bw * T, bh * T)
+        .setDepth(50);
+      this.roofs.push({ b, img, alpha: 1 });
+    }
+  }
+
+  /** Daecher ein-/ausblenden. insideIds: Gebaeude, in denen Zeiger oder Figur stehen. */
+  updateRoofs(dtMs: number, closeUp: boolean, insideIds: Set<number>): void {
+    const k = 1 - Math.exp(-dtMs / 120);
+    for (const r of this.roofs) {
+      const target = closeUp || insideIds.has(r.b.id) ? 0 : 1;
+      r.alpha += (target - r.alpha) * k;
+      if (Math.abs(target - r.alpha) < 0.01) r.alpha = target;
+      r.img.setAlpha(r.alpha).setVisible(r.alpha > 0);
+    }
+  }
+}

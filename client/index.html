@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Startgebiet</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #15171c; overflow: hidden;
+        font: 13px system-ui, sans-serif; color: #ddd; }
+      #game { position: fixed; inset: 0; }
+      #tip { position: fixed; pointer-events: none; background: rgba(10,10,14,.92);
+        border: 1px solid #555; padding: 6px 8px; border-radius: 4px; white-space: pre;
+        display: none; max-width: 380px; z-index: 5; font-size: 12px; }
+      #hud { position: fixed; left: 8px; top: 8px; background: rgba(10,10,14,.7);
+        padding: 4px 8px; border-radius: 4px; pointer-events: none; z-index: 4; }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <div id="hud">Mausrad = Zoom, Ziehen = Verschieben, H = Starthaus, G = Gesamtkarte</div>
+    <div id="tip"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

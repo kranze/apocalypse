@@ -32,3 +32,10 @@ proto/housesim/sessions/
 
 # v2-Proto Review-Liste vorlaeufiger Aktionen (Issue #60)
 proto/housesim/review/
+
+# v2-Client (Issue #66)
+client/node_modules/
+client/dist/
+client/public/data/
+client/public/sprites/
+client/public/sprites-dev/
