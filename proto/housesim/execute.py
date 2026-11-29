@@ -26,6 +26,7 @@ class Call:
     reason: str
     minutes: float
     step: int
+    info: dict = field(default_factory=dict)   # Result.info des Sim-Kerns (z.B. contents)
 
 
 @dataclass
@@ -130,7 +131,7 @@ def _try(sim, out, i, prim, args, **kw):
     fn = getattr(sim, prim)
     r = fn(*args, **kw)
     out.calls.append(Call(prim, tuple(args) if not kw else tuple(args) + tuple(kw.values()),
-                          r.ok, r.reason, r.minutes, i))
+                          r.ok, r.reason, r.minutes, i, dict(r.info)))
     return r
 
 

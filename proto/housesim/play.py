@@ -1,0 +1,572 @@
+"""Spielbarer Text-Client (#59): die erste Woche im Starthaus per Freitext.
+
+    python -m proto.housesim.play --seed 42 [--backend claude|stub] [--narrate template|llm]
+    python -m proto.housesim.play --report proto/housesim/sessions/<datei>.jsonl
+
+Pipeline je Zug:  Freitext -> Plan (LLM/Stub, nur Intentionen) -> Sim-Grundbausteine
+(``execute.run_plan``) -> Erzaehlung aus den Sim-Ergebnissen -> Statuszeile.
+
+Eisernes Prinzip: Zustand aendert sich NUR ueber Sim-Grundbausteine (hier wird nichts
+geschrieben, nur gelesen); die Erhaltungspruefung (``sim.audit``) laeuft nach jedem Zug.
+Die optionale LLM-Erzaehlung (``--narrate llm``) formuliert nur die Fakten der Vorlage um;
+``guard_narration`` verwirft sie bei neuen Gegenstaenden/Zahlen (dann gewinnt die Vorlage).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+from collections import Counter, defaultdict
+from datetime import datetime
+from pathlib import Path
+
+from . import items as IT
+from .execute import describe, run_plan
+from .intent import DE_ITEM, DE_OTYPE, get_planner, interpret
+from .sim import DAY, DAYS_TOTAL, SLEEP_RECOVERY_PER_DAY, SLEEP_TARGET, Sim, get_world
+from .world import LOCKS
+
+SESSIONS = Path(__file__).with_name("sessions")
+START_MIN = 7 * 60               # Anzeige: Spielbeginn 07:00 (nur Darstellung)
+CONFIRM_MIN = 30                 # darueber: Rueckfrage
+CONFIRM_QTY = 3                  # Verbrauch ab dieser Menge: Rueckfrage
+
+_UMLAUT = [("Schluessel", "Schlüssel"), ("schluessel", "schlüssel"), ("Kaese", "Käse"),
+           ("Broetchen", "Brötchen"), ("Speiseoel", "Speiseöl"), ("Muenzen", "Münzen"),
+           ("Kuehlschrank", "Kühlschrank"), ("Kueche", "Küche"), ("Kuechen", "Küchen"),
+           ("Kuechen", "Küchen"), ("Tuer", "Tür"), ("tuer", "tür"), ("Gepaeck", "Gepäck"),
+           ("Behaelter", "Behälter"), ("Baeder", "Bäder"), ("Waesche", "Wäsche"),
+           ("Pluenderung", "Plünderung"), ("muede", "müde"), ("Muede", "Müde"),
+           ("Strasse", "Straße"), ("fuellen", "füllen"), ("oeffnen", "öffnen"),
+           ("Schraubenschluessel", "Schraubenschlüssel"), ("Brecheisen", "Brecheisen"),
+           ("Rolltor", "Rolltor"), ("Gegenstaende", "Gegenstände")]
+
+
+def de_text(s):
+    for a, b in _UMLAUT:
+        s = s.replace(a, b)
+    return s
+
+
+def de_ids(s):
+    """Item-/Containernamen (IDs) in Sim-Notizen durch deutsche Bezeichnungen ersetzen."""
+    return re.sub(r"[a-z_]{4,}", lambda m: de(m.group(0)) if m.group(0) in DE_ITEM
+                  else DE_OTYPE.get(m.group(0), m.group(0)), s)
+
+
+def de(item):
+    return de_text(DE_ITEM.get(item, item))
+
+
+def room(sim, nid):
+    return de_text(sim.world.nodes[nid].name) if nid in sim.world.nodes else str(nid)
+
+
+def container_name(sim, cid):
+    c = sim.world.containers.get(cid)
+    return de_text(DE_OTYPE.get(c.otype, c.otype)) if c else str(cid)
+
+
+# ------------------------------------------------------------------ Anzeige
+def clock(t):
+    m = int(t + START_MIN)
+    return f"Tag {m // int(DAY)}, {m % int(DAY) // 60:02d}:{m % 60:02d}"
+
+
+def stage(v, words):
+    for lim, w in words:
+        if v > lim:
+            return w
+    return words[-1][1]
+
+
+HUNGER = [(0.7, "satt"), (0.5, "leicht hungrig"), (0.3, "hungrig"), (0.15, "sehr hungrig"),
+          (-1, "ausgehungert")]
+THIRST = [(0.7, "kein Durst"), (0.5, "leicht durstig"), (0.3, "durstig"), (0.15, "sehr durstig"),
+          (-1, "am Verdursten")]
+SLEEPY = [(0.7, "wach"), (0.5, "leicht müde"), (0.3, "müde"), (0.15, "erschöpft"),
+          (-1, "am Ende")]
+
+
+def status_line(sim):
+    water = sim.water_pressure()
+    wtxt = "an" if water > 0.5 else ("schwach" if water > 0.02 else "aus")
+    ptxt = "an" if sim.power_ok() else ("flackert" if sim.power() > 0 else "aus")
+    return (f"[{clock(sim.t)} | {room(sim, sim.pos)} | Hunger: {stage(sim.hunger, HUNGER)} | "
+            f"Durst: {stage(sim.thirst, THIRST)} | Müdigkeit: {stage(sim.sleep_need, SLEEPY)} | "
+            f"Last {sim.load():.1f}/{sim.capacity():.0f} kg | Wasser {wtxt} | Strom {ptxt}]")
+
+
+CAUSE = {"thirst": "Verdursten", "hunger": "Verhungern", "exhaustion": "Erschöpfung",
+         "injury": "Verletzung", "sickness": "Krankheit (verdorbenes Essen)"}
+
+INTRO = ("Du wachst in deinem Schlafzimmer auf. Das Haus ist still. Deine Familie und die "
+         "Nachbarn sind tot; draußen bewegt sich nichts. Du lebst, und du hast Hunger und Durst "
+         "wie jeder Mensch. Niemand wird dir sagen, was du tun sollst.\n"
+         "Schreib einfach, was du tun willst (z. B. „Ich schaue in den Kühlschrank“). "
+         "/hilfe zeigt die Meta-Befehle.")
+
+HELP = ("Schreib frei, was du tun willst - ohne feste Verben.\n"
+        "  /hilfe          diese Hilfe\n"
+        "  /status         Zustand, Gepäck, was hier liegt\n"
+        "  /ideen          was der Sim-Kern gerade zulässt (wenn du festhängst)\n"
+        "  /notiz <text>   Anmerkung fürs Diagnose-Log (z. B. „hier gelangweilt“)\n"
+        "  /ende           Spiel beenden")
+
+
+# ------------------------------------------------------------------ Fakten / Vorlagen-Erzaehlung
+def _items_txt(lst):
+    return ", ".join(f"{q}x {de(i)}" for i, q, *_ in lst) or "nichts"
+
+
+def events(sim, out):
+    """Sim-Ergebnisse (Calls) -> kurze deutsche Faktensaetze. Einzige Quelle der Erzaehlung."""
+    ev, hops = [], []
+
+    def flush():
+        if hops:
+            ev.append("Du gehst nach " + " → ".join(room(sim, h) for h in hops) + ".")
+            hops.clear()
+
+    for c in out.calls:
+        if not c.ok:
+            continue
+        a = c.args
+        if c.prim == "move":
+            hops.append(a[0])
+            continue
+        flush()
+        if c.prim == "open":
+            if str(a[0]).startswith("lock:"):
+                ev.append(f"Du schließt die {de_text(LOCKS[a[0][5:]]['name'])} auf.")
+            else:
+                found = c.info.get("contents", [])
+                ev.append(f"Du durchsuchst {container_name(sim, a[0])}"
+                          f" ({c.minutes:.0f} min): " + (_items_txt(found) if found
+                                                         else "nichts darin") + ".")
+        elif c.prim == "take":
+            if a[0] == "tap_water":
+                ev.append(f"Du füllst {a[1]} Flasche(n) am Hahn.")
+            else:
+                ev.append(f"Du nimmst {a[1]}x {de(a[0])}.")
+        elif c.prim == "drop":
+            ev.append(f"Du legst {a[1]}x {de(a[0])} ab.")
+        elif c.prim == "force":
+            lk = de_text(LOCKS[a[0]]["name"])
+            tool = f" mit {de(a[1])}" if a[1] else " ohne Werkzeug"
+            noise = c.info.get("noise")
+            ev.append(f"Du brichst die {lk}{tool} auf ({c.minutes:.0f} min)"
+                      + (", das war laut" if noise and noise >= 5 else "")
+                      + (" und verletzt dich dabei" if c.info.get("injured") else "") + ".")
+        elif c.prim == "consume":
+            if a[0] == "tap_water":
+                ev.append("Du trinkst Wasser aus dem Hahn.")
+            else:
+                inf = IT.info(a[0])
+                verb = "trinkst" if inf.get("water") and not inf.get("kcal") else (
+                    "benutzt" if inf.get("heal") else "isst")
+                ev.append(f"Du {verb} {a[1]}x {de(a[0])}.")
+        elif c.prim == "wait":
+            ev.append(f"Du wartest {c.minutes:.0f} min.")
+        elif c.prim == "sleep":
+            ev.append(f"Du schläfst {c.minutes / 60:.1f} h.")
+    flush()
+    return ev
+
+
+def problems(sim, out):
+    """Ablehnungen/Luecken/Verworfenes aus Sim-Kern-Ergebnissen (immer Vorlage)."""
+    ls = []
+    for rj in out.rejections:
+        ls.append(f"Das geht nicht: {de_text(rj['reason'])}.")
+        if rj["alternatives"] and rj.get("relevant", True):
+            ls.append("  Möglich wäre: " + "; ".join(de_text(de_ids(x)) for x in rj["alternatives"][:2]))
+    if out.not_run:
+        ls.append(f"({len(out.not_run)} weitere(r) Schritt(e) wurden deshalb nicht ausgeführt.)")
+    for g in out.plan.gaps:
+        ls.append("Das kannst du hier noch nicht – notiert.")
+    for s in out.skipped:
+        ls.append(f"({de_text(s[1])})")
+    return ls
+
+
+# ------------------------------------------------------------------ Erzaehl-Guard
+_STOP = {"voll", "mit", "nur", "leere", "leeren", "hahn", "doch"}
+_NUM = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def _tokens(item):
+    return {t.lower() for t in re.findall(r"[A-Za-zÄÖÜäöüß]{4,}", de(item))
+            if t.lower() not in _STOP} | {item.lower()}
+
+
+def _word(tok, text):
+    return re.search(r"(?<![a-zäöüß])" + re.escape(tok), text) is not None
+
+
+def guard_narration(text, facts):
+    """True, wenn ``text`` nichts Neues enthaelt: kein Katalog-Gegenstand und keine Zahl, die
+    nicht in den Faktensaetzen vorkommt. (Gegenstaende ausserhalb des Katalogs kann der Sim-Kern
+    ohnehin nicht erzeugen - die Erzaehlung bleibt reiner Text ohne Wirkung.)"""
+    low = text.lower()
+    ftxt = " ".join(facts).lower()
+    for it in IT.ITEMS:
+        toks = _tokens(it)
+        if any(_word(t, low) for t in toks) and not any(_word(t, ftxt) for t in toks):
+            return False
+    nums = {n.replace(",", ".") for n in _NUM.findall(ftxt)}
+    return all(n.replace(",", ".") in nums for n in _NUM.findall(low))
+
+
+class LLMNarrator:
+    """Zweiter LLM-Aufruf: formuliert NUR die uebergebenen Fakten atmosphaerisch um."""
+    SYSTEM = ("Du formulierst die Erzählung eines nüchternen Survival-Spiels. Du bekommst "
+              "FAKTEN (Ergebnisse des Spielkerns). Schreibe daraus 2 bis 4 kurze, "
+              "atmosphärische Sätze in der Du-Form auf Deutsch. Erfinde NICHTS: keine neuen "
+              "Gegenstände, Zahlen, Orte, Personen oder Ereignisse; lasse nichts Wesentliches "
+              "weg. Gib nur den Text aus.")
+
+    def __init__(self, planner):
+        self.client, self.model = planner.client, planner.model
+        self.price = planner
+
+    def write(self, facts):
+        t0 = time.time()
+        meta = {"latency_s": 0.0, "cost_usd": 0.0}
+        try:
+            r = self.client.messages.create(
+                model=self.model, max_tokens=300, system=self.SYSTEM,
+                messages=[{"role": "user", "content": "FAKTEN:\n" + "\n".join(facts)}])
+            u = r.usage
+            p = self.price
+            meta["cost_usd"] = ((u.input_tokens or 0) * p.PRICE_IN
+                                + (u.output_tokens or 0) * p.PRICE_OUT) / 1e6
+            text = "".join(b.text for b in r.content if b.type == "text").strip()
+        except Exception as e:     # Erzaehlung ist optional: Fehler -> Vorlage
+            meta["error"] = f"{type(e).__name__}"
+            text = ""
+        meta["latency_s"] = time.time() - t0
+        return text, meta
+
+
+# ------------------------------------------------------------------ Folgenabschaetzung
+def estimate(sim, plan):
+    """(Minuten, Gruende fuer Rueckfrage) - nur Lesen, grobe Vorhersage der Zeitkosten."""
+    w = sim.world
+    pos, total, why = sim.pos, 0.0, []
+
+    def walk(a, b):
+        prev, q = {a: 0.0}, [a]
+        while q:
+            u = q.pop(0)
+            for v in w.adj[u]:
+                if v not in prev:
+                    prev[v] = prev[u] + w.edges[(u, v)]["minutes"]
+                    q.append(v)
+        return prev.get(b, 0.0)
+
+    for st in plan.steps:
+        if st.prim == "move" and st.target in w.nodes:
+            total += walk(pos, st.target)
+            pos = st.target
+        elif st.prim == "open" and st.target in w.containers:
+            c = w.containers[st.target]
+            if c.node != pos:
+                total += walk(pos, c.node)
+                pos = c.node
+            if st.target not in sim.contents:
+                total += IT.OPEN_MIN.get(c.otype, IT.DEFAULT_OPEN_MIN)
+        elif st.prim == "force" and st.target in LOCKS:
+            lk = LOCKS[st.target]
+            total += lk["min_tool"] if st.tool else lk["min_bare"]
+            why.append(f"{de_text(lk['name'])} aufbrechen (laut, Tür danach kaputt)"
+                       if lk["home"] else f"{de_text(lk['name'])} aufbrechen (laut)")
+        elif st.prim == "wait":
+            total += st.minutes or 0
+        elif st.prim == "sleep":
+            total += min(720.0, max(0.0, (SLEEP_TARGET - sim.sleep_need)
+                                    / SLEEP_RECOVERY_PER_DAY * DAY))
+        elif st.prim == "consume":
+            total += 6.0
+            if (st.qty or 1) >= CONFIRM_QTY and st.item != "tap_water":
+                why.append(f"{st.qty}x {de(st.item or '')} verbrauchen")
+        elif st.prim in ("take", "drop"):
+            total += 1.0
+    if total > CONFIRM_MIN:
+        why.append(f"dauert etwa {total:.0f} min")
+    return total, why
+
+
+# ------------------------------------------------------------------ Spiel
+class Game:
+    def __init__(self, seed=42, planner=None, narrator=None, inp=input, out=print,
+                 log_dir=SESSIONS, confirm=True, backend="stub", narrate="template"):
+        self.seed = seed
+        self.sim = Sim(seed, get_world(seed))
+        self.planner = planner or get_planner("stub")
+        self.narrator = narrator
+        self.inp, self.out, self.confirm = inp, out, confirm
+        self.turn = 0
+        self.notes = []
+        self.gaps = []
+        self.cost = 0.0
+        self.pending_clarify = None
+        self.ended = None
+        self.decisions = 0
+        d = Path(log_dir)
+        d.mkdir(parents=True, exist_ok=True)
+        base = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+        self.log_path = d / f"{base}_{seed}.jsonl"
+        n = 1
+        while self.log_path.exists():
+            n += 1
+            self.log_path = d / f"{base}_{seed}_{n}.jsonl"
+        self._log({"kind": "start", "seed": seed, "backend": backend, "narrate": narrate,
+                   "planner": getattr(self.planner, "name", "?")})
+
+    # -- Log
+    def _log(self, rec):
+        rec = dict(rec, ts=datetime.now().isoformat(timespec="seconds"))
+        with open(self.log_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+
+    def say(self, text):
+        self.out(text)
+
+    # -- Hauptschleife
+    def run(self):
+        self.say(INTRO)
+        self.say(status_line(self.sim))
+        while not self.ended:
+            try:
+                line = self.inp("> ")
+            except (EOFError, KeyboardInterrupt):
+                self.ended = "abgebrochen"
+                break
+            line = (line or "").strip()
+            if not line:
+                continue
+            if line.startswith("/"):
+                self.meta(line)
+            else:
+                self.play(line)
+            if not self.ended and self.sim.done:
+                self.ended = "tod" if not self.sim.alive else "tag7"
+        self.finish()
+        return self.ended
+
+    # -- Meta
+    def meta(self, line):
+        cmd, _, arg = line.partition(" ")
+        cmd = cmd.lower()
+        s = self.sim
+        if cmd == "/hilfe":
+            self.say(HELP)
+        elif cmd == "/status":
+            inv = s.inv_counts()
+            self.say(status_line(s))
+            self.say("Gepäck: " + (", ".join(f"{n}x {de(i)}" for i, n in inv.items()) or "leer"))
+            vis = Counter()
+            for src, st in s.visible_here():
+                vis[st["item"]] += st["qty"]
+            self.say("Hier sichtbar: " + (", ".join(f"{n}x {de(i)}" for i, n in vis.items())
+                                          or "nichts"))
+            offen = [container_name(s, c) for c in s.world.nodes[s.pos].containers]
+            if offen:
+                self.say("Hier durchsuchbar/gesehen: " + ", ".join(
+                    f"{container_name(s, c)}{' (offen)' if c in s.contents else ''}"
+                    for c in s.world.nodes[s.pos].containers))
+            self.say(f"Gesundheit: {max(0, s.hp):.0%}")
+        elif cmd == "/ideen":
+            for o in s.options()[:15]:
+                self.say("  • " + de_text(de_ids(describe(o))))
+        elif cmd == "/notiz":
+            if arg.strip():
+                self.notes.append(arg.strip())
+                self._log({"kind": "note", "turn": self.turn, "t": s.t, "text": arg.strip()})
+                self.say("Notiz gespeichert.")
+            else:
+                self.say("Usage: /notiz <text>")
+        elif cmd == "/ende":
+            self.ended = "ende"
+        else:
+            self.say("Unbekannter Befehl. /hilfe zeigt die Befehle.")
+        if cmd not in ("/notiz",):
+            self._log({"kind": "meta", "turn": self.turn, "input": line})
+
+    # -- Spielzug
+    def ask(self, q):
+        self.say(q)
+        try:
+            return (self.inp("? ") or "").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            return "n"
+
+    def play(self, text):
+        sim = self.sim
+        self.turn += 1
+        t0, day0 = sim.t, int(sim.t // DAY)
+        plan = interpret(text, sim, self.planner)
+        meta = dict(plan.meta or {})
+        rec = {"kind": "turn", "turn": self.turn, "t": t0, "day": day0, "input": text,
+               "understanding": plan.understanding,
+               "plan": [s.brief() for s in plan.steps], "gaps": plan.gaps,
+               "ambiguous": plan.ambiguous, "invalid": plan.invalid,
+               "latency_s": round(meta.get("latency_s", 0.0), 2),
+               "cost_usd": round(meta.get("cost_usd", 0.0) or 0.0, 5),
+               "llm_error": meta.get("error")}
+        self.cost += rec["cost_usd"]
+
+        if plan.ambiguous and not plan.steps:
+            q = plan.ambiguous["question"]
+            alts = [de_text(de_ids(describe(plan.options_snapshot[a])))
+                    for a in plan.ambiguous["alternatives"]]
+            self.say(q)
+            for a in alts:
+                self.say("  • " + a)
+            rec.update(status="clarify", calls=[], rejections=[], minutes=0.0)
+            self._log(rec)
+            return
+
+        if self.confirm and plan.steps:
+            mins, why = estimate(sim, plan)
+            if why:
+                a = self.ask("Das ist folgenreich: " + "; ".join(why) + ". Wirklich? (j/n)")
+                rec["confirm"] = {"why": why, "answer": a}
+                if a not in ("j", "ja", "y", "yes"):
+                    self.say("Abgebrochen. Es ist nichts passiert.")
+                    rec.update(status="cancelled", calls=[], rejections=[], minutes=0.0)
+                    self._log(rec)
+                    return
+
+        out = run_plan(sim, plan)
+        sim.audit()                                  # Erhaltung: nach jedem Zug aktiv
+        self.decisions += 1 if out.calls else 0
+        for g in plan.gaps:
+            self.gaps.append(g["wish"])
+
+        ev = events(sim, out)
+        text_out, nmeta = self.narration(ev)
+        rec["narration_llm"] = nmeta.get("used", False)
+        rec["cost_usd"] = round(rec["cost_usd"] + nmeta.get("cost_usd", 0.0), 5)
+        self.cost += nmeta.get("cost_usd", 0.0)
+        rec["latency_s"] = round(rec["latency_s"] + nmeta.get("latency_s", 0.0), 2)
+        lines = ([text_out] if text_out else []) + problems(sim, out)
+        if not lines:
+            lines = ["Nichts geschieht. Beschreibe konkreter, was du tun willst (/ideen hilft)."]
+        for ln in lines:
+            self.say(ln)
+        if not sim.alive:
+            self.say(f"Du bist gestorben: {CAUSE.get(sim.cause, sim.cause)} "
+                     f"({clock(sim.death_t)}).")
+        elif sim.done:
+            self.say("Die erste Woche ist überstanden.")
+        self.say(status_line(sim))
+        rec.update(status=out.status, minutes=round(sim.t - t0, 1), t_end=sim.t,
+                   calls=[{"prim": c.prim, "args": list(c.args), "ok": c.ok,
+                           "min": round(c.minutes, 1), "reason": c.reason} for c in out.calls],
+                   rejections=[{"prim": r["prim"], "args": list(r["args"]),
+                                "reason": r["reason"]} for r in out.rejections],
+                   narration=text_out, facts=ev, alive=sim.alive)
+        self._log(rec)
+
+    def narration(self, ev):
+        template = " ".join(ev)
+        if not ev or self.narrator is None:
+            return template, {}
+        try:
+            text, meta = self.narrator.write(ev)
+        except Exception:
+            return template, {}
+        meta = dict(meta or {})
+        if text and guard_narration(text, ev):
+            meta["used"] = True
+            return text, meta
+        meta["used"] = False       # Widerspruch/Erfindung -> Vorlage gewinnt
+        return template, meta
+
+    def finish(self):
+        s, sm = self.sim, self.sim.summary()
+        self.say("")
+        if self.ended == "tod":
+            self.say(f"=== Ende: gestorben an {CAUSE.get(s.cause, s.cause)} am Tag "
+                     f"{int((s.death_t + START_MIN) // DAY)} ===")
+        elif self.ended == "tag7":
+            self.say("=== Ende: Tag 7 erreicht – du hast die erste Woche überlebt ===")
+        else:
+            self.say("=== Spiel beendet ===")
+        self.say(f"Bilanz: {sm['days']:.1f} Tage, {self.turn} Züge, {self.decisions} "
+                 f"Entscheidungen, {sm['opened']} Behälter geöffnet, "
+                 f"{len(self.gaps)} Lücken, {len(self.notes)} Notizen.")
+        self._log({"kind": "end", "reason": self.ended, "summary": sm, "turns": self.turn,
+                   "decisions": self.decisions, "gaps": self.gaps, "notes": self.notes,
+                   "cost_usd": round(self.cost, 4)})
+
+
+# ------------------------------------------------------------------ Report
+def report(path):
+    recs = [json.loads(ln) for ln in Path(path).read_text(encoding="utf-8").splitlines()
+            if ln.strip()]
+    turns = [r for r in recs if r.get("kind") == "turn"]
+    end = next((r for r in recs if r.get("kind") == "end"), {})
+    rej_turns = [r for r in turns if r.get("rejections")]
+    calls = sum(len(r.get("calls", [])) for r in turns)
+    rej = sum(len(r.get("rejections", [])) for r in turns)
+    gaps = [g["wish"] for r in turns for g in r.get("gaps", [])]
+    notes = [r for r in recs if r.get("kind") == "note"]
+    per_day = defaultdict(float)
+    for r in turns:
+        per_day[int((r["t"] + START_MIN) // DAY)] += r.get("minutes", 0.0)
+    status = Counter(r.get("status") for r in turns)
+    lat = [r["latency_s"] for r in turns if r.get("latency_s")]
+    L = [f"Sitzung: {Path(path).name}",
+         f"Züge: {len(turns)}   Ausgang: {end.get('reason', 'unvollständig')}",
+         f"Status: " + ", ".join(f"{k}={v}" for k, v in sorted(status.items())),
+         f"Ablehnungsquote: {len(rej_turns)}/{len(turns)} Züge mit Ablehnung "
+         f"({len(rej_turns) / max(1, len(turns)):.0%}); {rej}/{calls} Bausteinaufrufe abgelehnt",
+         f"Lücken ({len(gaps)}): " + ("; ".join(gaps) if gaps else "keine"),
+         f"Notizen ({len(notes)}):"]
+    L += [f"  [Zug {n['turn']}, {clock(n['t'])}] {n['text']}" for n in notes] or ["  keine"]
+    L.append("Spielzeit je Tag (min): " + (", ".join(
+        f"Tag {d}: {m:.0f}" for d, m in sorted(per_day.items())) or "-"))
+    L.append(f"Kosten: ${sum(r.get('cost_usd', 0.0) for r in turns):.3f}"
+             + (f"   mittlere Latenz {sum(lat) / len(lat):.1f}s" if lat else ""))
+    return "\n".join(L)
+
+
+# ------------------------------------------------------------------ CLI
+def main(argv=None, inp=input, out=print):
+    ap = argparse.ArgumentParser(description="Starthaus per Freitext spielen (v2-Prototyp, #59)")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--backend", choices=("stub", "claude"), default="stub")
+    ap.add_argument("--narrate", choices=("template", "llm"), default="template")
+    ap.add_argument("--report", metavar="DATEI", help="Sitzungslog zusammenfassen und beenden")
+    ap.add_argument("--no-confirm", action="store_true", help="keine Rückfragen bei Folgenreichem")
+    ap.add_argument("--log-dir", default=str(SESSIONS))
+    a = ap.parse_args(argv)
+    if a.report:
+        out(report(a.report))
+        return 0
+    planner = get_planner(a.backend)
+    narrator = None
+    if a.narrate == "llm":
+        if hasattr(planner, "client"):
+            narrator = LLMNarrator(planner)
+        else:
+            out("Hinweis: --narrate llm braucht --backend claude; es bleibt bei der Vorlage.")
+    g = Game(a.seed, planner, narrator, inp=inp, out=out, log_dir=a.log_dir,
+             confirm=not a.no_confirm, backend=a.backend, narrate=a.narrate)
+    g.run()
+    out(f"Diagnose-Log: {g.log_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    for st in (sys.stdout, sys.stderr, sys.stdin):
+        try:
+            st.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+    sys.exit(main())

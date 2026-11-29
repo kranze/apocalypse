@@ -26,3 +26,6 @@ Thumbs.db
 
 # Prototyp-Ausgaben (Issue #55)
 proto/worldgen/out/
+
+# v2-Proto Spielsitzungen (Issue #59)
+proto/housesim/sessions/
