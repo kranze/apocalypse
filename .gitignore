@@ -23,3 +23,6 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+
+# Prototyp-Ausgaben (Issue #55)
+proto/worldgen/out/
