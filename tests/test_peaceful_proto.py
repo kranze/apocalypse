@@ -136,8 +136,8 @@ def test_chronicle_records_deterministic_facts(tmp_path):
     g.run()
     txt = "\n".join(lines_of(g.chron))
     assert "durchsuchte Nachttisch" in txt and "ging nach Flur" in txt
-    assert "brach Kellertür auf (ohne Werkzeug" in txt
-    assert "gescheitert: move super" in txt                    # Supermarkt-Glastuer ist verschlossen
+    assert "brach Kellertür auf (am Ort: Flur; ohne Werkzeug" in txt
+    assert "gescheitert: gehen Supermarkt" in txt                    # Supermarkt-Glastuer ist verschlossen
     assert "rief an:" in txt and "Lücke gemeldet: Handschuhe anziehen" in txt
     assert "Lärm gemacht" in txt and "Signal" in txt           # Laerm: gezaehltes Signal
     assert txt.splitlines()[0].startswith("[Tag 0, 07:")      # Zeitstempel
@@ -316,7 +316,7 @@ def test_confirmation_names_the_concrete_target(tmp_path):
     asked = [x for x in out if "folgenreich" in x]
     assert len(asked) == 1
     assert "Supermarkt-Glastür" in asked[0] and "mit Hammer" in asked[0]
-    assert "ca. 4 min" in asked[0] and "laut" in asked[0] and "du bist nicht dort" in asked[0]
+    assert "ca. 4 min" in asked[0] and "laut" in asked[0] and "du gehst dafür erst hin" in asked[0]
     assert g.sim.locks["super_door"] == "locked" and g.sim.t == 0
     # Kellertuer im Flur: "im Flur" nennt den Ort
     sim = Sim(SEED, get_world(SEED))
@@ -367,7 +367,10 @@ def test_translator_and_narrator_get_the_same_chronicle(tmp_path):
     g, _ = new_game(tmp_path, pl, ["a", "b", "/ende"], narrator=n)
     g.run()
     # Turn 2: Uebersetzer-Chronik == Erzaehler-Chronik (beide vor dem Zug gerendert)
-    assert pl.seen[1]["chronicle"] == n.ctx[1]
+    import re
+    strip = lambda c: re.sub(r"(Ort|Tür/Schloss|Behälter|Gegenstand) [\w:]+(?=[,)])", lambda m: m.group(1), c)
+    assert strip(pl.seen[1]["chronicle"]) == strip(n.ctx[1])
+    assert "r87" not in n.ctx[1] and "o3" not in n.ctx[1]      # Erzaehler: keine IDs (#63)
     assert "wartete 5 min" in n.ctx[1] and "wartete" not in n.ctx[0]
 
 

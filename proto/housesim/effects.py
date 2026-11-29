@@ -486,7 +486,8 @@ class InfoE(Effect):
             for pf in d["profile"]:
                 out.append(f"Profil {pf['name']}: {pf['text']}.")
             if d["news"]:
-                out.append(f"Geteilte Meldung ({d['news']['source']}): {d['news']['title']}")
+                n = d["news"]
+                out.append(f"Geteilte Meldung ({n['source']}): {n['title']} – „{n['text']}“")
             return out or ["Der Feed ist leer."]
         if src == "window_view":
             return [f"Draußen ({d['light']}): {d['text']}"]
@@ -551,6 +552,19 @@ class MoodE(Effect):
         return sim.add_mood(p["delta"])
 
 
+def _near_places(sim, n=3):
+    """Die naechsten bekannten Ziele ausserhalb des Hauses mit Entfernung (Meter, Minuten) -
+    reine Sim-Daten (Weg ueber den Aussengraph)."""
+    w = sim.world
+    out = []
+    for nid in ("super", "pharm", "n1", "n2"):
+        r = w.route(sim.pos, nid) if sim.pos != nid else None
+        if r and r[1] > 0:
+            out.append((w.nodes[nid].name, int(round(r[1], -1)), max(1, round(r[0]))))
+    out.sort(key=lambda x: (x[1], x[0]))
+    return out[:n]
+
+
 class ObserveE(Effect):
     name = "observe"
     doc = "rein lesend: Zeit, Umgebung, Inventar, Beduerfnisse (0-1 min)"
@@ -569,7 +583,8 @@ class ObserveE(Effect):
                 "personal": sorted((s["item"], s["qty"]) for s in sim.personal),
                 "needs": {"hunger": sim.hunger, "thirst": sim.thirst, "sleep": sim.sleep_need,
                           "hp": max(0.0, sim.hp)},
-                "load": (round(sim.load(), 1), round(sim.capacity(), 1))}
+                "load": (round(sim.load(), 1), round(sim.capacity(), 1)),
+                "near": _near_places(sim)}
         return ok(m, data=data)
 
     def describe(self, res, sim):
@@ -581,6 +596,9 @@ class ObserveE(Effect):
                + "; am Körper: " + ", ".join(de(i) for i, _ in d["personal"]) + ".",
                f"Befinden: {stage(n['hunger'], HUNGER)}, {stage(n['thirst'], THIRST)}, "
                f"{stage(n['sleep'], SLEEPY)}; Gesundheit {n['hp']:.0%}."]
+        if d.get("near"):
+            out.append("In der Nähe: " + "; ".join(
+                f"{de_text(nm)} ca. {m} m, ca. {mi} min" for nm, m, mi in d["near"]) + ".")
         return out
 
 
@@ -700,5 +718,9 @@ def apply_primitive(sim, prim, args):
         return EFFECTS["time"].apply({"minutes": a[0], "activity": "wait"}, sim)
     if prim == "sleep":
         return EFFECTS["sleep"].apply({}, sim)
+    if prim == "declare":                    # Spielerwissen (#63): Sim-Kern klemmt und bucht
+        return sim.declare(a[0], a[1] if len(a) > 1 else 1, a[2] if len(a) > 2 else None)
+    if prim == "wear":
+        return sim.wear(a[0])
     return fail(f"unbekannter Baustein {prim}")
 

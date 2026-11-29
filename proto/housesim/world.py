@@ -6,8 +6,12 @@ from __future__ import annotations
 import math
 import random
 
+import heapq
+
 from proto.worldgen import generate
 from proto.worldgen import nav
+
+from .names import container_label, de_text
 
 TILE_M = 0.25
 SPEED_M_MIN = 83.0       # v1: WALK_SPEED_M_PER_MIN (app/sim/constants.py)
@@ -33,9 +37,17 @@ LOCKS = {
 }
 
 
+STREET_OF = {"super": "dem Supermarkt", "pharm": "der Apotheke"}
+
+
 class Node:
+    """kind: room (Raum im Haus) | outside (Vor dem Haus) | outdoor (Aussenbereich: Strasse,
+    Garten, Einfahrt, Eingangsbereich, Parkplatz) | coarse (Innenraum eines Hauses/Ladens)."""
     def __init__(self, nid, name, kind, pos=None, tap=False):
         self.id, self.name, self.kind, self.pos, self.tap = nid, name, kind, pos, tap
+        self.public = False     # Laden: Regale sind von aussen bekannt (Typ, nicht Inhalt)
+        self.cart_ok = kind in ("outside", "outdoor")   # Einkaufswagen nutzbar (draussen/eben)
+        self.zone = ""          # home | n1 | n2 | super | pharm (zu welchem Grundstueck)
         self.containers = []   # Container-IDs (sortiert)
         self.looted_base = 0.0  # Anteil bereits gepluenderter Behaelter bei t=0
         self.looted_per_day = 0.0
@@ -43,9 +55,11 @@ class Node:
 
 
 class Container:
-    def __init__(self, cid, node, otype, tag, label):
+    def __init__(self, cid, node, otype, tag, label, xy=None, name=None):
         self.id, self.node, self.otype, self.tag, self.label = cid, node, otype, tag, label
         self.fridge = (otype == "fridge")
+        self.xy = xy
+        self.name = name or container_label(otype, tag)   # eindeutig je Raum (finalize)
 
 
 class World:
@@ -64,9 +78,9 @@ class World:
         self.nodes[node.id] = node
         self.adj.setdefault(node.id, [])
 
-    def add_edge(self, a, b, minutes, lock=None, outside=False):
+    def add_edge(self, a, b, minutes, lock=None, outside=False, meters=0.0):
         for x, y in ((a, b), (b, a)):
-            self.edges[(x, y)] = dict(minutes=minutes, lock=lock, outside=outside)
+            self.edges[(x, y)] = dict(minutes=minutes, lock=lock, outside=outside, m=meters)
             if y not in self.adj[x]:
                 self.adj[x].append(y)
                 self.adj[x].sort()
@@ -75,6 +89,66 @@ class World:
         self.containers[c.id] = c
         self.nodes[c.node].containers.append(c.id)
         self.nodes[c.node].containers.sort()
+
+    def container_name(self, cid):
+        c = self.containers.get(cid)
+        return c.name if c else str(cid)
+
+    def finalize_names(self):
+        """Gleichnamige Behaelter im selben Raum eindeutig benennen (links/rechts, hinten ...)."""
+        for n in self.nodes.values():
+            groups = {}
+            for cid in n.containers:
+                groups.setdefault(self.containers[cid].name, []).append(cid)
+            for base, cids in groups.items():
+                if len(cids) < 2:
+                    continue
+                pts = [self.containers[c].xy for c in cids]
+                if all(p is not None for p in pts):
+                    xs = [p[0] for p in pts]
+                    ys = [p[1] for p in pts]
+                    axis = 0 if (max(xs) - min(xs)) >= (max(ys) - min(ys)) else 1
+                    words = (("links", "rechts") if axis == 0 else ("hinten", "vorne"))
+                    order = sorted(cids, key=lambda c: (self.containers[c].xy[axis], c))
+                else:
+                    words = ("links", "rechts")
+                    order = sorted(cids)
+                labels = ([words[0], words[1]] if len(order) == 2 else
+                          [words[0], "Mitte", words[1]] if len(order) == 3 else
+                          [f"Nr. {i + 1}" for i in range(len(order))])
+                for cid, lab in zip(order, labels):
+                    self.containers[cid].name = f"{base} ({lab})"
+
+    def route(self, a, b, locked_ok=True, locks=None):
+        """Kuerzester Weg (Dijkstra, Minuten). Rueckgabe (minuten, meter, pfad) oder None.
+        Schloesser zaehlen als begehbar, ausser ``locks`` (dict id->Zustand) sperrt sie und
+        ``locked_ok`` ist False."""
+        dist = {a: 0.0}
+        prev = {}
+        pq = [(0.0, a)]
+        while pq:
+            d, n = heapq.heappop(pq)
+            if n == b:
+                break
+            if d > dist.get(n, 1e18):
+                continue
+            for nb in self.adj[n]:
+                e = self.edges[(n, nb)]
+                if not locked_ok and e["lock"] and (locks or {}).get(e["lock"]) == "locked":
+                    continue
+                nd = d + e["minutes"]
+                if nd < dist.get(nb, 1e18):
+                    dist[nb] = nd
+                    prev[nb] = n
+                    heapq.heappush(pq, (nd, nb))
+        if b not in dist:
+            return None
+        path = [b]
+        while path[-1] != a:
+            path.append(prev[path[-1]])
+        path = path[::-1]
+        meters = sum(self.edges[(x, y)].get("m", 0.0) for x, y in zip(path, path[1:]))
+        return dist[b], meters, path
 
 
 def _room_at(rooms, x, y):
@@ -146,9 +220,11 @@ def build(seed, wd=None):
         n = Node(f"r{r['id']}", r["name"], "room", pos=_center(r["rects"]),
                  tap=r["type"] in ("kueche", "bad"))
         n.rtype = r["type"]
+        n.zone = "home"
         w.add_node(n)
         w.home_rooms.append(n.id)
     out = Node("outside", "Vor dem Haus", "outside", pos=_outside_point(sb))
+    out.zone = "home"
     w.add_node(out)
     # ---- Tueren
     for (x, y, dw, dh, kind) in sb["doors"]:
@@ -173,30 +249,25 @@ def build(seed, wd=None):
     for o in wd["objects"]:
         if o["building"] == sb["id"] and o["loot_tag"] and o["room"] in room_node:
             w.add_container(Container(f"o{o['id']}", room_node[o["room"]], o["type"],
-                                      o["loot_tag"], o["type"]))
+                                      o["loot_tag"], o["type"], xy=(o["x"], o["y"])))
     flur = next((i for i in w.home_rooms if w.nodes[i].rtype == "flur"), w.home_rooms[0])
     # ---- Keller (synthetisch, abgeschlossen)
     cel = Node("cellar", "Keller", "room", pos=w.nodes[flur].pos)
+    cel.zone = "home"
     w.add_node(cel)
     w.add_edge(flur, "cellar", 0.4, lock="cellar")
     for i, (otype, label) in enumerate([("cellar_shelf", "Kellerregal"),
                                         ("cellar_shelf", "Vorratsregal"),
                                         ("cellar_crate", "Kiste"), ("tool_box", "Werkzeugkasten")]):
-        w.add_container(Container(f"cel{i}", "cellar", otype, otype, label))
-    # ---- Garage (nicht in jedem Haus; synthetisch, von aussen, abgeschlossen)
-    if rng.random() < 0.6:
-        g = Node("garage", "Garage", "room", pos=out.pos)
-        w.add_node(g)
-        w.add_edge("outside", "garage", 0.4, lock="garage")
-        for i, (otype, tag) in enumerate([("garage_shelf", "garage_shelf"),
-                                          ("workbench", "workbench"),
-                                          ("tool_chest", "tool_chest")]):
-            w.add_container(Container(f"gar{i}", "garage", otype, tag, otype))
+        w.add_container(Container(f"cel{i}", "cellar", otype, otype, label, name=label))
+    has_garage = rng.random() < 0.6     # (Garage wird erst nach dem Aussengraph angelegt;
+                                        #  die Reihenfolge der Zufallszuege bleibt wie vor #63)
     # ---- Schluessel fuer den Keller: in einem Behaelter des Hauses (nicht immer)
     cands = sorted(c.id for c in w.containers.values()
                    if c.tag in ("kitchen_cabinet", "hallway_cabinet", "nightstand"))
     w.key_container = rng.choice(cands) if (cands and rng.random() < 0.7) else None
-    # ---- grobe Knoten: Nachbarhaeuser, Supermarkt, Apotheke
+    # ---- Aussengraph aus dem Generator (#63): Grundstuecke, Eingangsbereiche, Parkplaetze,
+    # Strassenabschnitte; Entfernungen = A*-Weglaenge auf dem echten Raster.
     sc = (sb["rect"][0] + sb["rect"][2] / 2.0, sb["rect"][1] + sb["rect"][3] / 2.0)
 
     def dist(b):
@@ -209,46 +280,193 @@ def build(seed, wd=None):
                      key=lambda b: (dist(b), b["id"]))[0]
     pharm_b = sorted([b for b in wd["buildings"] if b["type"] == "pharmacy"],
                      key=lambda b: (dist(b), b["id"]))[0]
-    coarse = [("n1", "Nachbarhaus 1", neigh[0], "n1_door", rng.random() < 0.5, "house"),
-              ("n2", "Nachbarhaus 2", neigh[1], "n2_door", rng.random() < 0.5, "house"),
-              ("super", "Supermarkt", super_b, "super_door", rng.random() < 0.8, "shop"),
-              ("pharm", "Apotheke", pharm_b, "pharm_door", True, "shop")]
     clear = nav.clearance(nav.walk_map(wd), W, H)
-    pts = {"outside": _anchor_near(clear, W, H, *w.nodes["outside"].pos)}
-    for (nid, name, b, lock, locked, kind) in coarse:
+    gnd = nav.decode_layer(wd["ground"], W, H)
+    gcode = {nm: i for i, nm in enumerate(wd["legend"]["ground"])}
+    plots = {p["id"]: p for p in wd["plots"]}
+    streets = _street_tiles(gnd, gcode, clear, W, H)
+
+    def anchor(pt):
+        return _anchor_near(clear, W, H, int(pt[0]), int(pt[1]))
+
+    pts = {"outside": anchor(w.nodes["outside"].pos)}
+
+    def add_outdoor(nid, name, pt, zone):
+        n = Node(nid, name, "outdoor", pos=pt)
+        n.zone = zone
+        w.add_node(n)
+        pts[nid] = anchor(pt)
+        return n
+
+    def link(a, b, minutes_min=0.1):
+        mm = _path_len_m(clear, W, H, pts[a], pts[b])
+        if mm is None:      # Fallback Luftlinie
+            mm = _dist_m(w.nodes[a].pos, w.nodes[b].pos) * 1.35
+        w.add_edge(a, b, max(minutes_min, mm / SPEED_M_MIN), outside=True, meters=mm)
+
+    def plot_nodes(zone, b, label, kinds):
+        """Eingang + optional Einfahrt/Garten/Parkplatz + Strassenpunkt eines Grundstuecks."""
+        pl = plots.get(b["plot"])
+        front = "outside" if zone == "home" else f"{zone}_front"
+        if zone != "home":
+            add_outdoor(front, f"Eingang {label}", _outside_point(b), zone)
+        made = []
+        if pl is not None:
+            for kind in kinds:
+                pt = _zone_tile(kind, gnd, gcode, clear, W, pl, b)
+                if pt is None:
+                    continue
+                nid = f"{zone}_{kind}"
+                if kind == "drive":
+                    nm = "Einfahrt"
+                elif kind == "garden":
+                    nm = "Garten" if zone == "home" else f"Garten {label}"
+                else:
+                    nm = f"Parkplatz {label}"
+                add_outdoor(nid, nm, pt, zone)
+                made.append(nid)
+        sid = f"street_{zone}"
+        st = _nearest_street(streets, pts[front])
+        sn = Node(sid, "Strasse vor dem Haus" if zone == "home" else f"Strasse vor {STREET_OF.get(zone, label)}",
+                  "outdoor", pos=st)
+        sn.zone = zone
+        w.add_node(sn)
+        pts[sid] = st
+        for nid in made:
+            link(front, nid)
+        link(front, sid)
+        return front
+
+    plot_nodes("home", sb, "Haus", ("drive", "garden"))
+    specs = [("n1", "Nachbarhaus 1", neigh[0], "n1_door", rng.random() < 0.5, "house"),
+             ("n2", "Nachbarhaus 2", neigh[1], "n2_door", rng.random() < 0.5, "house"),
+             ("super", "Supermarkt", super_b, "super_door", rng.random() < 0.8, "shop"),
+             ("pharm", "Apotheke", pharm_b, "pharm_door", True, "shop")]
+    coarse = []
+    for (nid, name, b, lock, locked, kind) in specs:
+        front = plot_nodes(nid, b, name, ("garden",) if kind == "house" else ("lot",))
         n = Node(nid, name, "coarse", pos=_outside_point(b))
+        n.zone = nid
         if kind == "house":
             n.looted_base, n.looted_per_day = 0.10, 0.05
         else:
             n.looted_base, n.looted_per_day = (0.30, 0.12) if nid == "super" else (0.25, 0.10)
+            n.public = True
+            n.cart_ok = True
         w.add_node(n)
-        pts[nid] = _anchor_near(clear, W, H, *n.pos)
         for o in wd["objects"]:
             if o["building"] == b["id"] and o["loot_tag"]:
-                w.add_container(Container(f"o{o['id']}", nid, o["type"], o["loot_tag"], o["type"]))
-    ids = ["outside"] + [c[0] for c in coarse]
+                w.add_container(Container(f"o{o['id']}", nid, o["type"], o["loot_tag"], o["type"],
+                                          xy=(o["x"], o["y"])))
+        w.add_edge(front, nid, DOOR_MIN + 0.2, lock=lock, outside=True)
+        coarse.append((nid, lock, locked))
+    # Strassenabschnitte verbinden: Spannbaum (Prim) + je Strasse die 2 naechsten
+    sids = [f"street_{z}" for z in ("home", "n1", "n2", "super", "pharm")]
+    pair = {}
+    for i, a in enumerate(sids):
+        for b in sids[i + 1:]:
+            mm = _path_len_m(clear, W, H, pts[a], pts[b])
+            if mm is None:
+                mm = _dist_m(w.nodes[a].pos, w.nodes[b].pos) * 1.35
+            pair[(a, b)] = pair[(b, a)] = mm
+    chosen = set()
+    seen = {sids[0]}
+    while len(seen) < len(sids):
+        a, b = min(((a, b) for a in sorted(seen) for b in sids if b not in seen),
+                   key=lambda e: (pair[e], e))
+        chosen.add(tuple(sorted((a, b))))
+        seen.add(b)
+    for a in sids:
+        for b in sorted((x for x in sids if x != a), key=lambda x: (pair[(a, x)], x))[:2]:
+            chosen.add(tuple(sorted((a, b))))
+    for a, b in sorted(chosen):
+        mm = pair[(a, b)]
+        w.add_edge(a, b, max(0.1, mm / SPEED_M_MIN), outside=True, meters=mm)
+    # ---- Garage (nicht in jedem Haus; synthetisch, von der Einfahrt bzw. vor dem Haus)
+    if has_garage:
+        g = Node("garage", "Garage", "room", pos=out.pos)
+        g.zone = "home"
+        w.add_node(g)
+        gate = "home_drive" if "home_drive" in w.nodes else "outside"
+        w.add_edge(gate, "garage", 0.4, lock="garage")
+        for i, (otype, tag) in enumerate([("garage_shelf", "garage_shelf"),
+                                          ("workbench", "workbench"),
+                                          ("tool_chest", "tool_chest")]):
+            w.add_container(Container(f"gar{i}", "garage", otype, tag, otype))
+    # ---- Einkaufswagen-Stellplatz am Supermarkt-Eingang
+    w.add_container(Container("cart_super", "super_front", "cart_park", "cart_park", "cart_park"))
     locks_init = {"cellar": "locked"}
     if "garage" in w.nodes:
         locks_init["garage"] = "locked"
-    for i, a in enumerate(ids):
-        for b in ids[i + 1:]:
-            m = _path_minutes(clear, W, H, pts[a], pts[b])
-            if m is None:   # Fallback Luftlinie
-                m = _dist_m(w.nodes[a].pos, w.nodes[b].pos) * 1.35 / SPEED_M_MIN
-            w.add_edge(a, b, max(0.5, m) + DOOR_MIN, outside=True)
-    # Das Schloss haengt am Eingang des Zielgebaeudes, egal von wo man kommt.
-    for (nid, name, b, lid, locked, kind) in coarse:
-        for a in ids:
-            if a != nid:
-                w.edges[(a, nid)]["lock"] = lid
-                w.edges[(nid, a)]["lock"] = lid
+    for (nid, lid, locked) in coarse:
         if locked:
             locks_init[lid] = "locked"
     w.locks_init = locks_init
+    w.finalize_names()
+    r_super = w.route("outside", "super")
     w.meta = {"start_building": sb["id"], "template": sb["template"],
               "garage": "garage" in w.nodes, "key_container": w.key_container,
               "n_home_containers": sum(1 for c in w.containers.values()
                                        if c.node in w.home_rooms),
-              "super_min": round(w.edges[("outside", "super")]["minutes"], 1),
+              "super_min": round(r_super[0], 1) if r_super else None,
+              "super_m": round(r_super[1]) if r_super else None,
               "locked": sorted(k for k, v in locks_init.items() if v == "locked")}
     return w
+
+
+# ------------------------------------------------------------------ Zonen-Helfer (Aussengraph)
+def _path_len_m(clear, W, H, a, b):
+    if a is None or b is None:
+        return None
+    p = nav.find_path(clear, W, H, a, b)
+    if not p:
+        return None
+    steps = 0.0
+    for (x0, y0), (x1, y1) in zip(p, p[1:]):
+        steps += 1.41421356 if (x0 != x1 and y0 != y1) else 1.0
+    return steps * TILE_M
+
+
+def _street_tiles(gnd, gcode, clear, W, H):
+    """Freie Gehweg-Kacheln (Strassenrand) als Kandidaten fuer Strassenpunkte."""
+    code = gcode.get("sidewalk")
+    out = []
+    for y in range(0, H - 1, 2):
+        row = y * W
+        for x in range(0, W - 1, 2):
+            if gnd[row + x] == code and clear[row + x]:
+                out.append((x, y))
+    return out
+
+
+def _nearest_street(streets, pt):
+    px, py = pt if pt else (0, 0)
+    return min(streets, key=lambda t: ((t[0] - px) ** 2 + (t[1] - py) ** 2, t))
+
+
+def _zone_tile(kind, gnd, gcode, clear, W, plot, b):
+    """Anker eines Grundstuecks-Bereichs: drive (Einfahrt), lot (Parkplatz), garden (Garten
+    hinter dem Haus). None, wenn das Grundstueck so etwas nicht hat."""
+    code = gcode.get({"drive": "driveway", "lot": "lot", "garden": "grass"}[kind])
+    if code is None:
+        return None
+    x0, y0, pw, ph = plot["x"], plot["y"], plot["w"], plot["h"]
+    bx, by, bw, bh = b["rect"]
+    cands = []
+    for y in range(y0, y0 + ph):
+        row = y * W
+        for x in range(x0, x0 + pw):
+            if gnd[row + x] == code and clear[row + x]:
+                if kind == "garden" and (bx - 6 <= x <= bx + bw + 6 and by - 6 <= y <= by + bh + 6):
+                    continue        # nicht direkt an der Hauswand
+                cands.append((x, y))
+    if len(cands) < 8:
+        return None
+    fx, fy, fw, fh = b["front_door"]
+    if kind == "garden":       # hinter dem Haus: Spiegelpunkt der Haustuer am Hausmittelpunkt
+        cx, cy = bx + bw / 2.0, by + bh / 2.0
+        tx, ty = 2 * cx - (fx + fw / 2.0), 2 * cy - (fy + fh / 2.0)
+    else:
+        tx = sum(c[0] for c in cands) / len(cands)
+        ty = sum(c[1] for c in cands) / len(cands)
+    return min(cands, key=lambda c: ((c[0] - tx) ** 2 + (c[1] - ty) ** 2, c))

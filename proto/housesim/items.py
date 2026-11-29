@@ -56,6 +56,13 @@ ITEMS = {
     "flashlight": dict(mass=0.3),
     "batteries": dict(mass=0.1),
     "candle": dict(mass=0.1),
+    "pliers": dict(mass=0.4, force=0.8),
+    "work_gloves": dict(mass=0.2, wearable=True),
+    "first_aid_kit": dict(mass=0.5, heal=0.3),
+    "lighter": dict(mass=0.02),
+    "blanket": dict(mass=1.2, cover=True),
+    "bed_sheet": dict(mass=0.5, cover=True),
+    "shopping_cart": dict(mass=8.0, cap=25.0, cart=True),
     "house_key": dict(mass=0.02, key="garage"),
     "cellar_key": dict(mass=0.02, key="cellar"),
     # Krimskrams (Ballast)
@@ -98,34 +105,34 @@ LOOT = {
                         ("flour", 1, 1, .08), ("cooking_oil", 1, 1, .04), ("coffee", 1, 2, .4),
                         ("bottled_water", 1, 2, .3), ("empty_bottle", 1, 3, .3),
                         ("snacks", 1, 1, .1), ("hammer", 1, 1, .08),
-                        ("screwdriver", 1, 1, .15)],
+                        ("screwdriver", 1, 1, .15), ("lighter", 1, 1, .35), ("candle", 1, 2, .25), ("work_gloves", 1, 1, .1)],
     "fridge": [("milk", 1, 1, .6), ("butter", 1, 1, .25), ("cheese", 1, 1, .45),
                ("eggs", 1, 1, .4), ("yoghurt", 1, 2, .3), ("sausage", 1, 1, .2)],
     "wardrobe": [("jacket", 1, 2, .6), ("trousers", 1, 3, .7), ("sweater", 1, 3, .6),
-                 ("boots", 1, 1, .4), ("backpack", 1, 1, .35)],
+                 ("boots", 1, 1, .4), ("backpack", 1, 1, .35), ("blanket", 1, 2, .5), ("bed_sheet", 1, 3, .6), ("work_gloves", 1, 1, .2)],
     "nightstand": [("flashlight", 1, 1, .5), ("book", 1, 2, .5), ("batteries", 1, 4, .4),
-                   ("painkillers", 1, 1, .15)],
+                   ("painkillers", 1, 1, .15), ("lighter", 1, 1, .2), ("candle", 1, 1, .2)],
     "bathroom_cabinet": [("bandages", 1, 3, .6), ("painkillers", 1, 2, .5), ("soap", 1, 3, .6),
-                         ("toothpaste", 1, 2, .5), ("disinfectant", 1, 1, .2)],
-    "living_room_shelf": [("book", 2, 8, .9), ("candle", 1, 3, .5), ("board_game", 1, 1, .4)],
+                         ("toothpaste", 1, 2, .5), ("disinfectant", 1, 1, .2), ("first_aid_kit", 1, 1, .35)],
+    "living_room_shelf": [("book", 2, 8, .9), ("candle", 1, 3, .5), ("board_game", 1, 1, .4), ("lighter", 1, 1, .2), ("first_aid_kit", 1, 1, .1)],
     "tv_stand": [("remote_control", 1, 1, .9), ("dvd", 1, 6, .7), ("batteries", 1, 2, .5)],
     "hallway_cabinet": [("shoes", 1, 3, .8), ("umbrella", 1, 1, .5), ("house_key", 1, 1, .5),
-                        ("backpack", 1, 1, .2)],
+                        ("backpack", 1, 1, .2), ("flashlight", 1, 1, .3), ("batteries", 1, 3, .3), ("work_gloves", 1, 1, .25), ("first_aid_kit", 1, 1, .15)],
     # synthetische Bereiche des Starthauses (Worldgen hat keinen Keller/keine Garage)
     "cellar_shelf": [("canned_food", 2, 5, .5), ("pasta", 1, 2, .25), ("rice", 1, 1, .2),
                      ("bottled_water", 2, 6, .5), ("camping_stove", 1, 1, .15),
-                     ("gas_cartridge", 1, 3, .25)],
+                     ("gas_cartridge", 1, 3, .25), ("blanket", 1, 1, .2), ("candle", 1, 3, .3), ("first_aid_kit", 1, 1, .15)],
     "cellar_crate": [("bottled_water", 2, 5, .5), ("empty_bottle", 1, 4, .4), ("rope", 1, 1, .4),
                      ("fuel_canister", 1, 1, .3), ("hammer", 1, 1, .3), ("shovel", 1, 1, .25),
-                     ("backpack", 1, 1, .15)],
+                     ("backpack", 1, 1, .15), ("work_gloves", 1, 1, .4), ("flashlight", 1, 1, .3), ("batteries", 1, 3, .3), ("blanket", 1, 1, .2)],
     "tool_box": [("hammer", 1, 1, .5), ("screwdriver", 1, 1, .6), ("crowbar", 1, 1, .25),
-                 ("wrench", 1, 1, .5), ("axe", 1, 1, .1)],
+                 ("wrench", 1, 1, .5), ("axe", 1, 1, .1), ("pliers", 1, 1, .55), ("work_gloves", 1, 1, .35), ("batteries", 1, 2, .2)],
     "garage_shelf": [("fuel_canister", 1, 1, .5), ("rope", 1, 1, .4), ("canned_food", 1, 3, .3),
-                     ("bottled_water", 1, 4, .4), ("backpack", 1, 1, .2)],
+                     ("bottled_water", 1, 4, .4), ("backpack", 1, 1, .2), ("work_gloves", 1, 1, .3), ("blanket", 1, 1, .15), ("flashlight", 1, 1, .25)],
     "workbench": [("hammer", 1, 1, .5), ("screwdriver", 1, 1, .7), ("crowbar", 1, 1, .35),
-                  ("bolt_cutter", 1, 1, .1)],
+                  ("bolt_cutter", 1, 1, .1), ("pliers", 1, 1, .5), ("work_gloves", 1, 1, .45)],
     "tool_chest": [("wrench", 1, 2, .6), ("crowbar", 1, 1, .4), ("hammer", 1, 1, .5),
-                   ("bolt_cutter", 1, 1, .15), ("axe", 1, 1, .1)],
+                   ("bolt_cutter", 1, 1, .15), ("axe", 1, 1, .1), ("pliers", 1, 1, .5), ("work_gloves", 1, 1, .35)],
     # Laeden
     "supermarket_shelf": [("canned_food", 3, 12, .5), ("bottled_water", 3, 12, .5),
                           ("pasta", 2, 8, .4), ("rice", 2, 6, .35), ("flour", 1, 4, .25),
@@ -137,6 +144,7 @@ LOOT = {
     "bakery_shelf": [("bread", 1, 6, .6), ("rolls", 2, 15, .6), ("cake", 1, 3, .4)],
     "pharmacy_shelf": [("painkillers", 1, 10, .7), ("bandages", 2, 12, .7),
                        ("antibiotics", 1, 4, .35), ("disinfectant", 1, 5, .5)],
+    "cart_park": [("shopping_cart", 1, 1, 1.0)],
     "storage_crate": [("cardboard", 1, 5, .8), ("bottled_water", 1, 6, .3)],
     "storage_rack": [("cardboard", 1, 5, .8), ("bottled_water", 1, 6, .4)],
 }
@@ -150,5 +158,35 @@ OPEN_MIN = {"fridge": 2, "nightstand": 2, "wardrobe": 6, "kitchen_counter": 5,
             "kitchen_cabinet": 5, "bathroom_cabinet": 3, "tv_stand": 3, "living_room_shelf": 4,
             "hallway_cabinet": 3, "shelf": 8, "cooler": 4, "counter": 3, "oven": 3,
             "storage_crate": 5, "storage_rack": 6, "cellar_shelf": 6, "cellar_crate": 5,
-            "tool_box": 4, "garage_shelf": 6, "workbench": 5, "tool_chest": 5}
+            "tool_box": 4, "garage_shelf": 6, "workbench": 5, "tool_chest": 5, "cart_park": 1}
 DEFAULT_OPEN_MIN = 4
+
+
+# --- Spielerwissen (#63): was im EIGENEN Haus plausibel festgelegt werden darf.
+# cls = Gegenstandsklasse, max = hoechste Menge je Festlegung (der Sim-Kern klemmt zusaetzlich
+# mit Budget, siehe sim.DECLARE_*). Keine Lebensmittel, keine Waffen.
+DECLARABLE = {
+    "hammer": dict(cls="tool", max=1), "screwdriver": dict(cls="tool", max=2),
+    "pliers": dict(cls="tool", max=1), "wrench": dict(cls="tool", max=1),
+    "crowbar": dict(cls="tool", max=1), "shovel": dict(cls="tool", max=1),
+    "work_gloves": dict(cls="gear", max=2), "flashlight": dict(cls="gear", max=1),
+    "batteries": dict(cls="gear", max=4), "candle": dict(cls="gear", max=4),
+    "lighter": dict(cls="gear", max=1), "rope": dict(cls="gear", max=1),
+    "backpack": dict(cls="gear", max=1), "fuel_canister": dict(cls="gear", max=1),
+    "blanket": dict(cls="bedding", max=2), "bed_sheet": dict(cls="bedding", max=2),
+    "jacket": dict(cls="clothes", max=1), "sweater": dict(cls="clothes", max=2),
+    "boots": dict(cls="clothes", max=1), "shoes": dict(cls="clothes", max=1),
+    "first_aid_kit": dict(cls="medical", max=1), "bandages": dict(cls="medical", max=3),
+}
+# Behaelter-Tag -> erlaubte Klassen (Behaelterklasse/Raumtyp)
+CONTAINER_CLASSES = {
+    "tool_box": ("tool", "gear"), "workbench": ("tool", "gear"), "tool_chest": ("tool", "gear"),
+    "garage_shelf": ("tool", "gear", "bedding"),
+    "cellar_crate": ("tool", "gear", "bedding"), "cellar_shelf": ("gear", "bedding", "medical"),
+    "wardrobe": ("clothes", "bedding", "gear"), "nightstand": ("gear", "medical"),
+    "hallway_cabinet": ("gear", "clothes", "tool"), "kitchen_cabinet": ("gear",),
+    "bathroom_cabinet": ("medical",), "living_room_shelf": ("gear", "bedding"),
+    "tv_stand": ("gear",),
+}
+for _k in ("jacket", "sweater", "boots", "shoes", "trousers", "work_gloves"):
+    ITEMS[_k]["wearable"] = True

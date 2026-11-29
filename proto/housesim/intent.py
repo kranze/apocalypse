@@ -43,7 +43,8 @@ from . import sources as SRC
 from .sim import DAY, Sim
 from .world import LOCKS
 
-PRIMS = ("move", "open", "take", "drop", "force", "consume", "wait", "sleep", "action")
+PRIMS = ("move", "open", "take", "drop", "force", "consume", "wait", "sleep", "action",
+         "declare", "wear")
 MAX_PROPOSALS = 3
 KINDS = ("action", "question", "meta")
 CHRONICLE_TOKENS = 900
@@ -54,7 +55,7 @@ MAX_STEPS = 30
 GAP_KINDS = ("item", "source", "effect", "state", "unclear")
 MAX_TEXT = 600
 
-from .names import DE_ITEM, DE_OTYPE  # noqa: E402,F401  (deutsche Bezeichnungen)
+from .names import DE_ITEM, DE_OTYPE, de_text  # noqa: E402,F401  (deutsche Bezeichnungen)
 
 
 # ------------------------------------------------------------------ Zustandsauszug
@@ -80,30 +81,35 @@ def state_excerpt(sim: Sim, max_options=40, registry=None):
     w = sim.world
     rooms = []
     for nid, n in w.nodes.items():
-        r = {"id": nid, "name": n.name, "kind": n.kind}
-        if n.kind != "coarse":
-            reach = True
-            for (a, b), e in w.edges.items():
-                if b == nid and e["lock"] and sim.locks.get(e["lock"]) == "locked":
-                    reach = False
-            if n.containers and reach:
-                r["containers"] = [
-                    {"id": c, "type": w.containers[c].otype,
-                     "de": DE_OTYPE.get(w.containers[c].otype, w.containers[c].otype),
-                     "opened": c in sim.contents} for c in n.containers]
-            elif n.containers:
-                r["containers"] = "unbekannt (verschlossen)"
+        r = {"id": nid, "name": de_text(n.name), "kind": n.kind}
+        known = sim.known_containers(nid)       # EINE Quelle, die auch options() benutzt
+        if known:
+            r["containers"] = [
+                {"id": c, "type": w.containers[c].otype,
+                 "de": de_text(w.containers[c].name),
+                 "opened": c in sim.contents} for c in known]
+        elif n.containers:
+            r["containers"] = "unbekannt (verschlossen)"
         if n.tap:
             r["tap"] = True
         rooms.append(r)
     exits = []
     for nb in w.adj[sim.pos]:
         e = w.edges[(sim.pos, nb)]
-        exits.append({"to": nb, "minutes": round(e["minutes"], 1),
+        exits.append({"to": nb, "name": de_text(w.nodes[nb].name),
+                      "minutes": round(e["minutes"], 1),
                       "lock": e["lock"] if (e["lock"] and sim.locks.get(e["lock"]) == "locked")
                       else None})
-    locks = {lid: {"name": LOCKS[lid]["name"], "state": st, "here": sim._at_lock(lid)}
+    locks = {lid: {"name": de_text(LOCKS[lid]["name"]), "state": st, "here": sim._at_lock(lid)}
              for lid, st in sorted(sim.locks.items())}
+    places = []
+    for nid, n in w.nodes.items():
+        if nid == sim.pos or n.kind == "room":
+            continue
+        rt = w.route(sim.pos, nid)
+        if rt:
+            places.append({"id": nid, "name": de_text(n.name), "minutes": round(rt[0], 1),
+                           "meters": int(round(rt[1], -1))})
     vis = {}
     for src, s in sim.visible_here():
         k = (s["item"], src)
@@ -112,6 +118,19 @@ def state_excerpt(sim: Sim, max_options=40, registry=None):
                 "perishable": bool(IT.info(i).get("hl"))} for (i, src), q in sorted(vis.items())]
     inv = [{"item": i, "de": DE_ITEM.get(i, i), "qty": q, "kg_each": IT.info(i)["mass"]}
            for i, q in sim.inv_counts().items()]
+    hk = sim.home_knowledge()
+    home_knowledge = {
+        "basement_key": ("am Schluesselbund" if hk["cellar_key"] == "am Schluesselbund"
+                       else {"container": hk["cellar_key"],
+                             "name": de_text(w.container_name(hk["cellar_key"]))}),
+        "tools": [{"container": c, "name": de_text(w.container_name(c)),
+                   "where": de_text(w.nodes[w.containers[c].node].name)} for c in hk["tools"]],
+        "supplies": [{"container": c, "name": de_text(w.container_name(c)),
+                      "where": de_text(w.nodes[w.containers[c].node].name)}
+                     for c in hk["supplies"]]}
+    declarable = {"items": {k: v["cls"] for k, v in sorted(IT.DECLARABLE.items())},
+                  "container_classes": {k: list(v) for k, v in sorted(IT.CONTAINER_CLASSES.items())},
+                  "used": sum(d["qty"] for d in sim.declared)}
     opts = sim.options()[:max_options]
     reg = registry or default_registry()
     objects_here = [{"id": o, "state": sim.obj_get(o)} for o in sim.objects_here()]
@@ -121,7 +140,9 @@ def state_excerpt(sim: Sim, max_options=40, registry=None):
                   "sleep_rested": round(sim.sleep_need, 2), "health": round(max(0, sim.hp), 2)},
         "here": {"id": sim.pos, "name": w.nodes[sim.pos].name,
                  "tap_works": sim.tap_ok()},
-        "exits": exits, "map": rooms, "locks": locks,
+        "exits": exits, "map": rooms, "locks": locks, "places": places,
+        "home_knowledge": home_knowledge, "declarable": declarable,
+        "worn": [s["item"] for s in sim.personal if s.get("worn")],
         "visible_items": visible, "inventory": inv,
         "load_kg": round(sim.load(), 1), "capacity_kg": round(sim.capacity(), 1),
         "personal": [{"item": s["item"], "de": DE_ITEM.get(s["item"], s["item"])}
@@ -166,6 +187,15 @@ fuellt leere Flaschen am Hahn.
 Gegenstands-ID eines Werkzeugs im Inventar oder null (ohne Werkzeug).
 - consume(item, qty): essen/trinken/Medizin benutzen; item = Gegenstands-ID, "tap_water" \
 = am Hahn trinken.
+- declare(item, qty, target): NUR im EIGENEN Haus (Keller, Garage eingeschlossen): der Spieler \
+legt fest, dass dort etwas Plausibles liegt ("in der Garage steht mein Brecheisen", "ich hole \
+mein Brecheisen aus der Garage" ohne dass er es dort schon gefunden hat). item = Katalog-ID \
+aus declarable.items, target = Behaelter-ID aus map, deren Klasse zu declarable.container_classes \
+passt (Werkzeug in Werkzeugkasten/Werkbank/Truhe, Decken in Kleiderschrank ...), qty klein. \
+Danach planst du das Hingehen/Durchsuchen/Nehmen normal. Der Sim-Kern klemmt per Budget und \
+lehnt Unplausibles (Waffen, Essensberge, fremde Haeuser) ab; du beurteilst nur, ob es im \
+eigenen Haus plausibel ist, und erfindest nichts ausserhalb von declarable.
+- wear(item): anziehen (Handschuhe, Jacke ...), item = Gegenstands-ID im Gepaeck.
 - wait(minutes): warten (1..1440). sleep(): schlafen.
 
 REGELN
@@ -186,7 +216,11 @@ dafuer keine Schritte. Du darfst legitime Teile trotzdem planen.
 6. Ist die Absicht wirklich mehrdeutig (mehrere sehr verschiedene Deutungen): steps = [], \
 ambiguous = {question, alternatives}; alternatives = Indizes (i) aus options, die als \
 Auswahl angeboten werden. Rate nicht, wenn die Deutung klar genug ist.
-7. Reihenfolge zaehlt: erst hingehen, dann oeffnen, dann nehmen. Bei "durchsuche <Raum>": \
+7. Reihenfolge zaehlt: erst hingehen, dann oeffnen, dann nehmen. Ziel + Aufbrechen ("zum \
+Supermarkt und die Tuer aufbrechen"): move zum EINGANG (Knoten "Eingang ..."), force, danach move \
+nach innen; nie move in ein verschlossenes Gebaeude. Aufbrechen geht nur direkt an der Tuer \
+(places zeigt Entfernungen). Den eigenen Keller-/Garagenschluessel kennt die Figur (home_knowledge): \
+nutze ihn (open lock:<ID>) statt aufzubrechen. Ohne Mengenangabe ("packe Konserven ein") nimm eine kleine Mehrzahl (z. B. 6), nie 1. Bei "durchsuche <Raum>": \
 move dorthin und open fuer JEDEN Behaelter dieses Raums. "nur was nicht verdirbt" => \
 filter nonperishable_food (oder nonperishable). Bereits geoeffnete Behaelter nicht erneut \
 oeffnen; Dinge, die schon sichtbar sind, nicht erst "suchen".
@@ -536,6 +570,13 @@ def _check_ids(st, ids):
     elif st.prim == "force":
         if not t or t not in ids["locks"]:
             return f"Schloss {t!r} nicht im Zustandsauszug"
+    elif st.prim == "declare":
+        if not st.item:
+            return "declare ohne Gegenstand"
+        if not t or t not in ids["containers"]:
+            return f"Behaelter {t!r} nicht im Zustandsauszug"
+    elif st.prim == "wear" and not st.item:
+        return "wear ohne Gegenstand"
     elif st.prim in ("take", "drop") and not (st.item or st.filter):
         return f"{st.prim} ohne Gegenstand/Filter"
     elif st.prim == "consume" and not st.item:

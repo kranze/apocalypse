@@ -181,3 +181,48 @@ Ehrlich gelesen:
 - Der Preis für Aufbrechen ist jetzt allein Zeit, Verletzungsrisiko (ohne Werkzeug) und das
   Lärmsignal (spätere Funkschuld/Begegnungen mit Überlebenden). Das Gate wurde nicht verändert und
   nicht getunt; echter Druck muss künftig aus Kälte, Krankheit, Einsamkeit und Moral kommen.
+
+
+## Nachtrag: Bot-Tabelle nach Außengraph und Grundbestand (Issue #63)
+
+Geändert wurde die Welt, nicht die Bots: (a) Außengraph aus dem Generator (Straßenabschnitte,
+Eingangsbereiche, Gärten/Einfahrt, Parkplätze; Türen nur an Eingang ↔ Innen) statt Hub-Kanten,
+(b) Katalog/Loot um Haushaltsgegenstände erweitert (Zange, Arbeitshandschuhe, Erste-Hilfe-Set,
+Feuerzeug, Decke, Bettlaken, mehr Taschenlampen/Batterien/Kerzen; neue Einträge **hinten** an die
+Tabellen angehängt, damit frühere Zufallszüge gleich bleiben), (c) Einkaufswagen-Stellplatz am
+Supermarkt-Eingang. Zufallsströme der Welt (Schlösser, Garage, Schlüsselort) sind unverändert.
+Neu gerechnet (`python -m proto.housesim --seeds 20`, ohne Tuning):
+
+| Strategie | überlebt 7 d | Ø Tage | Ø Reserve (Tage) | Ø geöffnet | Ø aktive Min. | Ø Lärm | Haupt-Todesursache |
+|---|---|---|---|---|---|---|---|
+| open_all_then_wait | 0/20 | 4,56 | 0,02 | 9,4 | 41 | 0,0 | Durst 10, Hunger 10 |
+| kitchen_and_cellar_then_shop | 15/20 | 6,83 | 0,49 | 30,9 | 199 | 7,0 | Hunger 4, Durst 1 |
+| force_garage_for_tools | 13/20 | 6,87 | 0,76 | 42,5 | 263 | 15,4 | Durst 4, Hunger 3 |
+| cautious_no_force | 8/20 | 6,04 | 0,61 | 23,9 | 114 | 0,0 | Hunger 8, Durst 4 |
+| early_supermarket_run | 6/20 | 6,15 | 0,01 | 26,9 | 172 | 9,0 | Durst 14 |
+| hoarder_everything | 4/20 | 5,68 | 0,32 | 30,9 | 205 | 8,4 | Hunger 11, Durst 5 |
+| planner_balanced | 17/20 | 6,86 | 1,01 | 38,1 | 231 | 8,2 | Durst 2, Hunger 1 |
+
+Gewinn-Zähler: planner_balanced 17/20, kitchen_and_cellar_then_shop 10/20, force_garage_for_tools
+9/20, cautious_no_force 7/20, early_supermarket_run 4/20, hoarder_everything 2/20,
+open_all_then_wait 0/20. Dominierend: keine; alleiniger Sieger 7/20 (vorher 8/20); **Gate formal
+BESTANDEN**.
+
+Ehrlich gelesen (Vergleich mit der Tabelle nach #62):
+- Die Ausgänge verschieben sich leicht (je 1 Überlebender weniger bei kitchen_and_cellar,
+  force_garage, cautious, planner_balanced; hoarder −3). Zur Zuordnung wurde der Lauf wiederholt
+  **nur mit dem alten Loot** (neuer Graph, alte Tabellen): dann bleiben Überlebende und Tage von
+  kitchen_and_cellar (16/20; 6,90), force_garage (14/20), early (6/20), hoarder (7/20; 6,05) und
+  planner (18/20) **identisch zu vorher**. Der Verlust kommt also aus dem erweiterten Loot (mehr
+  Gepäck-Ballast und Medizin: Decken/Laken/Erste-Hilfe-Set; der Hamsterer nimmt alles mit). Nur
+  cautious_no_force (9 → 8/20) und die „geöffnet“/„aktive Min.“-Spalten (force_garage 46,2 → 42,5,
+  cautious 28,0 → 23,9, planner 38,8 → 35,9 bei altem Loot) gehen auf den neuen Außengraph
+  (längere, realistischere Wege über Straßenabschnitte; Supermarkt im Mittel ~1,8 min / ~100 m)
+  zurück.
+- Der fast dominierende Plan (`planner_balanced`) bleibt fast dominierend (17/20 am Leben); der
+  Außenraum macht Zeit nicht zum Druckmittel (Läden liegen weiter nur 1–2 min entfernt).
+- Das Gate wurde nicht verändert und nicht getunt. Die Bots kennen die neuen Möglichkeiten
+  (Festlegungen, Einkaufswagen, Handschuhe) nicht; sie rufen weiter die Grundbausteine direkt auf.
+- Kosten dieser Änderungen für den Spieler, nicht für die Bots: automatische Voraussetzungen
+  (hingehen, durchsuchen, Schlüssel holen) und atomare Ketten gibt es nur im Text-Client
+  (`execute.py`), nicht im Bot-Weg.

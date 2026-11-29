@@ -14,7 +14,7 @@ DE_ITEM = {
     "screwdriver": "Schraubenzieher", "wrench": "Schraubenschluessel", "shovel": "Schaufel",
     "axe": "Axt", "crowbar": "Brecheisen/Brechstange", "bolt_cutter": "Bolzenschneider",
     "backpack": "Rucksack", "camping_stove": "Campingkocher", "gas_cartridge": "Gaskartusche",
-    "rope": "Seil", "fuel_canister": "Benzinkanister", "flashlight": "Taschenlampe",
+    "rope": "Seil", "fuel_canister": "Kanister (Benzin)", "flashlight": "Taschenlampe",
     "batteries": "Batterien", "candle": "Kerze", "house_key": "Hausschluessel",
     "cellar_key": "Kellerschluessel", "jacket": "Jacke", "trousers": "Hose",
     "sweater": "Pullover", "boots": "Stiefel", "shoes": "Schuhe", "umbrella": "Regenschirm",
@@ -24,6 +24,9 @@ DE_ITEM = {
     "tap_water": "Leitungswasser (nur am Hahn)",
     "phone": "Handy", "key_ring": "Schluesselbund", "wallet": "Geldbeutel",
     "clothes": "Kleidung (getragen)",
+    "pliers": "Zange", "work_gloves": "Arbeitshandschuhe", "first_aid_kit": "Erste-Hilfe-Set",
+    "lighter": "Feuerzeug", "blanket": "Decke", "bed_sheet": "Bettlaken",
+    "shopping_cart": "Einkaufswagen",
 }
 DE_OTYPE = {
     "fridge": "Kuehlschrank", "kitchen_cabinet": "Kuechenschrank", "kitchen_counter":
@@ -32,7 +35,26 @@ DE_OTYPE = {
     "tv_stand": "Fernsehschrank", "hallway_cabinet": "Flurschrank",
     "cellar_shelf": "Kellerregal", "cellar_crate": "Kiste", "tool_box": "Werkzeugkasten",
     "garage_shelf": "Garagenregal", "workbench": "Werkbank", "tool_chest": "Werkzeugtruhe",
+    "cart_park": "Einkaufswagen-Stellplatz", "supermarket_shelf": "Warenregal",
+    "cooler": "Kühltheke", "cash_register": "Kasse", "pharmacy_shelf": "Medikamentenregal",
+    "storage_crate": "Lagerkiste", "storage_rack": "Lagerregal", "kiosk_shelf": "Regal",
+    "bakery_shelf": "Backwarenregal", "bakery_oven": "Backofen",
+    "gas_station_shelf": "Regal", "car": "Auto", "counter": "Theke", "high_rack": "Hochregal",
+    "metal_rack": "Metallregal", "office_cabinet": "Büroschrank", "office_desk": "Schreibtisch",
+    "oven": "Backofen", "parts_bin_rack": "Sortimentsregal", "shed": "Schuppen",
+    "shelf": "Regal", "tire_rack": "Reifenregal",
 }
+# Regale/Theken anhand des Loot-Tags genauer benennen (sonst gilt DE_OTYPE)
+DE_TAG = {"supermarket_shelf": "Warenregal", "pharmacy_shelf": "Medikamentenregal",
+          "bakery_shelf": "Backwarenregal", "kiosk_shelf": "Kioskregal",
+          "gas_station_shelf": "Tankstellenregal", "electronics_shelf": "Elektronikregal",
+          "flower_shop_shelf": "Blumenregal", "hardware_shelf": "Werkzeugregal",
+          "cash_register": "Kasse", "bakery_oven": "Backofen"}
+
+
+def container_label(otype, tag=""):
+    """Anzeigename eines Behaelters (Typ, bei Regalen/Theken genauer nach Loot-Tag)."""
+    return de_text(DE_TAG.get(tag) or DE_OTYPE.get(otype, otype.replace("_", " ")))
 
 
 
@@ -74,3 +96,38 @@ SLEEPY = [(0.7, "wach"), (0.5, "leicht müde"), (0.3, "müde"), (0.15, "erschöp
 
 def de(item):
     return de_text(DE_ITEM.get(item, item))
+
+
+# ------------------------------------------------------------------ Keine internen IDs im Text (#63)
+import re as _re   # noqa: E402
+
+_ID_RE = _re.compile(r"\b(?:o\d+|r\d+|cel\d+|gar\d+|cart_[a-z]+|lock:[a-z0-9_]+|corpse:\d+|"
+                     r"door:[\w|]+|window:[\w]+)\b")
+
+
+def scrub(text, world=None):
+    """Letzte Verteidigungslinie: ersetzt interne IDs (Katalog-, Behaelter-, Knoten-, Schloss-IDs)
+    in spielersichtbaren Texten durch Anzeigenamen. Unbekannte ID-artige Tokens (``o323``,
+    ``r91``, ``snake_case``-Katalogwoerter) werden durch neutrale Woerter ersetzt, nie angezeigt."""
+    if not text:
+        return text
+    from .world import LOCKS   # lazy (Importzyklus)
+
+    def repl(m):
+        tok = m.group(0)
+        if tok.startswith("lock:"):
+            tok = tok[5:]
+        if tok in DE_ITEM:
+            return de(tok)
+        if tok in DE_OTYPE:
+            return de_text(DE_OTYPE[tok])
+        if tok in LOCKS:
+            return de_text(LOCKS[tok]["name"])
+        if world is not None:
+            if tok in world.containers:
+                return de_text(world.container_name(tok))
+            if tok in world.nodes:
+                return de_text(world.nodes[tok].name)
+        return "das"
+    out = _re.sub(r"\b[a-z]+(?:_[a-z0-9]+)+\b|" + _ID_RE.pattern, repl, text)
+    return out

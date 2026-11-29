@@ -167,8 +167,9 @@ LLM erneut aus und ergibt denselben Zustand.
 
 - Aktionen sind nur im Rahmen der Wirkungen ausdrückbar; Wünsche ohne passende Wirkung
   (z. B. „Funkgerät bauen“) bleiben Lücken (gaps), bis ein Mod eine Wirkung ergänzt.
-- Teilweise ausgeführte Aktionen (Fehler mitten in der Kette) sind nicht atomar; Bedingungen vorab
-  und Wirkungs-Validierung vor jedem Schritt halten das selten.
+- Teilweise ausgeführte *Aktionen* (Definitionen, Fehler mitten in der Kette) sind nicht atomar;
+  Bedingungen vorab und Wirkungs-Validierung vor jedem Schritt halten das selten. Atomar sind seit
+  #63 die *Executor-Ketten* aus automatischen Vorstufen + Hauptschritt (Abschnitt 9).
 - Erzählung für vorläufige Aktionen ist generisch („<Name> (n min)“ + Fakten der Datenquellen).
 - Das LLM wählt gelegentlich eine ähnlich klingende Kanon-Aktion statt einen Vorschlag zu machen
   (beobachtet: „Lage prüfen“ für „Handy checken“); die Wirkung bleibt ehrlich, passt aber ggf. nicht
@@ -216,3 +217,73 @@ Vorlage).
 
 **Review-Liste**: `ReviewList` schreibt unter pytest ohne expliziten Pfad in ein Wegwerfverzeichnis
 (Tests können die echte `review/pending.jsonl` nicht mehr anfassen); IDs sind `max+1`.
+
+
+## 9. Außenraum, mein Haus, Voraussetzungen (Issue #63)
+
+Auslöser: zweite Spielsitzung (Seed 42). Teil 0 sind die dort gefundenen Fehler, jeder mit
+Regressionstest (`tests/test_outdoor_proto.py`).
+
+**Teil 0 – Fehler.**
+1. *Auszug vs. `options()`*: ein Behälter galt als „unbekannt“, sobald **irgendeine** Kante in den
+   Raum verschlossen war (Flur wegen der Kellertür). Jetzt gibt es **eine** Quelle,
+   `Sim.known_containers(node)`, die Zustandsauszug und `options()` gemeinsam nutzen (eigenes Haus,
+   besuchte Orte und Läden immer; fremde Häuser erst von innen).
+2./3. *Ziel + Aufbrechen*: Schlösser hängen nur noch an der Tür-Kante (Eingangsbereich ↔ Innen),
+   `force` geht nur dort. Der Executor ordnet „zum Supermarkt und die Tür aufbrechen“ als
+   hingehen → aufbrechen → eintreten (`_walk` bleibt vor der Tür stehen, wenn ein späterer
+   Schritt das Schloss behandelt); ohne solchen Schritt endet der Weg vor der Tür mit der
+   Ablehnung „verschlossen“. Aufbrechen aus der Ferne ist unmöglich.
+4. *Abgeschnittene Erzählung*: `LLMNarrator._ask` prüft `stop_reason == max_tokens` und die
+   Satzzeichen-Endung (`play.is_complete`); `max_tokens` von 300 auf 800 (Erzählung) bzw. 500
+   (Tageszusammenfassung), `effort: low`. Unvollständig = Vorlage (gilt auch für Antworten).
+5. *Fragen*: ein LLM-Aufruf (`LLMNarrator.answer`) bekommt Chronik (ohne IDs) + die
+   deterministischen Sim-Daten-Zeilen als Fakten und die Frage als Daten-Block; derselbe Guard wie
+   bei der Erzählung (keine neuen Zahlen/Gegenstände, keine Bedrohung). Ohne LLM/bei Verwurf:
+   Sim-Daten-Zeilen, der Rückblick ohne Zeitstempel-Klammern (`ask.history_lines`).
+6. *Doppelte Namen*: `World.finalize_names` benennt gleichnamige Behälter je Raum eindeutig
+   (links/rechts bzw. hinten/vorne nach Position, sonst „Nr. n“; Keller-Regale haben eigene Namen).
+7. *Interne IDs*: Anzeigenamen in allen Sim-Gründen/Optionen; `names.scrub` ersetzt als letzte
+   Verteidigung jede ID-artige Kennung vor der Ausgabe (`Game.say`); die Chronik für den Erzähler
+   enthält keine IDs mehr (`render(ids=False)`).
+8. *Eigenes Haus*: Ohne verlorenen Schlüssel hängt der Kellerschlüssel am Schlüsselbund; sonst
+   kennt die Figur den Ort (`Sim.home_knowledge`, im Auszug als `home_knowledge`) und der Executor
+   holt ihn selbst (hingehen, durchsuchen, nehmen, aufschließen).
+
+**Teil 1 – Außengraph** (`world.py`, Entfernungen = A*-Weglänge auf dem 800×800-Raster, Meter an
+jeder Kante, Minuten = Meter / 83 m/min). Knoten (`kind=outdoor`): „Vor dem Haus“ (`outside`),
+Einfahrt (`home_drive`, falls das Grundstück eine hat), Garten, „Straße vor …“ je Grundstück,
+je Nachbar/Laden „Eingang …“, Garten bzw. Parkplatz („Parkplatz Supermarkt“); die Straßen
+verbinden sich über einen Spannbaum plus je Straße die zwei nächsten. Innenräume (`n1`, `n2`,
+`super`, `pharm`) bleiben grobe Knoten, Läden mit bekannten Regalen. Die Tür liegt auf der
+Kante Eingang ↔ Innen (Garage: Einfahrt/Vor dem Haus ↔ Garage, Keller: Flur ↔ Keller). Der
+Zufallsstrom der Welt ist unverändert (gleiche Schlösser/Schlüsselorte wie vorher). Fragen
+(„wie weit ist der Supermarkt“) und `observe` nennen Meter und Minuten, der Auszug liefert `places`.
+Einkaufswagen (`shopping_cart`, Stellplatz am Supermarkt-Eingang): Kapazität nur draußen/auf ebenem
+Boden, er passt nicht ins Haus (`Node.cart_ok`).
+
+**Teil 2 – Mein Haus.** Katalog erweitert (Zange, Arbeitshandschuhe, Erste-Hilfe-Set, Feuerzeug,
+Decke, Bettlaken, Einkaufswagen) und an die bestehenden Loot-Tabellen angehängt (Lazy-Erzeugung,
+deterministisch). *Festlegungen* (Spielerwissen, wie v1 #54) per `declare(item, qty, container)`:
+das LLM beurteilt nur Plausibilität und schlägt Gegenstand/Menge/Ort aus `declarable` vor,
+`Sim.declare` klemmt (nur Katalog `DECLARABLE`, nur eigenes Haus samt Keller/Garage, Klasse passend
+zum Behälter, Menge je Festlegung, Budget 10 Stück / 12 kg / ein starkes Werkzeug / Heilwert 0,6,
+keine Lebensmittel, keine Waffen) und bucht als Quelle `player_declared` (sofort, sonst beim ersten
+Öffnen). Die Endbilanz listet sie, `Sim.summary()["declared"]` auch. Abgelehnte/fehlende
+Gegenstände nennen Kandidaten aus Sim-Daten (`execute.where_hint`: gesehen wo? sonst bekannte,
+noch nicht durchsuchte Behälter, die laut Loot-Tabelle den Gegenstand führen können). Anziehen
+(`wear`) verschiebt den Gegenstand an den Körper; Arbeitshandschuhe halbieren das
+Verletzungsrisiko beim Aufbrechen.
+
+**Teil 3 – Voraussetzungen und Atomarität** (`execute.py`). Automatisch (harmlos): hingehen,
+Behälter hier durchsuchen, bis der Gegenstand sichtbar ist (nur passende Behälter, max. 8), zum
+nächsten bekannten Behälter gehen, der ihn führen kann (≤ 6 min, nur über offene Wege oder mit dem
+eigenen Schlüssel; zuerst dorthin, wo eine Festlegung liegt), mit vorhandenem/bekanntem Schlüssel
+aufschließen, vor dem Aufbrechen zur Tür gehen. **Nie automatisch**: Aufbrechen (bleibt ein
+Schritt des Spielers mit Rückfrage und konkretem Ziel). Eine Kette aus automatischen Vorstufen und
+Hauptschritt ist atomar: `Sim.snapshot()`/`restore()` sichern den gesamten veränderlichen Zustand
+(inkl. Zufallsströme); scheitert der Hauptschritt, nachdem eine Vorstufe etwas gebucht hat, wird
+zurückgerollt und als **eine** Ablehnung gemeldet („Es ist nichts passiert …“). Reine Wege
+(`move`) und explizite Mehrschritt-Pläne des LLM sind nicht atomar (der Weg zur Tür bleibt
+gegangen); `sim.audit()` läuft nach jedem Zug. Mehrere Ablehnungen eines Zuges erscheinen als eine
+Zeile (`play.problems`).

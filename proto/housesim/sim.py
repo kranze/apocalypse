@@ -8,12 +8,14 @@ Zahlen aus v1 (app/sim/constants.py, hier gelesen oder mit Quelle kopiert):
 """
 from __future__ import annotations
 
+import copy
 import math
 import random
 from collections import Counter
 
 from app.sim import constants as C
 from . import items as IT
+from .names import de, de_text
 from .world import LOCKS, SPEED_M_MIN, build
 
 TICK = float(C.TICK_MINUTES)          # 10 Spielminuten
@@ -53,6 +55,12 @@ HEAVY_OTYPES = ("wardrobe", "kitchen_cabinet", "tv_stand", "living_room_shelf",
                 "fridge", "shelf")
 CORPSE_RTYPES = ("schlafzimmer", "wohnzimmer", "kueche")
 INJURY_HP = 0.2
+# --- Spielerwissen (#63, wie v1 #54): Festlegungen im eigenen Haus, hart begrenzt
+DECLARE_MAX_PIECES = 10      # Stueckzahl insgesamt
+DECLARE_MAX_KG = 12.0        # Gesamtmasse insgesamt
+DECLARE_MAX_STRONG = 1       # hoechstens ein starkes Werkzeug (force >= 2.5)
+DECLARE_MAX_HEAL = 0.6       # Heilwert insgesamt (Erste-Hilfe-Set, Verband)
+GLOVES_INJURY_K = 0.5        # Arbeitshandschuhe halbieren das Verletzungsrisiko beim Aufbrechen
 
 
 class LedgerError(AssertionError):
@@ -107,6 +115,8 @@ class Sim:
         self.stats = Counter()
         self.stats_f = Counter()
         self.visited = set()
+        self.declared = []               # Festlegungen (Spielerwissen): dict(item, qty, cid, t)
+        self.declared_pending = {}       # cid -> [(item, qty)] (Behaelter noch nicht durchsucht)
         self.max_t = DAYS_TOTAL * DAY
         # --- Aktions-Framework (#60)
         self.rng_act = random.Random(f"{seed}|act")      # Ausgaenge/Risiken von Aktionen
@@ -127,6 +137,8 @@ class Sim:
         on_stand = random.Random(f"{self.seed}|phone").random() < 0.35
         for item in ("key_ring", "wallet", "clothes", "phone"):
             st = self._stack(item, 1)
+            if item == "key_ring" and self.world.key_container is None:
+                st["keys"] = ("garage", "cellar")    # eigener Haus-Schluessel: am Bund
             if item == "phone" and on_stand:
                 self.floors.setdefault(self.pos, []).append(st)
             else:
@@ -182,15 +194,45 @@ class Sim:
 
     def has_key_for(self, lid):
         for s in self.personal:
-            ks = IT.info(s["item"]).get("keys")
+            ks = s.get("keys") or IT.info(s["item"]).get("keys")
             if ks and lid in ks:
                 return True
         return False
 
-    def _breach_barricaded(self):
-        """Garagentuer (Einbruchstelle des Hauses) von innen verbarrikadiert?"""
-        return "garage" in self.world.nodes and \
-            self.door_state("outside", "garage") == "verbarrikadiert"
+    def can_unlock(self, lid):
+        """Schluessel fuer das Schloss in Reichweite (Bund oder Einzelschluessel)?"""
+        key = {"cellar": "cellar_key", "garage": "house_key"}.get(lid)
+        return self.has_key_for(lid) or bool(key and self.count(key))
+
+    # ------------------------------------------------------------------ Bekanntes/Sichtbares (#63)
+    def _behind_lock(self, nid):
+        return any(self.locks.get(lid) == "locked" and self._guarded(lid, nid)
+                   for lid in LOCKS)
+
+    def known_containers(self, nid):
+        """EINE Quelle fuer 'welche Behaelter kennt der Spieler an diesem Knoten' - Zustandsauszug
+        und options() benutzen genau diese Liste. Am eigenen Ort/besuchten Orten immer; sonst
+        nur, wenn der Raum nicht hinter einem verschlossenen Schloss liegt (Laeden: Regale sind
+        von aussen bekannt, Nachbarhaeuser erst von innen)."""
+        n = self.world.nodes[nid]
+        if nid == self.pos or nid in self.visited or n.zone == "home":
+            return list(n.containers)     # eigenes Haus (Keller, Garage): man weiss, was dort steht
+        if n.kind == "coarse" and not n.public:
+            return []
+        if self._behind_lock(nid) and not n.public:
+            return []
+        return list(n.containers)
+
+    def home_knowledge(self):
+        """Grobes Wissen der Figur ueber das EIGENE Haus (Schluessel, Werkzeug, Vorraete):
+        reine Sim-Daten (Behaelter-IDs), nie Inhalte."""
+        w = self.world
+        own = [cid for cid, c in w.containers.items() if w.nodes[c.node].zone == "home"]
+        tool = [c for c in own if w.containers[c].tag in ("tool_box", "workbench", "tool_chest")]
+        supply = [c for c in own if w.containers[c].tag in
+                  ("fridge", "kitchen_cabinet", "cellar_shelf", "cellar_crate", "garage_shelf")]
+        return {"cellar_key": w.key_container if w.key_container else "am Schluesselbund",
+                "tools": sorted(tool), "supplies": sorted(supply)}
 
     # ------------------------------------------------------------------ Infrastruktur
     def day(self, t=None):
@@ -224,9 +266,11 @@ class Sim:
         return (not self.alive) or self.t >= self.max_t
 
     # ------------------------------------------------------------------ Inventar-Sicht
-    def capacity(self):
+    def capacity(self, pos=None):
+        flat = self.world.nodes[pos or self.pos].cart_ok
         return CARRY_BASE_KG + sum(IT.info(s["item"]).get("cap", 0.0) * s["qty"]
-                                   for s in self.inv)
+                                   for s in self.inv
+                                   if flat or not IT.info(s["item"]).get("cart"))
 
     def load(self):
         return sum(IT.info(s["item"])["mass"] * s["qty"] for s in self.inv)
@@ -406,10 +450,14 @@ class Sim:
             return self._fail("move", args, "tot")
         e = self.world.edges.get((self.pos, target))
         if e is None:
-            return self._fail("move", args, f"{target} ist von {self.pos} nicht direkt erreichbar")
+            return self._fail("move", args, f"{de_text(self.world.nodes[target].name)} ist von hier "
+                                            "nicht direkt erreichbar")
         lk = e["lock"]
         if lk and self.locks.get(lk) == "locked":
-            return self._fail("move", args, f"{LOCKS[lk]['name']} ist verschlossen")
+            return self._fail("move", args, f"{de_text(LOCKS[lk]['name'])} ist verschlossen")
+        if any(IT.info(s["item"]).get("cart") for s in self.inv)                 and not self.world.nodes[target].cart_ok:
+            return self._fail("move", args, "der Einkaufswagen passt nicht hinein - lass ihn "
+                                            "draussen stehen")
         if not e["outside"]:
             ds = self.door_state(self.pos, target)
             if ds == "verbarrikadiert":
@@ -456,6 +504,9 @@ class Sim:
         for item, n in out:
             stacks.append(self._stack(item, n, 1.0, 0.0, c.fridge))
             self.ledger["source"][("lazy", item)] += n
+        for item, n in self.declared_pending.pop(cid, []):     # Spielerwissen (#63)
+            stacks.append(self._stack(item, n, 1.0, 0.0, c.fridge))
+            self.ledger["source"][("player_declared", item)] += n
         for s in stacks:
             self._decay_stack(s)
         return stacks
@@ -472,7 +523,7 @@ class Sim:
             if not key or (self.count(key) < 1 and not self.has_key_for(lid)):
                 return self._fail("open", args, "dafuer fehlt der Schluessel")
             if not self._at_lock(lid):
-                return self._fail("open", args, "nicht an dieser Tuer")
+                return self._fail("open", args, "du bist nicht an dieser Tuer")
             self._advance(0.5, "work")
             self.locks[lid] = "open"
             return self._ok("open", args, 0.5)
@@ -511,11 +562,13 @@ class Sim:
                 pools.append(self.contents[cid])
         avail = sum(s["qty"] for p in pools for s in p if s["item"] == item)
         if avail < 1:
-            return self._fail("take", args, f"{item} ist hier nicht (geoeffnet) vorhanden")
+            return self._fail("take", args, f"{de(item)} ist hier nicht (geoeffnet) vorhanden")
         if qty > avail:
-            return self._fail("take", args, f"nur {avail}x {item} vorhanden")
+            return self._fail("take", args, f"nur {avail}x {de(item)} vorhanden")
         inf = IT.info(item)
-        newcap = self.capacity() + inf.get("cap", 0.0) * qty
+        flat = self.world.nodes[self.pos].cart_ok
+        newcap = self.capacity() + (inf.get("cap", 0.0) * qty
+                                    if (flat or not inf.get("cart")) else 0.0)
         cm = IT.carry_mass(item)
         if cm and self.load() + cm * qty > newcap + 1e-9:
             fit = int(max(0.0, (newcap - self.load()) // cm))
@@ -566,9 +619,9 @@ class Sim:
         if not self.alive:
             return self._fail("drop", args, "tot")
         if IT.personal(item) and self.count(item) >= 1:
-            return self._fail("drop", args, f"{item} traegst du am Koerper")
+            return self._fail("drop", args, f"{de(item)} traegst du am Koerper")
         if self.count(item) < qty or qty < 1:
-            return self._fail("drop", args, f"nicht genug {item} im Gepaeck")
+            return self._fail("drop", args, f"nicht genug {de(item)} im Gepaeck")
         self._sweep()
         for s in self._take_from(self.inv, item, qty):
             self.floors.setdefault(self.pos, []).append(s)
@@ -581,10 +634,15 @@ class Sim:
         return sorted({b for (a, b), e in self.world.edges.items() if e["lock"] == lid
                        and self._guarded(lid, b)})
 
+    GUARD_NODE = {"cellar": "cellar", "garage": "garage", "n1_door": "n1", "n2_door": "n2",
+                  "super_door": "super", "pharm_door": "pharm"}
+
+    def _guard_node(self, lid):
+        """Der Raum hinter dem Schloss (das Schloss 'gehoert' dem Zielknoten)."""
+        return self.GUARD_NODE[lid]
+
     def _guarded(self, lid, node):
-        # das Schloss "gehoert" dem Zielknoten: bei Hub-Kanten dem Gebaeude-Knoten
-        return node == {"cellar": "cellar", "garage": "garage", "n1_door": "n1",
-                        "n2_door": "n2", "super_door": "super", "pharm_door": "pharm"}[lid]
+        return node == self.GUARD_NODE[lid]
 
     def _at_lock(self, lid):
         tgt = self._lock_nodes(lid)
@@ -602,7 +660,7 @@ class Sim:
         if self.locks[access] != "locked":
             return self._fail("force", args, "nicht verschlossen")
         if not self._at_lock(access):
-            return self._fail("force", args, "nicht an dieser Tuer")
+            return self._fail("force", args, "du bist nicht an dieser Tuer")
         if tool is None:
             if not lk["bare"]:
                 return self._fail("force", args, "ohne Werkzeug nicht aufzubrechen")
@@ -610,10 +668,10 @@ class Sim:
         else:
             power = IT.info(tool).get("force", 0.0)
             if self.count(tool) < 1 or power <= 0:
-                return self._fail("force", args, f"{tool} nicht im Gepaeck oder kein Werkzeug")
+                return self._fail("force", args, f"{de(tool)} hast du nicht dabei oder es ist "
+                                  "kein Werkzeug")
             if power < lk["difficulty"]:
-                return self._fail("force", args, f"{tool} ist zu schwach "
-                                  f"({power} < {lk['difficulty']})")
+                return self._fail("force", args, f"{de(tool)} ist dafuer zu schwach")
             minutes, noise, inj = lk["min_tool"], lk["noise_tool"], 0.0
         self._advance(minutes, "work")
         if not self.alive:
@@ -624,6 +682,8 @@ class Sim:
         if tool is None:
             self.stats["forced_bare"] += 1
         injured = False
+        if inj and any(x["item"] == "work_gloves" and x.get("worn") for x in self.personal):
+            inj *= GLOVES_INJURY_K
         if inj and self.rng_force.random() < inj:
             self.hp -= 0.2
             injured = True
@@ -666,9 +726,9 @@ class Sim:
         drink = inf.get("water", 0) > 0
         heal = inf.get("heal", 0) > 0
         if not (food or drink or heal):
-            return self._fail("consume", args, f"{item} ist nicht verbrauchbar")
+            return self._fail("consume", args, f"{de(item)} ist nicht verbrauchbar")
         if self.count(item) < qty:
-            return self._fail("consume", args, f"nicht genug {item} im Gepaeck")
+            return self._fail("consume", args, f"nicht genug {de(item)} im Gepaeck")
         if not heal:
             wants = (food and self.hunger < 0.95) or (drink and self.thirst < 0.95)
             if not wants and not (allow_sated and drink and not food):
@@ -828,7 +888,7 @@ class Sim:
         self._sweep()
         for it, n in inputs:
             if self.count(it) < n:
-                return self._fail("transform", args, f"nicht genug {it} im Gepaeck")
+                return self._fail("transform", args, f"nicht genug {de(it)} im Gepaeck")
         qmin = 1.0
         for it, n in inputs:
             for s in self.inv:
@@ -842,6 +902,83 @@ class Sim:
             self.ledger["source"][("crafted", it)] += n
         self._advance(1.0, "work")
         return self._ok("transform", args, 1.0)
+
+    # ------------------------------------------------------------------ Spielerwissen (#63)
+    def declare(self, item, qty, cid):
+        """Festlegung im EIGENEN Haus ("in der Garage steht mein Brecheisen"). Einzige
+        kontrollierte Ausnahme vom 'die Suche erfindet nichts' (wie v1 #54): das LLM beurteilt
+        nur Plausibilitaet und schlaegt Gegenstand/Menge/Ort vor; HIER wird geklemmt (Katalog,
+        Ortsklasse, Stueckzahl-/Massen-/Heilwert-Budget) und mit der Quelle ``player_declared``
+        gebucht (bei geoeffnetem Behaelter sofort, sonst beim ersten Oeffnen)."""
+        args = (item, qty, cid)
+        if not self.alive:
+            return self._fail("declare", args, "tot")
+        c = self.world.containers.get(cid)
+        if c is None or self.world.nodes[c.node].zone != "home":
+            return self._fail("declare", args, "Festlegen kannst du nur etwas in deinem eigenen "
+                                               "Haus (samt Keller und Garage)")
+        spec = IT.DECLARABLE.get(item)
+        if spec is None:
+            return self._fail("declare", args, f"{de(item)}: so etwas wuerdest du in deinem "
+                                               "Haus nicht erwarten (nicht plausibel)")
+        if spec["cls"] not in IT.CONTAINER_CLASSES.get(c.tag, ()):
+            return self._fail("declare", args, f"{de(item)} passt nicht in "
+                                               f"{de_text(self.world.container_name(cid))}")
+        if any(d["item"] == item and d["cid"] == cid for d in self.declared):
+            return self._fail("declare", args, f"{de(item)} hast du dort schon festgelegt")
+        inf = IT.info(item)
+        n = max(1, min(int(qty or 1), spec["max"]))
+        pieces = sum(d["qty"] for d in self.declared)
+        mass = sum(d["qty"] * IT.info(d["item"])["mass"] for d in self.declared)
+        strong = sum(d["qty"] for d in self.declared if IT.info(d["item"]).get("force", 0) >= 2.5)
+        heal = sum(d["qty"] * IT.info(d["item"]).get("heal", 0.0) for d in self.declared)
+        n = min(n, DECLARE_MAX_PIECES - pieces)
+        if inf["mass"] > 0:
+            n = min(n, int((DECLARE_MAX_KG - mass + 1e-9) // inf["mass"]))
+        if inf.get("force", 0) >= 2.5:
+            n = min(n, DECLARE_MAX_STRONG - strong)
+        if inf.get("heal"):
+            n = min(n, int((DECLARE_MAX_HEAL - heal + 1e-9) // inf["heal"]))
+        if n < 1:
+            return self._fail("declare", args, "so viel hast du nicht zu Hause - das Budget "
+                                               "deiner Festlegungen ist aufgebraucht")
+        rec = dict(item=item, qty=n, cid=cid, t=self.t)
+        self.declared.append(rec)
+        if cid in self.contents:
+            self.contents[cid].append(self._stack(item, n, 1.0, self.t, c.fridge))
+            self.ledger["source"][("player_declared", item)] += n
+        else:
+            self.declared_pending.setdefault(cid, []).append((item, n))
+        self.stats["declared"] += n
+        return self._ok("declare", args, 0.0, qty=n, clamped=(n != (qty or 1)), cid=cid)
+
+    def wear(self, item):
+        """Anziehen: Gegenstand aus dem Gepaeck an den Koerper (zaehlt nicht zur Traglast)."""
+        args = (item,)
+        if not self.alive:
+            return self._fail("wear", args, "tot")
+        if not IT.info(item).get("wearable"):
+            return self._fail("wear", args, f"{de(item)} kann man nicht anziehen")
+        if not any(s["item"] == item for s in self.inv):
+            if any(s["item"] == item and s.get("worn") for s in self.personal):
+                return self._fail("wear", args, f"{de(item)} traegst du schon")
+            return self._fail("wear", args, f"{de(item)} hast du nicht dabei")
+        self._advance(1.0, "work")
+        part = self._take_from(self.inv, item, 1)[0]
+        part["worn"] = True
+        self.personal.append(part)
+        return self._ok("wear", args, 1.0)
+
+    # ------------------------------------------------------------------ atomare Ketten (#63)
+    def snapshot(self):
+        """Privater Zustandsabzug (alles Veraenderliche, ohne die statische Welt)."""
+        return copy.deepcopy({k: v for k, v in self.__dict__.items() if k != "world"})
+
+    def restore(self, snap):
+        """Zustand exakt auf ``snapshot()`` zuruecksetzen (commit-or-rollback)."""
+        for k in [k for k in self.__dict__ if k != "world"]:
+            del self.__dict__[k]
+        self.__dict__.update(copy.deepcopy(snap))
 
     # ------------------------------------------------------------------ Erhaltung
     def _counts(self):
@@ -879,6 +1016,10 @@ class Sim:
                 raise LedgerError("Beduerfniswert/Akku ausserhalb 0..1")
         if not (-1 - 1e-9 <= self.mood <= 1 + 1e-9):
             raise LedgerError("Stimmung ausserhalb -1..1")
+        if sum(d["qty"] for d in self.declared) > DECLARE_MAX_PIECES or \
+                sum(d["qty"] * IT.info(d["item"])["mass"] for d in self.declared) \
+                > DECLARE_MAX_KG + 1e-6:
+            raise LedgerError("Festlegungen ueber dem Budget")
         return True
 
     # ------------------------------------------------------------------ options
@@ -895,13 +1036,13 @@ class Sim:
             if lk and self.locks.get(lk) == "locked":
                 continue
             out.append(dict(prim="move", args=(nb,), minutes=round(e["minutes"] * slow, 2),
-                            note=f"nach {w.nodes[nb].name}"))
-        for cid in w.nodes[self.pos].containers:
+                            note=f"nach {de_text(w.nodes[nb].name)}"))
+        for cid in self.known_containers(self.pos):
             if cid not in self.contents:
                 c = w.containers[cid]
                 out.append(dict(prim="open", args=(cid,),
                                 minutes=float(IT.OPEN_MIN.get(c.otype, IT.DEFAULT_OPEN_MIN)),
-                                note=f"{c.label} durchsuchen"))
+                                note=f"{de_text(c.name)} durchsuchen"))
         seen = {}
         for src, s in self.visible_here():
             seen.setdefault(s["item"], 0)
@@ -910,7 +1051,7 @@ class Sim:
             m = IT.info(it)["mass"]
             fits = self.load() + m <= self.capacity() + IT.info(it).get("cap", 0.0) + 1e-9
             out.append(dict(prim="take", args=(it, 1), minutes=0.35,
-                            note=f"{n}x {it} hier, {m} kg je Stueck"
+                            note=f"{n}x {de(it)} hier, {m} kg je Stueck"
                                  + ("" if fits else " (zu schwer)")))
         if w.nodes[self.pos].tap and self.water_pressure() > WATER_TAP_MIN:
             out.append(dict(prim="consume", args=("tap_water", 1), minutes=1.0,
@@ -932,19 +1073,18 @@ class Sim:
                 out.append(dict(prim="consume", args=(it, 1), minutes=6.0, note=note))
             if not IT.personal(it):
                 out.append(dict(prim="drop", args=(it, 1), minutes=0.12,
-                                note=f"{it} ablegen ({inf['mass']} kg)"))
+                                note=f"{de(it)} ablegen ({inf['mass']} kg)"))
         for lid, st in sorted(self.locks.items()):
             if st != "locked" or not self._at_lock(lid):
                 continue
             lk = LOCKS[lid]
-            key = {"cellar": "cellar_key", "garage": "house_key"}.get(lid)
-            if key and self.count(key):
+            if self.can_unlock(lid):
                 out.append(dict(prim="open", args=("lock:" + lid,), minutes=0.5,
                                 note=f"{lk['name']} aufschliessen"))
             tool = self.best_tool()
             if tool and IT.info(tool)["force"] >= lk["difficulty"]:
                 out.append(dict(prim="force", args=(lid, tool), minutes=lk["min_tool"],
-                                note=f"{lk['name']} aufbrechen, Laerm {lk['noise_tool']}"
+                                note=f"{lk['name']} mit {de(tool)} aufbrechen, Laerm {lk['noise_tool']}"
                                      + (", Tuer danach kaputt" if lk["home"] else "")))
             if lk["bare"]:
                 out.append(dict(prim="force", args=(lid, None), minutes=lk["min_bare"],
@@ -979,4 +1119,5 @@ class Sim:
                     + self.minutes_by["work"],
                     minutes=dict(self.minutes_by), noise=round(self.noise_total, 1), heard=round(self.heard_by_survivors, 1),
                     reserve=round(self.reserve_days(), 2), hp=round(max(0.0, self.hp), 2),
-                    stats=dict(self.stats), t=self.t)
+                    stats=dict(self.stats), t=self.t,
+                    declared=[(d["item"], d["qty"], d["cid"]) for d in self.declared])

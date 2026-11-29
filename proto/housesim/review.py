@@ -79,7 +79,8 @@ class ReviewList:
         entries = self.load()
         fp = ACT.fingerprint(definition)
         for e in entries:
-            if e["status"] == "pending" and e["fingerprint"] == fp:
+            # Luecken-Eintraege (kind=gap) haben keinen Fingerprint.
+            if e.get("status") == "pending" and e.get("fingerprint") == fp:
                 e["uses"] = e.get("uses", 1) + 1
                 e["triggers"] = (e.get("triggers", []) + [trigger[:200]])[-5:]
                 self._save(entries)

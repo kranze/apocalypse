@@ -73,7 +73,12 @@ def lock_name(lid):
 
 def container_label(sim, cid):
     c = sim.world.containers.get(cid)
-    return de_text(DE_OTYPE.get(c.otype, c.otype)) if c else str(cid)
+    return de_text(c.name) if c else str(cid)
+
+
+PRIM_DE = {"move": "gehen", "open": "öffnen", "take": "nehmen", "drop": "ablegen",
+           "force": "aufbrechen", "consume": "verbrauchen", "wait": "warten", "sleep": "schlafen",
+           "action": "Handlung", "declare": "festlegen", "wear": "anziehen"}
 
 
 class Chronicle:
@@ -209,11 +214,19 @@ class Chronicle:
             elif c.prim == "force":
                 tool = f"mit {de(a[1])}" if a[1] else "ohne Werkzeug"
                 noise = c.info.get("noise") or 0
-                self.add(t, f"brach {lock_name(a[0])} auf ({tool}, {c.minutes:.0f} min"
+                self.add(t, f"brach {lock_name(a[0])} auf (am Ort: {room_name(sim, c.info.get('at', sim.pos))}; "
+                            f"{tool}, {c.minutes:.0f} min"
                             + (", laut" if noise >= 5 else "")
                             + (", verletzte sich dabei" if c.info.get("injured") else "") + ")")
                 st["aufgebrochen"].append(lock_name(a[0]))
                 self.mention("lock", a[0])
+            elif c.prim == "declare":
+                n = c.info.get("qty", a[1])
+                cid = a[2] if len(a) > 2 else ""
+                self.add(t, f"legte fest (Spielerwissen): {n}x {de(a[0])} liegt in "
+                            f"{container_label(sim, cid)} ({room_name(sim, sim.world.containers[cid].node) if cid in sim.world.containers else ''})")
+            elif c.prim == "wear":
+                self.add(t, f"zog {de(a[0])} an")
             elif c.prim == "consume":
                 self.add(t, f"konsumierte {a[1]}x {de(a[0])}")
             elif c.prim == "wait":
@@ -233,7 +246,9 @@ class Chronicle:
         for rj in out.rejections:
             st["gescheitert"] += 1
             tgt = rj["args"][0] if rj.get("args") else ""
-            self.add(sim.t, f"gescheitert: {rj['prim']} {tgt}: {de_text(rj['reason'])}")
+            self.add(sim.t, f"gescheitert: {PRIM_DE.get(rj['prim'], rj['prim'])} "
+                            f"{self._name(sim, *self._kind(sim, str(tgt).replace('lock:', '')))}"
+                            f": {de_text(rj['reason'])}")
             if rj["prim"] == "force" and tgt in LOCKS:
                 self.mention("lock", tgt)
         for g in gaps:
@@ -323,7 +338,7 @@ class Chronicle:
     def recent(self, n=8):
         return [x for _, x in self.lines][-n:]
 
-    def render(self, sim, budget_tokens=900):
+    def render(self, sim, budget_tokens=900, ids=True):
         """Chronik-Text fuer Uebersetzer und Erzaehler, gekuerzt auf ``budget_tokens``."""
         head = (f"Jetzt: {_stamp(sim.t)} | Ort: {room_name(sim, sim.pos)}")
         refs = self.refs(sim)
@@ -333,7 +348,8 @@ class Chronicle:
             for r in refs:
                 z = f", {r['zustand']}" if r.get("zustand") else (
                     ", hier" if r.get("hier") else "")
-                parts.append(f"{r['name']} ({r['kind']} {r['id']}{z})")
+                parts.append(f"{r['name']} ({r['kind']} {r['id']}{z})" if ids
+                             else f"{r['name']} ({r['kind']}{z})")
             ref_txt = ("Bezüge, neueste zuerst (\"die Tür\", \"dort\", \"das\" meinen zuerst "
                        "diese): " + "; ".join(parts))
         narr = ""

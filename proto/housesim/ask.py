@@ -54,8 +54,7 @@ def route(sim, target):
     meters, locked = 0.0, []
     for a, b in zip(path, path[1:]):
         e = w.edges[(a, b)]
-        if e["outside"]:
-            meters += e["minutes"] * SPEED_M_MIN
+        meters += e.get("m", 0.0)
         if e["lock"] and sim.locks.get(e["lock"]) == "locked":
             locked.append(e["lock"])
     return dist[target], meters, path, locked
@@ -74,9 +73,13 @@ def _dist_line(sim, target):
         return f"Einen Weg nach {_name(sim, target)} gibt es von hier nicht."
     mins, meters, path, locked = r
     mins *= _slow(sim)
-    txt = f"{_name(sim, target)}: etwa {mins:.0f} min zu Fuß"
-    if meters >= 50:
-        txt += f" (rund {round(meters, -1):.0f} m)"
+    txt = f"{_name(sim, target)}: ca. {max(1, round(mins)):.0f} min zu Fuß"
+    if meters >= 1:
+        txt += f", ca. {max(10, round(meters, -1)):.0f} m"
+    via = [_name(sim, n) for n in path[1:-1] if sim.world.nodes[n].kind == "outdoor"
+           and n.startswith("street_")]
+    if via:
+        txt += " (über " + ", ".join(via[:2]) + ")"
     txt += "."
     if locked:
         txt += (" Der Zugang (" + ", ".join(de_text(LOCKS[x]["name"]) for x in locked)
@@ -93,13 +96,21 @@ def _lock_options(sim, lid):
     out = []
     target = LOCK_NODE.get(lid)
     if not sim._at_lock(lid) and target:
-        r = route(sim, target)
-        far = f"etwa {r[0] * _slow(sim):.0f} min Weg" if r else "kein Weg"
-        out.append(f"Du bist gerade nicht an der {name} ({far}); aufbrechen geht nur direkt davor.")
+        app = [n for n in sim.world.nodes if (n, target) in sim.world.edges
+               and sim.world.edges[(n, target)]["lock"] == lid]
+        rs = [route(sim, n) for n in app]
+        rs = [r for r in rs if r]
+        if rs:
+            r = min(rs, key=lambda x: x[0])
+            far = (f"ca. {round(r[1], -1):.0f} m, ca. {max(1, round(r[0] * _slow(sim)))} min Weg "
+                   f"bis {_name(sim, r[2][-1])}")
+        else:
+            far = "kein Weg"
+        out.append(f"Du bist gerade nicht an der {name} ({far}); aufbrechen geht nur direkt "
+                   "davor.")
     tool = sim.best_tool()
-    key = {"cellar": "cellar_key", "garage": "house_key"}.get(lid)
     opts = []
-    if key and sim.count(key):
+    if sim.can_unlock(lid):
         opts.append("mit dem Schlüssel aufschließen (kurz, leise)")
     if tool and IT.info(tool)["force"] >= lk["difficulty"]:
         opts.append(f"mit {de(tool)} aufbrechen: etwa {lk['min_tool']} min, Lärm {lk['noise_tool']:g}"
@@ -132,7 +143,7 @@ def _can_do(sim, target):
         mins = IT.OPEN_MIN.get(c.otype, IT.DEFAULT_OPEN_MIN)
         here = "hier" if c.node == sim.pos else f"in {_name(sim, c.node)}"
         state = "schon durchsucht" if target in sim.contents else f"durchsuchen dauert etwa {mins} min"
-        return [f"{de_text(DE_OTYPE.get(c.otype, c.label))} liegt {here}: {state}."]
+        return [f"{de_text(c.name)} liegt {here}: {state}."]
     if target and target in IT.ITEMS:
         have = sim.count(target)
         seen = sum(s["qty"] for _, s in sim.visible_here() if s["item"] == target)
@@ -158,7 +169,7 @@ def _seen(sim):
     for cid, stacks in sim.contents.items():
         c = sim.world.containers[cid]
         cnt = ", ".join(f"{s['qty']}x {de(s['item'])}" for s in stacks) or "leer"
-        out.append(f"{de_text(DE_OTYPE.get(c.otype, c.label))} ({_name(sim, c.node)}): {cnt}")
+        out.append(f"{de_text(c.name)} ({_name(sim, c.node)}): {cnt}")
     vis = {}
     for _, s in sim.visible_here():
         vis[s["item"]] = vis.get(s["item"], 0) + s["qty"]
@@ -174,8 +185,12 @@ def _status(sim):
 
 
 def _where(sim):
-    ex = [f"{_name(sim, nb)} ({sim.world.edges[(sim.pos, nb)]['minutes']:.1f} min)"
-          for nb in sim.world.adj[sim.pos]]
+    ex = []
+    for nb in sim.world.adj[sim.pos]:
+        e = sim.world.edges[(sim.pos, nb)]
+        ex.append(f"{_name(sim, nb)} ({e['minutes']:.1f} min"
+                  + (f", ca. {max(10, round(e['m'], -1)):.0f} m" if e.get("m", 0) >= 5 else "")
+                  + ")")
     return [f"Du bist in: {_name(sim, sim.pos)}. Von hier aus: " + ", ".join(ex) + "."]
 
 
@@ -189,7 +204,8 @@ def answer(sim, chron, question, notes_info=None):
         if target in sim.world.nodes:
             return [_dist_line(sim, target)]
         places = [n for n in sim.world.nodes if n not in sim.world.home_rooms
-                  and n != sim.pos and sim.world.nodes[n].kind == "coarse"]
+                  and n != sim.pos and sim.world.nodes[n].kind == "coarse"
+                  and sim.world.nodes[n].public or n in ("n1", "n2")]
         return ["Bekannte Orte: " + "; ".join(_dist_line(sim, n).rstrip(".") for n in places)
                 + "."] if places else _where(sim)
     if topic == "can_do":
@@ -210,10 +226,24 @@ def answer(sim, chron, question, notes_info=None):
     if topic == "where":
         return _where(sim)
     if topic == "history":
-        lines = chron.recent(8) if chron else []
-        return ["Bisher: " + " | ".join(lines)] if lines else ["Bisher ist noch nichts geschehen."]
+        return history_lines(chron)
     return ["Das lässt sich aus dem, was du erlebt hast, nicht beantworten. Fragen zu Weg, "
             "Gepäck, Zeit, Netz oder dazu, was du schon gesehen hast, kann ich beantworten."]
+
+
+def _plain(line):
+    """'[Tag 0, 07:41] brach ...' -> 'Um 07:41 Uhr: brach ...' (ohne Zeitstempel-Klammern)."""
+    import re
+    m = re.match(r"\[Tag (\d+), (\d\d:\d\d)\]\s*(.*)", line)
+    return f"um {m.group(2)} Uhr {m.group(3)}" if m else line
+
+
+def history_lines(chron, n=8):
+    """Rueckblick OHNE LLM: knappe Saetze statt eines Zeitstempel-Dumps."""
+    lines = chron.recent(n) if chron else []
+    if not lines:
+        return ["Bisher ist noch nichts geschehen."]
+    return ["Bisher: " + "; ".join(_plain(x) for x in lines) + "."]
 
 
 def resolve_target(sim, chron, question):

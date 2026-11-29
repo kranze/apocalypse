@@ -51,7 +51,8 @@ def test_world_has_locked_area_and_is_connected(sim):
                 todo.append(nb)
     assert set(w.home_rooms) <= seen
     for node in ("n1", "n2", "super", "pharm"):
-        assert node in w.nodes and w.edges[("outside", node)]["minutes"] > 0
+        r = w.route("outside", node)          # #63: Aussengraph statt Hub-Kanten
+        assert node in w.nodes and r and r[0] > 0 and r[1] > 0
     assert "pharm_door" in sim.locks and sim.locks["pharm_door"] == "locked"
 
 
@@ -231,7 +232,7 @@ def test_force_with_tool_is_faster_and_quieter():
 
 
 def test_force_needs_tool_for_pharmacy_and_weak_tool_fails(sim):
-    sim.pos = "outside"
+    sim.pos = "pharm_front"                 # die Tuer liegt am Eingangsbereich (#63)
     r = sim.force("pharm_door")
     assert not r.ok and "ohne Werkzeug" in r.reason
     put(sim, "hammer", 1)

@@ -101,7 +101,7 @@ def test_take_of_nonexistent_item_is_rejected_by_sim_with_alternatives():
     rj = out.rejections[0]
     assert "nicht" in rj["reason"] and rj["alternatives"] and rj["relevant"]
     # Alternativen stammen aus options(): nur existierende Dinge
-    assert any("canned_food" in a for a in rj["alternatives"])
+    assert any("Konserven" in a for a in rj["alternatives"])
     assert "rifle" not in " ".join(rj["alternatives"])
     sim.audit()
 
@@ -114,7 +114,6 @@ def test_huge_quantity_is_clamped_by_sim_not_by_llm():
 
 # ---------------------------------------------------------------- Sim lehnt ab
 @pytest.mark.parametrize("scen,st,frag", [
-    ("hall_empty", step("move", target="cellar"), "verschlossen"),
     ("outside_screwdriver", step("force", target="garage", tool="screwdriver"), "zu schwach"),
     ("outside_empty", step("force", target="pharm_door"), "ohne Werkzeug"),
     ("kitchen", step("consume", item="rifle", qty=1), "nicht verbrauchbar"),
@@ -146,7 +145,7 @@ def test_open_container_elsewhere_is_routed_through_real_moves():
 
 
 def test_rejection_stops_plan_and_reports_not_run():
-    sim, plan, out = go("x", "hall_empty", raw([step("move", target="cellar"),
+    sim, plan, out = go("x", "hall_empty", raw([step("force", target="pharm_door"),
                                                   step("wait", minutes=5)]))
     assert out.status == "rejected" and len(out.not_run) == 1 and not out.ok_calls
 

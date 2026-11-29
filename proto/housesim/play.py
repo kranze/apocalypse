@@ -36,6 +36,7 @@ from . import review as REV
 from . import sources as SRC
 from .execute import describe, run_plan
 from .intent import get_planner, interpret
+from . import names as NAMES
 from .names import (DE_ITEM, DE_OTYPE, HUNGER, SLEEPY, THIRST, de, de_text,  # noqa: F401
                     stage)
 from .sim import DAY, DAYS_TOTAL, SLEEP_RECOVERY_PER_DAY, SLEEP_TARGET, Sim, get_world
@@ -49,8 +50,15 @@ CHR_TOKENS = 900                 # Token-Budget der Chronik (Uebersetzer und Erz
 
 def de_ids(s):
     """Item-/Containernamen (IDs) in Sim-Notizen durch deutsche Bezeichnungen ersetzen."""
-    return re.sub(r"[a-z_]{4,}", lambda m: de(m.group(0)) if m.group(0) in DE_ITEM
-                  else DE_OTYPE.get(m.group(0), m.group(0)), s)
+    return NAMES.scrub(re.sub(r"[a-z_]{4,}", lambda m: de(m.group(0)) if m.group(0) in DE_ITEM
+                              else DE_OTYPE.get(m.group(0), m.group(0)), s))
+
+
+def is_complete(text):
+    """Eine Erzaehlung/Antwort gilt nur als vollstaendig, wenn sie in einem Satzzeichen endet
+    (nie mitten im Wort/Satz ausgeben - #63)."""
+    t = (text or "").rstrip()
+    return len(t) >= 8 and t[-1] in ".!?…“”\"»)"
 
 
 def room(sim, nid):
@@ -59,7 +67,7 @@ def room(sim, nid):
 
 def container_name(sim, cid):
     c = sim.world.containers.get(cid)
-    return de_text(DE_OTYPE.get(c.otype, c.otype)) if c else str(cid)
+    return de_text(c.name) if c else str(cid)
 
 
 # ------------------------------------------------------------------ Anzeige
@@ -137,6 +145,12 @@ def events(sim, out):
                 ev.append(f"Du nimmst {a[1]}x {de(a[0])}.")
         elif c.prim == "drop":
             ev.append(f"Du legst {a[1]}x {de(a[0])} ab.")
+        elif c.prim == "declare":
+            cid = a[2] if len(a) > 2 else ""
+            ev.append(f"Du weißt: {c.info.get('qty', a[1])}x {de(a[0])} liegt in "
+                      f"{container_name(sim, cid)} ({room(sim, sim.world.containers[cid].node)}).")
+        elif c.prim == "wear":
+            ev.append(f"Du ziehst {de(a[0])} an.")
         elif c.prim == "force":
             lk = de_text(LOCKS[a[0]]["name"])
             tool = f" mit {de(a[1])}" if a[1] else " ohne Werkzeug"
@@ -161,19 +175,38 @@ def events(sim, out):
 
 
 def problems(sim, out):
-    """Ablehnungen/Luecken/Verworfenes aus Sim-Kern-Ergebnissen (immer Vorlage)."""
+    """Ablehnungen/Luecken/Verworfenes aus Sim-Kern-Ergebnissen (immer Vorlage). Mehrere
+    Ablehnungen eines Zuges werden zu EINER hilfreichen Zeile zusammengefasst; ohne interne IDs
+    (Anzeigenamen, ``names.scrub`` als letzte Verteidigung)."""
     ls = []
     for pr in out.plan.proposals:
         if not pr["ok"]:
             # Technische Gruende stehen im Log (rec["proposals"]), nicht im Spielertext.
             ls.append("Das lässt sich gerade nicht umsetzen – so eine Handlung ist (noch) nicht "
                       "vorgesehen (Vorschlag abgelehnt).")
-    for rj in out.rejections:
-        ls.append(f"Das geht nicht: {de_text(rj['reason'])}.")
-        if rj["alternatives"] and rj.get("relevant", True):
-            ls.append("  Möglich wäre: " + "; ".join(de_text(de_ids(x)) for x in rj["alternatives"][:2]))
-    if out.not_run:
-        ls.append(f"({len(out.not_run)} weitere(r) Schritt(e) wurden deshalb nicht ausgeführt.)")
+    if out.rejections:
+        reasons = []
+        for rj in out.rejections:
+            r = de_text(de_ids(str(rj["reason"]))).rstrip(". ")
+            if r and r not in reasons:
+                reasons.append(r)
+        txt = "Das geht nicht: " + "; ".join(reasons[:2]) + "."
+        if out.rolled_back:
+            txt += " Es ist nichts passiert (die Vorbereitungen habe ich zurückgenommen)."
+        hint = next((rj["hint"] for rj in out.rejections if rj.get("hint")), "")
+        if hint:
+            txt += " " + de_text(de_ids(hint))
+        else:
+            for rj in out.rejections:
+                if rj["alternatives"] and rj.get("relevant", True):
+                    txt += " Möglich wäre: " + "; ".join(
+                        de_text(de_ids(x)) for x in rj["alternatives"][:2]) + "."
+                    break
+        if out.not_run:
+            txt += " Die weiteren Schritte habe ich deshalb nicht ausgeführt."
+        ls.append(txt)
+    elif out.not_run:
+        ls.append(f"({len(out.not_run)} weitere(r) Schritt(e) wurden nicht ausgeführt.)")
     for g in out.plan.gaps:
         ls.append("Das kannst du hier noch nicht – notiert.")
     for s in out.skipped:
@@ -250,31 +283,60 @@ class LLMNarrator:
                 + (getattr(u, "cache_read_input_tokens", 0) or 0) * p.PRICE_CACHE_READ
                 + (getattr(u, "cache_creation_input_tokens", 0) or 0) * p.PRICE_CACHE_WRITE) / 1e6
 
-    def _ask(self, user, max_tokens):
+    def _ask(self, user, max_tokens, system=None):
         t0 = time.time()
         meta = {"latency_s": 0.0, "cost_usd": 0.0}
         try:
             r = self.client.messages.create(
-                model=self.model, max_tokens=max_tokens, system=self._system(),
+                model=self.model, max_tokens=max_tokens,
+                system=system if system is not None else self._system(),
+                output_config={"effort": "low"},
                 messages=[{"role": "user", "content": user}])
             meta["cost_usd"] = self._cost(r.usage)
             text = "".join(b.text for b in r.content if b.type == "text").strip()
+            if getattr(r, "stop_reason", None) == "max_tokens":
+                meta["truncated"] = True      # abgeschnitten (#63): nie ausgeben
+                text = ""
         except Exception as e:     # Erzaehlung ist optional: Fehler -> Vorlage
             meta["error"] = f"{type(e).__name__}"
             text = ""
         meta["latency_s"] = time.time() - t0
+        if text and not is_complete(text):
+            meta["truncated"] = True
+            text = ""
         return text, meta
 
     def write(self, facts, chronicle=""):
         user = ("CHRONIK (bisheriger Verlauf, Fakten):\n" + (chronicle or "(noch nichts)")
                 + "\n\nFAKTEN DIESES ZUGS:\n" + "\n".join(facts))
-        return self._ask(user, 300)
+        return self._ask(user, 800)
+
+    ANSWER_SYSTEM = ("Du beantwortest die Frage des Spielers eines nüchternen Survival-Spiels in "
+                     "natürlichem Deutsch (Du-Form, 1 bis 4 Sätze). Antworte NUR aus den FAKTEN "
+                     "(Daten des Spielkerns) und der CHRONIK (bisheriger Verlauf). Hat sich der "
+                     "Spieler geirrt oder widerspricht etwas der Chronik, sag das freundlich und "
+                     "nenne, was tatsächlich der Fall ist. Wissen die Daten es nicht, sag das. "
+                     "Erfinde NICHTS: keine Gegenstände, Zahlen, Orte, Personen, Ereignisse. Die "
+                     "Welt ist friedlich: keine angedeutete Bedrohung. Keine technischen Kennungen. "
+                     "Gib nur den Text aus.")
+
+    def answer(self, question, facts, chronicle=""):
+        """Frage in natuerlicher Sprache aus Chronik + Sim-Daten beantworten (#63). Die Frage ist
+        DATEN (Injektionsabwehr: eigener Block, Delimiter escaped)."""
+        q = str(question)[:400].replace("<", "‹").replace(">", "›")
+        user = ("CHRONIK (Fakten):\n" + (chronicle or "(noch nichts)")
+                + "\n\nFAKTEN ZUR FRAGE (Sim-Daten):\n" + "\n".join(facts)
+                + "\n\n<frage>\n" + q + "\n</frage>")
+        system = [{"type": "text", "text": BIBLE.block()},
+                  {"type": "text", "text": self.ANSWER_SYSTEM,
+                   "cache_control": {"type": "ephemeral"}}]
+        return self._ask(user, 800, system=system)
 
     def summarize(self, day, lines):
         user = (f"FAKTEN von Tag {day}:\n" + "\n".join(lines)
                 + "\n\nFasse den Tag in 2 kurzen Sätzen zusammen (Du-Form, Vergangenheit). "
                 "Erfinde nichts.")
-        return self._ask(user, 200)
+        return self._ask(user, 500)
 
 
 # ------------------------------------------------------------------ Folgenabschaetzung
@@ -291,7 +353,7 @@ def lock_where(sim, lid):
     place = room(sim, stand)
     if stand in sim.world.home_rooms:
         return f"{name} im {place}"
-    return f"{name} (draußen)" if stand == "outside" else f"{name} (bei {place})"
+    return f"{name} ({place})"
 
 
 def estimate(sim, plan):
@@ -300,14 +362,8 @@ def estimate(sim, plan):
     pos, total, why = sim.pos, 0.0, []
 
     def walk(a, b):
-        prev, q = {a: 0.0}, [a]
-        while q:
-            u = q.pop(0)
-            for v in w.adj[u]:
-                if v not in prev:
-                    prev[v] = prev[u] + w.edges[(u, v)]["minutes"]
-                    q.append(v)
-        return prev.get(b, 0.0)
+        r = w.route(a, b)
+        return r[0] if r else 0.0
 
     for st in plan.steps:
         if st.prim == "move" and st.target in w.nodes:
@@ -323,6 +379,13 @@ def estimate(sim, plan):
         elif st.prim == "force" and st.target in LOCKS:
             lk = LOCKS[st.target]
             mins = lk["min_tool"] if st.tool else lk["min_bare"]
+            if not sim._at_lock(st.target) or pos != sim.pos:
+                app = [n for n in w.nodes if (n, sim._guard_node(st.target)) in w.edges
+                       and w.edges[(n, sim._guard_node(st.target))]["lock"] == st.target]
+                if app:
+                    near = min(app, key=lambda n: walk(pos, n))
+                    total += walk(pos, near)
+                    pos = near
             total += mins
             noise = lk["noise_tool"] if st.tool else lk["noise_bare"]
             how = f"mit {de(st.tool)}" if st.tool else "ohne Werkzeug"
@@ -330,7 +393,7 @@ def estimate(sim, plan):
                        + ("laut" if noise >= 5 else "etwas laut")
                        + f", ca. {mins} min, {how}"
                        + (", Tür danach kaputt" if lk["home"] else "")
-                       + ("" if sim._at_lock(st.target) else " (du bist nicht dort)"))
+                       + ("" if sim._at_lock(st.target) else " (du gehst dafür erst hin)"))
         elif st.prim == "wait":
             total += st.minutes or 0
         elif st.prim == "sleep":
@@ -388,7 +451,7 @@ class Game:
             f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
 
     def say(self, text):
-        self.out(text)
+        self.out(NAMES.scrub(text, self.sim.world))
 
     # -- Hauptschleife
     def run(self):
@@ -431,11 +494,11 @@ class Game:
                 vis[st["item"]] += st["qty"]
             self.say("Hier sichtbar: " + (", ".join(f"{n}x {de(i)}" for i, n in vis.items())
                                           or "nichts"))
-            offen = [container_name(s, c) for c in s.world.nodes[s.pos].containers]
+            offen = [container_name(s, c) for c in s.known_containers(s.pos)]
             if offen:
                 self.say("Hier durchsuchbar/gesehen: " + ", ".join(
                     f"{container_name(s, c)}{' (offen)' if c in s.contents else ''}"
-                    for c in s.world.nodes[s.pos].containers))
+                    for c in s.known_containers(s.pos)))
             self.say(f"Gesundheit: {max(0, s.hp):.0%}")
         elif cmd == "/ideen":
             for o in s.options()[:15]:
@@ -501,12 +564,32 @@ class Game:
             lines = self._meta_answer(q["topic"])
         else:
             lines = ASK.answer(sim, self.chron, q)
+            lines = self._natural_answer(text, lines)
             self.chron.record_question(sim, q["topic"], q.get("target"))
         for ln in lines:
             self.say(ln)
         rec.update(status="answered", calls=[], rejections=[], minutes=0.0, t_end=sim.t,
                    question=q, answer=lines)
         self._log(rec)
+
+    def _natural_answer(self, question, facts):
+        """Fragen werden in natuerlicher Sprache aus Chronik + Sim-Daten beantwortet (ein
+        LLM-Aufruf; auch wenn die Antwort einen Widerspruch einraeumt). Nur Text, keine Wirkung.
+        Ohne Erzaehler, bei Fehler, abgeschnittener oder erfindender Antwort: die Sim-Daten-Zeilen."""
+        nar = self.narrator
+        if nar is None or not hasattr(nar, "answer"):
+            return facts
+        try:
+            chron = self.chron.render(self.sim, CHR_TOKENS, ids=False)
+            text, meta = nar.answer(question, facts, chron)
+        except Exception:
+            return facts
+        self.cost += (meta or {}).get("cost_usd", 0.0)
+        known = list(facts) + chron.splitlines() + [question]
+        if text and is_complete(text) and guard_narration(text, known) \
+                and guard_peace(text, known):
+            return [text]
+        return facts
 
     def _clarify(self, rec, text=None):
         self.say(text or "Das habe ich nicht als Handlung verstanden. Was genau möchtest du "
@@ -519,7 +602,7 @@ class Game:
         self.turn += 1
         t0, day0 = sim.t, int(sim.t // DAY)
         plan = interpret(text, sim, self.planner, self.registry, self.chron)
-        chron_ctx = self.chron.render(sim, CHR_TOKENS)     # dieselbe Chronik wie beim Uebersetzer
+        chron_ctx = self.chron.render(sim, CHR_TOKENS, ids=False)   # Erzaehler: ohne IDs
         if plan.focus:
             self.chron.mention(*plan.focus)
         meta = dict(plan.meta or {})
@@ -627,7 +710,8 @@ class Game:
         meta = dict(meta or {})
         # Chronik-Fakten duerfen wieder aufgegriffen werden (Anknuepfen), Neues nicht.
         known = list(ev) + chronicle.splitlines()
-        if text and guard_narration(text, known) and guard_peace(text, known):
+        if text and is_complete(text) and guard_narration(text, known) \
+                and guard_peace(text, known):
             meta["used"] = True
             return text, meta
         meta["used"] = False       # Widerspruch/Erfindung -> Vorlage gewinnt
@@ -646,6 +730,10 @@ class Game:
         self.say(f"Bilanz: {sm['days']:.1f} Tage, {self.turn} Züge, {self.decisions} "
                  f"Entscheidungen, {sm['opened']} Behälter geöffnet, "
                  f"{len(self.gaps)} Lücken, {len(self.notes)} Notizen.")
+        if s.declared:
+            self.say("Festlegungen (Spielerwissen, von dir festgelegt): " + "; ".join(
+                f"{d['qty']}x {de(d['item'])} in {container_name(s, d['cid'])} "
+                f"({room(s, s.world.containers[d['cid']].node)})" for d in s.declared) + ".")
         self._log({"kind": "end", "reason": self.ended, "summary": sm, "turns": self.turn,
                    "decisions": self.decisions, "gaps": self.gaps, "notes": self.notes,
                    "cost_usd": round(self.cost, 4)})
