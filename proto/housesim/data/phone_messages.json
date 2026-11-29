@@ -1,0 +1,55 @@
+{
+  "_comment": "Letzte Nachrichten im Telefon des Spielers (#60). Je Kategorie waehlt der Sim-Kern deterministisch je Seed genau eine Variante. Zurueckhaltend, nichts Grafisches. 'wann' ist reine Anzeige (relativ zum Spielbeginn). Signale (Lebenszeichen anderer) kommen nur mit Netz und nur als Information.",
+  "kategorien": {
+    "familie": [
+      {"von": "Mama", "nachrichten": [
+        {"wann": "vorgestern 19:42", "text": "Wie geht es dir? Hier in der Stadt ist es seltsam ruhig geworden. Meld dich kurz, wenn du kannst."},
+        {"wann": "gestern 21:14", "text": "Papa fühlt sich nicht gut. Wir bleiben zu Hause. Bitte geh nicht unnötig raus."}
+      ]},
+      {"von": "Schwester", "nachrichten": [
+        {"wann": "vorgestern 20:05", "text": "Hast du schon die Nachrichten gesehen? Ich weiß nicht, was ich davon halten soll."},
+        {"wann": "gestern 22:31", "text": "Ich schreibe später nochmal. Gerade ist hier viel los."}
+      ]},
+      {"von": "Papa", "nachrichten": [
+        {"wann": "vorgestern 18:20", "text": "Kauf lieber etwas Wasser, nur zur Sicherheit. Wir sehen uns bald."},
+        {"wann": "gestern 23:02", "text": "Alles ruhig bei uns. Schlaf gut."}
+      ]}
+    ],
+    "gruppe": [
+      {"von": "Hausgemeinschaft", "nachrichten": [
+        {"wann": "vorgestern 17:30", "text": "Weiß jemand, ob die Schule morgen offen ist?"},
+        {"wann": "gestern 08:12", "text": "Im Supermarkt sind die Regale ziemlich leer. Falls ihr noch Konserven übrig habt: bitte sparsam sein."},
+        {"wann": "gestern 20:47", "text": "Bei uns ist seit dem Nachmittag das Internet weg. Geht es bei euch noch?"}
+      ]},
+      {"von": "Fußballgruppe", "nachrichten": [
+        {"wann": "vorgestern 16:10", "text": "Training am Donnerstag fällt aus, der Platz ist gesperrt."},
+        {"wann": "gestern 19:55", "text": "Wer ist noch gesund? Bitte kurz Daumen hoch, damit wir wissen, wer erreichbar ist."}
+      ]},
+      {"von": "Nachbarschaft", "nachrichten": [
+        {"wann": "vorgestern 21:00", "text": "Bitte Türen und Fenster geschlossen halten, so die Empfehlung des Gesundheitsamts."},
+        {"wann": "gestern 18:36", "text": "Kann mir jemand Brot abgeben? Ich traue mich nicht mehr raus."}
+      ]}
+    ],
+    "arbeit": [
+      {"von": "Chefin", "nachrichten": [
+        {"wann": "vorgestern 15:05", "text": "Das Büro bleibt bis auf Weiteres geschlossen. Bitte arbeitet von zu Hause, soweit es geht."},
+        {"wann": "gestern 12:40", "text": "Ich erreiche kaum noch jemanden aus dem Team. Meldet euch bitte, wenn es euch gut geht."}
+      ]},
+      {"von": "Kollege Jonas", "nachrichten": [
+        {"wann": "vorgestern 14:22", "text": "Bist du morgen im Büro? Ich glaube, ich bleibe lieber daheim."},
+        {"wann": "gestern 10:18", "text": "Das Team-Meeting ist abgesagt. Mehr weiß ich auch nicht."}
+      ]},
+      {"von": "Personalabteilung", "nachrichten": [
+        {"wann": "vorgestern 13:00", "text": "Wegen der aktuellen Lage gilt vorerst Homeoffice. Details folgen per Mail."}
+      ]}
+    ]
+  },
+  "signale": [
+    {"id": "sig_funk_1", "day_min": 2.0, "von": "Unbekannte Nummer",
+     "text": "Falls das hier jemand liest: Ich bin am Südrand der Stadt und allein. Ich habe Wasser. Ich antworte nicht oft, der Akku ist knapp."},
+    {"id": "sig_funk_2", "day_min": 2.5, "von": "Unbekannte Nummer",
+     "text": "Wir sind zu zweit in einer Wohnung nahe dem Bahnhof. Wenn jemand in der Nähe ist: Wir sind friedlich."},
+    {"id": "sig_funk_3", "day_min": 3.0, "von": "Unbekannte Nummer",
+     "text": "Ich suche meine Tochter. Sie ist etwa zehn. Wenn jemand sie gesehen hat, bitte melden."}
+  ]
+}

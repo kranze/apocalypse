@@ -1,0 +1,34 @@
+{
+  "id": "drink_anyway",
+  "name": "Trinken, auch ohne Durst",
+  "beschreibung": "Etwas trinken, auch wenn man gerade keinen Durst hat (Vorsorge; spart nichts, kostet Wasser).",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "was": {
+      "typ": "enum",
+      "werte": [
+        "tap_water",
+        "bottled_water",
+        "tap_water_bottle"
+      ],
+      "default": "tap_water"
+    },
+    "menge": {
+      "typ": "int",
+      "min": 1,
+      "max": 2,
+      "default": 1
+    }
+  },
+  "wirkungen": [
+    {
+      "effect": "consume",
+      "params": {
+        "item": "$was",
+        "qty": "$menge",
+        "auch_ohne_bedarf": true
+      }
+    }
+  ]
+}

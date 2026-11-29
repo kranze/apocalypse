@@ -18,46 +18,29 @@ import json
 import re
 import sys
 import time
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from datetime import datetime
 from pathlib import Path
 
+from . import actions as ACT
 from . import items as IT
+from . import review as REV
 from .execute import describe, run_plan
-from .intent import DE_ITEM, DE_OTYPE, get_planner, interpret
+from .intent import get_planner, interpret
+from .names import (DE_ITEM, DE_OTYPE, HUNGER, SLEEPY, THIRST, de, de_text,  # noqa: F401
+                    stage)
 from .sim import DAY, DAYS_TOTAL, SLEEP_RECOVERY_PER_DAY, SLEEP_TARGET, Sim, get_world
 from .world import LOCKS
 
 SESSIONS = Path(__file__).with_name("sessions")
-START_MIN = 7 * 60               # Anzeige: Spielbeginn 07:00 (nur Darstellung)
+from .sources import START_MIN   # noqa: E402  Anzeige: Spielbeginn 07:00 (nur Darstellung)
 CONFIRM_MIN = 30                 # darueber: Rueckfrage
 CONFIRM_QTY = 3                  # Verbrauch ab dieser Menge: Rueckfrage
-
-_UMLAUT = [("Schluessel", "Schlüssel"), ("schluessel", "schlüssel"), ("Kaese", "Käse"),
-           ("Broetchen", "Brötchen"), ("Speiseoel", "Speiseöl"), ("Muenzen", "Münzen"),
-           ("Kuehlschrank", "Kühlschrank"), ("Kueche", "Küche"), ("Kuechen", "Küchen"),
-           ("Kuechen", "Küchen"), ("Tuer", "Tür"), ("tuer", "tür"), ("Gepaeck", "Gepäck"),
-           ("Behaelter", "Behälter"), ("Baeder", "Bäder"), ("Waesche", "Wäsche"),
-           ("Pluenderung", "Plünderung"), ("muede", "müde"), ("Muede", "Müde"),
-           ("Strasse", "Straße"), ("fuellen", "füllen"), ("oeffnen", "öffnen"),
-           ("Schraubenschluessel", "Schraubenschlüssel"), ("Brecheisen", "Brecheisen"),
-           ("Rolltor", "Rolltor"), ("Gegenstaende", "Gegenstände")]
-
-
-def de_text(s):
-    for a, b in _UMLAUT:
-        s = s.replace(a, b)
-    return s
-
 
 def de_ids(s):
     """Item-/Containernamen (IDs) in Sim-Notizen durch deutsche Bezeichnungen ersetzen."""
     return re.sub(r"[a-z_]{4,}", lambda m: de(m.group(0)) if m.group(0) in DE_ITEM
                   else DE_OTYPE.get(m.group(0), m.group(0)), s)
-
-
-def de(item):
-    return de_text(DE_ITEM.get(item, item))
 
 
 def room(sim, nid):
@@ -73,21 +56,6 @@ def container_name(sim, cid):
 def clock(t):
     m = int(t + START_MIN)
     return f"Tag {m // int(DAY)}, {m % int(DAY) // 60:02d}:{m % 60:02d}"
-
-
-def stage(v, words):
-    for lim, w in words:
-        if v > lim:
-            return w
-    return words[-1][1]
-
-
-HUNGER = [(0.7, "satt"), (0.5, "leicht hungrig"), (0.3, "hungrig"), (0.15, "sehr hungrig"),
-          (-1, "ausgehungert")]
-THIRST = [(0.7, "kein Durst"), (0.5, "leicht durstig"), (0.3, "durstig"), (0.15, "sehr durstig"),
-          (-1, "am Verdursten")]
-SLEEPY = [(0.7, "wach"), (0.5, "leicht müde"), (0.3, "müde"), (0.15, "erschöpft"),
-          (-1, "am Ende")]
 
 
 def status_line(sim):
@@ -112,6 +80,7 @@ HELP = ("Schreib frei, was du tun willst - ohne feste Verben.\n"
         "  /hilfe          diese Hilfe\n"
         "  /status         Zustand, Gepäck, was hier liegt\n"
         "  /ideen          was der Sim-Kern gerade zulässt (wenn du festhängst)\n"
+        "  /aktionen       bekannte Aktionen (neu, vorläufige sind markiert)\n"
         "  /notiz <text>   Anmerkung fürs Diagnose-Log (z. B. „hier gelangweilt“)\n"
         "  /ende           Spiel beenden")
 
@@ -138,7 +107,12 @@ def events(sim, out):
             hops.append(a[0])
             continue
         flush()
-        if c.prim == "open":
+        if c.prim == "action":
+            facts = list(c.info.get("facts", []))
+            if facts and c.info.get("provisional"):
+                facts[0] += " (neu, vorläufig)"
+            ev += facts
+        elif c.prim == "open":
             if str(a[0]).startswith("lock:"):
                 ev.append(f"Du schließt die {de_text(LOCKS[a[0][5:]]['name'])} auf.")
             else:
@@ -179,6 +153,10 @@ def events(sim, out):
 def problems(sim, out):
     """Ablehnungen/Luecken/Verworfenes aus Sim-Kern-Ergebnissen (immer Vorlage)."""
     ls = []
+    for pr in out.plan.proposals:
+        if not pr["ok"]:
+            ls.append("Das lässt sich nicht als Aktion umsetzen: "
+                      + de_text(pr["why"]) + " (Vorschlag abgelehnt).")
     for rj in out.rejections:
         ls.append(f"Das geht nicht: {de_text(rj['reason'])}.")
         if rj["alternatives"] and rj.get("relevant", True):
@@ -292,6 +270,8 @@ def estimate(sim, plan):
             total += 6.0
             if (st.qty or 1) >= CONFIRM_QTY and st.item != "tap_water":
                 why.append(f"{st.qty}x {de(st.item or '')} verbrauchen")
+        elif st.prim == "action" and st.definition:
+            total += ACT.estimate_minutes(st.definition, st.args)
         elif st.prim in ("take", "drop"):
             total += 1.0
     if total > CONFIRM_MIN:
@@ -302,8 +282,12 @@ def estimate(sim, plan):
 # ------------------------------------------------------------------ Spiel
 class Game:
     def __init__(self, seed=42, planner=None, narrator=None, inp=input, out=print,
-                 log_dir=SESSIONS, confirm=True, backend="stub", narrate="template"):
+                 log_dir=SESSIONS, confirm=True, backend="stub", narrate="template",
+                 registry=None, hide_actions=(), review_dir=None):
         self.seed = seed
+        self.registry = registry or ACT.ActionRegistry(hidden=hide_actions)
+        self.review = REV.ReviewList(review_dir)
+        self.memory = deque(maxlen=5)          # kurzes Gedaechtnis: letzte 5 Zuege
         self.sim = Sim(seed, get_world(seed))
         self.planner = planner or get_planner("stub")
         self.narrator = narrator
@@ -368,6 +352,9 @@ class Game:
             inv = s.inv_counts()
             self.say(status_line(s))
             self.say("Gepäck: " + (", ".join(f"{n}x {de(i)}" for i, n in inv.items()) or "leer"))
+            self.say("Am Körper: " + ", ".join(de(x["item"]) for x in s.personal)
+                     + (f" (Handy-Akku {s.devices['phone']['battery']:.0%})"
+                        if s.phone_reachable() else ""))
             vis = Counter()
             for src, st in s.visible_here():
                 vis[st["item"]] += st["qty"]
@@ -382,6 +369,10 @@ class Game:
         elif cmd == "/ideen":
             for o in s.options()[:15]:
                 self.say("  • " + de_text(de_ids(describe(o))))
+        elif cmd == "/aktionen":
+            for d in self.registry.visible():
+                mark = " (neu, vorläufig)" if d.get("herkunft") == "provisional" else ""
+                self.say(f"  • {d['name']}{mark}: {d['beschreibung']}")
         elif cmd == "/notiz":
             if arg.strip():
                 self.notes.append(arg.strip())
@@ -408,12 +399,16 @@ class Game:
         sim = self.sim
         self.turn += 1
         t0, day0 = sim.t, int(sim.t // DAY)
-        plan = interpret(text, sim, self.planner)
+        plan = interpret(text, sim, self.planner, self.registry, list(self.memory))
         meta = dict(plan.meta or {})
+        for st in plan.steps:                    # neue Vorschlaege fuer die Sitzung einfrieren
+            if st.prim == "action" and st.new:
+                self.registry.freeze(st.definition)
         rec = {"kind": "turn", "turn": self.turn, "t": t0, "day": day0, "input": text,
                "understanding": plan.understanding,
                "plan": [s.brief() for s in plan.steps], "gaps": plan.gaps,
                "ambiguous": plan.ambiguous, "invalid": plan.invalid,
+               "proposals": plan.proposals,
                "latency_s": round(meta.get("latency_s", 0.0), 2),
                "cost_usd": round(meta.get("cost_usd", 0.0) or 0.0, 5),
                "llm_error": meta.get("error")}
@@ -427,6 +422,7 @@ class Game:
             for a in alts:
                 self.say("  • " + a)
             rec.update(status="clarify", calls=[], rejections=[], minutes=0.0)
+            self._remember(text, plan, "Rückfrage gestellt")
             self._log(rec)
             return
 
@@ -438,6 +434,7 @@ class Game:
                 if a not in ("j", "ja", "y", "yes"):
                     self.say("Abgebrochen. Es ist nichts passiert.")
                     rec.update(status="cancelled", calls=[], rejections=[], minutes=0.0)
+                    self._remember(text, plan, "abgebrochen (nichts passiert)")
                     self._log(rec)
                     return
 
@@ -448,11 +445,22 @@ class Game:
             self.gaps.append(g["wish"])
 
         ev = events(sim, out)
-        text_out, nmeta = self.narration(ev)
+        sep = "\n" if any(c.prim == "action" for c in out.calls) else " "
+        text_out, nmeta = self.narration(ev, sep)
         rec["narration_llm"] = nmeta.get("used", False)
         rec["cost_usd"] = round(rec["cost_usd"] + nmeta.get("cost_usd", 0.0), 5)
         self.cost += nmeta.get("cost_usd", 0.0)
         rec["latency_s"] = round(rec["latency_s"] + nmeta.get("latency_s", 0.0), 2)
+        for i, st in enumerate(plan.steps):    # neue Aktionen -> Review-Liste
+            if st.prim == "action" and st.new:
+                call = next((c for c in out.calls if c.step == i), None)
+                self.review.add(
+                    st.definition, text,
+                    {"status": call.info.get("status") if call else "not_run",
+                     "reason": call.reason if call else "nicht ausgefuehrt",
+                     "minutes": round(call.minutes, 1) if call else 0.0,
+                     "facts": (call.info.get("facts", []) if call else [])[:6]},
+                    seed=self.seed, session=self.log_path.name, turn=self.turn)
         lines = ([text_out] if text_out else []) + problems(sim, out)
         if not lines:
             lines = ["Nichts geschieht. Beschreibe konkreter, was du tun willst (/ideen hilft)."]
@@ -470,10 +478,16 @@ class Game:
                    rejections=[{"prim": r["prim"], "args": list(r["args"]),
                                 "reason": r["reason"]} for r in out.rejections],
                    narration=text_out, facts=ev, alive=sim.alive)
+        self._remember(text, plan, "; ".join((ev or [lines[0]])[:2])[:200])
         self._log(rec)
 
-    def narration(self, ev):
-        template = " ".join(ev)
+    def _remember(self, text, plan, result):
+        self.memory.append({"turn": self.turn, "eingabe": text[:200],
+                            "verstanden": (plan.understanding or "")[:120],
+                            "ergebnis": result[:200]})
+
+    def narration(self, ev, sep=" "):
+        template = sep.join(ev)
         if not ev or self.narrator is None:
             return template, {}
         try:

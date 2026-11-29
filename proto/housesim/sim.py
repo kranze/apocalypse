@@ -47,6 +47,14 @@ STREET_RISK = 0.05           # Begegnung je Weg ueber die Strasse
 ENC_HP = 0.25
 HOME_INSECURE_NIGHT_RISK = 0.12   # aufgebrochene Garagentuer: Risiko je Schlaf
 LOOT_MAX_SHARE = 0.9
+# --- Aktions-Framework (#60), prototyp-eigene Parameter
+MOOD_HALF_MIN = 480.0        # Stimmung klingt in 8 h auf die Haelfte ab
+MOOD_SLEEP_K = 0.05          # schwache Wirkung: zusaetzlicher Schlafverlust/Tag bei mood = -1
+HEAVY_OTYPES = ("wardrobe", "kitchen_cabinet", "tv_stand", "living_room_shelf",
+                "hallway_cabinet", "cellar_shelf", "garage_shelf", "workbench", "tool_chest",
+                "fridge", "shelf")
+CORPSE_RTYPES = ("schlafzimmer", "wohnzimmer", "kueche")
+INJURY_HP = 0.2
 
 
 class LedgerError(AssertionError):
@@ -88,6 +96,7 @@ class Sim:
         self.hunger, self.thirst, self.sleep_need, self.hp = 0.95, 1.0, 0.9, 1.0
         self.alive, self.cause = True, ""
         self.inv = []                    # Stacks: dict(item, qty, q, t, cold)
+        self.personal = []               # am Koerper (Handy, Schluesselbund, Geldbeutel, Kleidung)
         self.floors = {}                 # node -> [stacks]
         self.contents = {}               # cid -> [stacks] (nur geoeffnete)
         self.locks = dict(w.locks_init)  # id -> locked|open|broken
@@ -101,6 +110,88 @@ class Sim:
         self.stats_f = Counter()
         self.visited = set()
         self.max_t = DAYS_TOTAL * DAY
+        # --- Aktions-Framework (#60)
+        self.rng_act = random.Random(f"{seed}|act")      # Ausgaenge/Risiken von Aktionen
+        self.mood = 0.0                                  # -1 (Schock) .. +1 (gefasst)
+        self.devices = {"phone": {"battery": C.DEVICE_START_CHARGE}}
+        self.phone_seen = set()                          # gelesene Telefon-Nachrichten
+        self.news_read = set()                           # gelesene Nachrichten-Fragmente
+        self.objects = {}                                # id -> dict(klasse, node)
+        self.obj_state = {}                              # id -> {"zustand": ...}
+        self.action_log = []                             # (t, action_id, outcome)
+        self._init_personal()
+        self._init_objects()
+
+    def _init_personal(self):
+        """Am Koerper: Handy (Akku), Schluesselbund, Geldbeutel, Kleidung. Das Handy liegt je
+        Seed alternativ auf dem Nachttisch (= Boden des Schlafzimmers). Quelle 'start'."""
+        on_stand = random.Random(f"{self.seed}|phone").random() < 0.35
+        for item in ("key_ring", "wallet", "clothes", "phone"):
+            st = self._stack(item, 1)
+            if item == "phone" and on_stand:
+                self.floors.setdefault(self.pos, []).append(st)
+            else:
+                self.personal.append(st)
+            self.ledger["source"][("start", item)] += 1
+
+    def _init_objects(self):
+        """Leichen der Familie in Wohnraeumen (je Seed 1-2), Zustand 'unberuehrt'."""
+        r = random.Random(f"{self.seed}|corpses")
+        w = self.world
+        cands = sorted(i for i in w.home_rooms if w.nodes[i].rtype in CORPSE_RTYPES)
+        n = min(len(cands), 1 + (r.random() < 0.4))
+        for k, nid in enumerate(sorted(r.sample(cands, n)) if cands else []):
+            oid = f"corpse:{k + 1}"
+            self.objects[oid] = {"klasse": "corpse", "node": nid}
+            self.obj_state[oid] = {"zustand": "unberuehrt"}
+
+    # ------------------------------------------------------------------ Objekte/Tueren
+    @staticmethod
+    def door_id(a, b):
+        return "door:" + "|".join(sorted((a, b)))
+
+    def doors_here(self):
+        """Tueren am aktuellen Knoten (Kanten innerhalb des Hauses, keine Strassenwege)."""
+        w = self.world
+        return [self.door_id(self.pos, nb) for nb in w.adj[self.pos]
+                if not w.edges[(self.pos, nb)]["outside"]]
+
+    def door_state(self, a, b):
+        return self.obj_state.get(self.door_id(a, b), {}).get("zustand", "zu")
+
+    def objects_here(self, klasse=None):
+        """Objekt-IDs (door:/corpse:/window:) am aktuellen Knoten, sortiert."""
+        out = []
+        if klasse in (None, "door"):
+            out += self.doors_here()
+        if klasse in (None, "corpse"):
+            out += [o for o, d in self.objects.items()
+                    if d["klasse"] == "corpse" and d["node"] == self.pos]
+        if klasse in (None, "window"):
+            from .sources import has_window
+            if has_window(self):
+                out.append(f"window:{self.pos}")
+        return sorted(out)
+
+    def obj_get(self, oid, key="zustand"):
+        default = {"door": "zu", "window": "zu", "corpse": "unberuehrt"}.get(oid.split(":")[0])
+        return self.obj_state.get(oid, {}).get(key, default)
+
+    def heavy_furniture_here(self):
+        return [c for c in self.world.nodes[self.pos].containers
+                if self.world.containers[c].otype in HEAVY_OTYPES]
+
+    def has_key_for(self, lid):
+        for s in self.personal:
+            ks = IT.info(s["item"]).get("keys")
+            if ks and lid in ks:
+                return True
+        return False
+
+    def _breach_barricaded(self):
+        """Garagentuer (Einbruchstelle des Hauses) von innen verbarrikadiert?"""
+        return "garage" in self.world.nodes and \
+            self.door_state("outside", "garage") == "verbarrikadiert"
 
     # ------------------------------------------------------------------ Infrastruktur
     def day(self, t=None):
@@ -142,7 +233,7 @@ class Sim:
         return sum(IT.info(s["item"])["mass"] * s["qty"] for s in self.inv)
 
     def count(self, item):
-        return sum(s["qty"] for s in self.inv if s["item"] == item)
+        return sum(s["qty"] for s in self.inv + self.personal if s["item"] == item)
 
     def inv_counts(self):
         c = Counter()
@@ -234,6 +325,13 @@ class Sim:
         else:
             self.sleep_need -= SLEEP_LOSS_PER_DAY * f
         self.hunger = min(1.0, max(0.0, self.hunger))
+        if self.mood < 0:            # Schock/Trauer: schwacher Zusatzverlust an Erholung
+            self.sleep_need -= MOOD_SLEEP_K * (-self.mood) * f
+        self.mood *= 0.5 ** (dt / MOOD_HALF_MIN)
+        ph = self.devices["phone"]
+        rate = (C.DEVICE_DRAIN_ONLINE_PER_H["smartphone"] if act == "phone"
+                else C.DEVICE_DRAIN_IDLE_PER_H["smartphone"])
+        ph["battery"] = max(0.0, ph["battery"] - rate * dt / 60.0)
         self.thirst = min(1.0, max(0.0, self.thirst))
         self.sleep_need = min(1.0, max(0.0, self.sleep_need))
         if self.hunger > 0.3 and self.thirst > 0.3:
@@ -313,6 +411,12 @@ class Sim:
         lk = e["lock"]
         if lk and self.locks.get(lk) == "locked":
             return self._fail("move", args, f"{LOCKS[lk]['name']} ist verschlossen")
+        if not e["outside"]:
+            ds = self.door_state(self.pos, target)
+            if ds == "verbarrikadiert":
+                return self._fail("move", args, "die Tuer ist verbarrikadiert (erst wegraeumen)")
+            if ds == "verschlossen" and not self.has_key_for("garage"):
+                return self._fail("move", args, "die Tuer ist abgeschlossen")
         slow = 1.0 + LOAD_SLOWDOWN * min(1.0, self.load() / max(1.0, self.capacity()))
         minutes = e["minutes"] * slow
         km = e["minutes"] * SPEED_M_MIN / 1000.0 * (1.0 if e["outside"] else 0.0)
@@ -370,7 +474,7 @@ class Sim:
             if self.locks.get(lid) != "locked":
                 return self._fail("open", args, "nicht verschlossen")
             key = LOCKS[lid].get("key") or {"cellar": "cellar_key", "garage": "house_key"}.get(lid)
-            if not key or self.count(key) < 1:
+            if not key or (self.count(key) < 1 and not self.has_key_for(lid)):
                 return self._fail("open", args, "dafuer fehlt der Schluessel")
             if not self._at_lock(lid):
                 return self._fail("open", args, "nicht an dieser Tuer")
@@ -417,8 +521,9 @@ class Sim:
             return self._fail("take", args, f"nur {avail}x {item} vorhanden")
         inf = IT.info(item)
         newcap = self.capacity() + inf.get("cap", 0.0) * qty
-        if self.load() + inf["mass"] * qty > newcap + 1e-9:
-            fit = int(max(0.0, (newcap - self.load()) // inf["mass"]))
+        cm = IT.carry_mass(item)
+        if cm and self.load() + cm * qty > newcap + 1e-9:
+            fit = int(max(0.0, (newcap - self.load()) // cm))
             return self._fail("take", args,
                               f"zu schwer: Traglast {self.load():.1f}/{newcap:.1f} kg, "
                               f"hoechstens {fit}x moeglich")
@@ -431,7 +536,7 @@ class Sim:
                 continue
             for s in self._take_from(p, item, n):
                 s["cold"] = False
-                self._add_inv(s)
+                (self.personal if IT.personal(item) else self.inv).append(s)
             need -= n
         minutes = 0.3 + 0.05 * qty
         self._advance(minutes, "search")
@@ -465,6 +570,8 @@ class Sim:
         args = (item, qty)
         if not self.alive:
             return self._fail("drop", args, "tot")
+        if IT.personal(item) and self.count(item) >= 1:
+            return self._fail("drop", args, f"{item} traegst du am Koerper")
         if self.count(item) < qty or qty < 1:
             return self._fail("drop", args, f"nicht genug {item} im Gepaeck")
         self._sweep()
@@ -541,7 +648,7 @@ class Sim:
             return "camping"
         return None
 
-    def consume(self, item, qty=1):
+    def consume(self, item, qty=1, allow_sated=False):
         args = (item, qty)
         if not self.alive:
             return self._fail("consume", args, "tot")
@@ -550,7 +657,7 @@ class Sim:
         if item == "tap_water":
             if not self.tap_ok():
                 return self._fail("consume", args, "kein funktionierender Wasserhahn hier")
-            if self.thirst >= 0.95:
+            if self.thirst >= 0.95 and not allow_sated:
                 return self._fail("consume", args, "kein Durst")
             minutes = 1.0 * qty
             self._advance(minutes, "rest")
@@ -570,7 +677,7 @@ class Sim:
             return self._fail("consume", args, f"nicht genug {item} im Gepaeck")
         if not heal:
             wants = (food and self.hunger < 0.95) or (drink and self.thirst < 0.95)
-            if not wants:
+            if not wants and not (allow_sated and drink and not food):
                 return self._fail("consume", args, "kein Bedarf (satt/nicht durstig)")
         gas = None
         if inf.get("cook"):
@@ -622,17 +729,136 @@ class Sim:
         minutes = min(float(C.SLEEP_MAX_MINUTES),
                       (SLEEP_TARGET - self.sleep_need) / SLEEP_RECOVERY_PER_DAY * DAY)
         self._advance(minutes, "sleep")
-        if self.alive and self.home_insecure and \
+        if self.alive and self.home_insecure and not self._breach_barricaded() and \
                 self.rng_enc.random() < HOME_INSECURE_NIGHT_RISK:
             self._encounter("break_in")
             if self.hp <= 0:
                 self._die("injury")
         return self._ok("sleep", args, minutes)
 
+    # ------------------------------------------------------------------ Kern fuer Wirkungen (#60)
+    def pass_time(self, minutes, act="rest"):
+        args = (minutes, act)
+        if not self.alive:
+            return self._fail("time", args, "tot")
+        if not minutes > 0:
+            return self._fail("time", args, "Zeit muss > 0 sein")
+        self._advance(minutes, act)
+        return self._ok("time", args, minutes)
+
+    def phone_reachable(self):
+        return self.count("phone") > 0
+
+    def phone_use(self, minutes):
+        """Zeit mit dem Handy in der Hand (Online-Akkurate laut v1)."""
+        args = (minutes,)
+        if not self.alive:
+            return self._fail("phone", args, "tot")
+        if not self.phone_reachable():
+            return self._fail("phone", args, "das Handy ist nicht bei dir")
+        if self.devices["phone"]["battery"] < C.DEVICE_MIN_CHARGE:
+            return self._fail("phone", args, "der Akku des Handys ist leer")
+        if minutes > 0:
+            self._advance(minutes, "phone")
+        return self._ok("phone", args, minutes)
+
+    def charge_phone(self, minutes):
+        args = (minutes,)
+        if not self.alive:
+            return self._fail("charge", args, "tot")
+        if not self.phone_reachable():
+            return self._fail("charge", args, "das Handy ist nicht bei dir")
+        if self.pos not in self.world.home_rooms:
+            return self._fail("charge", args, "hier gibt es keine Steckdose")
+        if self.power() < C.CHARGE_POWER_MIN:
+            return self._fail("charge", args, "kein Strom")
+        self._advance(minutes, "rest")
+        ph = self.devices["phone"]
+        ph["battery"] = min(1.0, ph["battery"] + C.DEVICE_CHARGE_PER_H["smartphone"]
+                            * minutes / 60.0)
+        return self._ok("charge", args, minutes)
+
+    def drain(self, resource, amount):
+        args = (resource, amount)
+        if not self.alive:
+            return self._fail("drain", args, "tot")
+        if not amount > 0:
+            return self._fail("drain", args, "Betrag muss > 0 sein")
+        if resource == "phone_battery":
+            ph = self.devices["phone"]
+            ph["battery"] = max(0.0, ph["battery"] - amount)
+        elif resource == "hunger":
+            self.hunger = max(0.0, self.hunger - amount)
+        elif resource == "thirst":
+            self.thirst = max(0.0, self.thirst - amount)
+        elif resource == "sleep":
+            self.sleep_need = max(0.0, self.sleep_need - amount)
+        else:
+            return self._fail("drain", args, f"unbekannte Ressource {resource}")
+        return self._ok("drain", args, 0.0)
+
+    def add_risk(self, kind, magnitude):
+        args = (kind, magnitude)
+        if not self.alive:
+            return self._fail("risk", args, "tot")
+        injured = False
+        if kind == "noise":
+            self.noise += magnitude
+            self.noise_total += magnitude
+        elif kind == "injury":
+            if self.rng_act.random() < magnitude:
+                self.hp -= INJURY_HP
+                injured = True
+                self.stats["injuries"] += 1
+                if self.hp <= 0:
+                    self._die("injury")
+        else:
+            return self._fail("risk", args, f"unbekannte Risikoart {kind}")
+        return self._ok("risk", args, 0.0, injured=injured)
+
+    def add_mood(self, delta):
+        args = (delta,)
+        if not self.alive:
+            return self._fail("mood", args, "tot")
+        self.mood = max(-1.0, min(1.0, self.mood + delta))
+        return self._ok("mood", args, 0.0, mood=round(self.mood, 3))
+
+    def set_obj_state(self, oid, key, value):
+        args = (oid, key, value)
+        if not self.alive:
+            return self._fail("set_state", args, "tot")
+        self.obj_state.setdefault(oid, {})[key] = value
+        return self._ok("set_state", args, 0.0)
+
+    def transform(self, inputs, outputs, tool=None):
+        """Eingaben (item, qty) aus dem Gepaeck -> Ausgaben (item, qty) ins Gepaeck. Die
+        Erhaltungsregeln (Masse/Energie/Wasser/Heilwert, Katalog, Werkzeug) prueft effects;
+        hier wird nur gebucht: Senke 'converted', Quelle 'crafted' - Bilanz bleibt gleich."""
+        args = (tuple(inputs), tuple(outputs), tool)
+        if not self.alive:
+            return self._fail("transform", args, "tot")
+        self._sweep()
+        for it, n in inputs:
+            if self.count(it) < n:
+                return self._fail("transform", args, f"nicht genug {it} im Gepaeck")
+        qmin = 1.0
+        for it, n in inputs:
+            for s in self.inv:
+                if s["item"] == it:
+                    qmin = min(qmin, self.quality(s))
+        for it, n in inputs:
+            self._take_from(self.inv, it, n)
+            self.ledger["sink"][("converted", it)] += n
+        for it, n in outputs:
+            self._add_inv(self._stack(it, n, q=qmin))
+            self.ledger["source"][("crafted", it)] += n
+        self._advance(1.0, "work")
+        return self._ok("transform", args, 1.0)
+
     # ------------------------------------------------------------------ Erhaltung
     def _counts(self):
         c = Counter()
-        for s in self.inv:
+        for s in self.inv + self.personal:
             c[s["item"]] += s["qty"]
         for lst in self.floors.values():
             for s in lst:
@@ -660,9 +886,11 @@ class Sim:
                 raise LedgerError("leerer Stack im Inventar")
         if self.load() > self.capacity() + 1e-6:
             raise LedgerError(f"Traglast {self.load():.2f} > {self.capacity():.2f}")
-        for v in (self.hunger, self.thirst, self.sleep_need):
+        for v in (self.hunger, self.thirst, self.sleep_need, self.devices["phone"]["battery"]):
             if not (-1e-9 <= v <= 1 + 1e-9):
-                raise LedgerError("Beduerfniswert ausserhalb 0..1")
+                raise LedgerError("Beduerfniswert/Akku ausserhalb 0..1")
+        if not (-1 - 1e-9 <= self.mood <= 1 + 1e-9):
+            raise LedgerError("Stimmung ausserhalb -1..1")
         return True
 
     # ------------------------------------------------------------------ options
@@ -716,8 +944,9 @@ class Sim:
                     eff.append(f"+{inf['heal']:.2f} HP")
                 note = ", ".join(eff) + (" (braucht Herd)" if inf.get("cook") else "")
                 out.append(dict(prim="consume", args=(it, 1), minutes=6.0, note=note))
-            out.append(dict(prim="drop", args=(it, 1), minutes=0.12,
-                            note=f"{it} ablegen ({inf['mass']} kg)"))
+            if not IT.personal(it):
+                out.append(dict(prim="drop", args=(it, 1), minutes=0.12,
+                                note=f"{it} ablegen ({inf['mass']} kg)"))
         for lid, st in sorted(self.locks.items()):
             if st != "locked" or not self._at_lock(lid):
                 continue

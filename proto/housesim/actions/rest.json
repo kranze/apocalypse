@@ -1,0 +1,22 @@
+{
+  "id": "rest",
+  "name": "Ausruhen",
+  "beschreibung": "Eine Weile ausruhen, ohne zu schlafen.",
+  "version": 1,
+  "herkunft": "canon",
+  "wirkungen": [
+    {
+      "effect": "time",
+      "params": {
+        "minutes": 20
+      }
+    },
+    {
+      "effect": "mood",
+      "params": {
+        "delta": 0.05
+      }
+    }
+  ],
+  "erzaehlung": "Du ruhst dich eine Weile aus."
+}

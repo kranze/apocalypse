@@ -125,3 +125,21 @@ ein Entscheidungshebel mehr würde das Ergebnis in Richtung „Planer gewinnt“
 - Kein Tag/Nacht, kein Wetter, keine Krankheit außer Verderb, keine Tiere, kein Companion.
 - Ein Seed-Satz (1–20); Ergebnisse sind je Strategie+Seed exakt reproduzierbar, aber
   Todeswürfe (`Random(seed|death)`) machen einzelne Ausgänge knappe Grenzfälle.
+
+## Nachtrag: Bot-Tabelle nach dem Aktions-Framework (Issue #60)
+
+Die Tabelle (20 Seeds, `python -m proto.housesim --seeds 20`) wurde nach #60 neu gerechnet und
+ist **bitgleich** mit der oben dokumentierten (Überlebende, Tage, Reserve, Gewinn-Zähler, Gate
+BESTANDEN). Abweichungen gibt es keine, und das ist gewollt:
+
+- Persönliche Gegenstände (Handy, Schlüsselbund, Geldbeutel, Kleidung) liegen in `sim.personal`,
+  zählen nicht zur Traglast und werden von den Bots nie angefasst.
+- Neue Zustände (Stimmung, Objektzustände, Handy-Akku) ändern nur etwas, wenn eine Aktion sie
+  benutzt; Bots rufen weiter die Grundbausteine direkt auf (gleiche RNG-Ströme).
+- Der Handy-Akku läuft über die Zeit leer (Leerlauf-Rate aus v1), beeinflusst aber nichts
+  außer Handy-Aktionen.
+- Leichen (1-2 je Seed, nur ein Objektzustand) sowie Fenster/Türen als Objektklassen sind für Bots
+  unsichtbar; der Schlüsselbund öffnet die Garage nur über `open("lock:garage")`, was kein Bot
+  tut (sie prüfen `house_key`).
+- Der Executor des Text-Clients läuft jetzt über `effects.apply_primitive`; die Äquivalenz zu den
+  direkten Sim-Aufrufen ist getestet (`test_primitives_map_to_effects_with_same_state_transition`).

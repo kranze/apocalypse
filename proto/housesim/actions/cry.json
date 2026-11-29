@@ -1,0 +1,22 @@
+{
+  "id": "cry",
+  "name": "Weinen",
+  "beschreibung": "Sich dem Kummer überlassen.",
+  "version": 1,
+  "herkunft": "canon",
+  "wirkungen": [
+    {
+      "effect": "time",
+      "params": {
+        "minutes": 15
+      }
+    },
+    {
+      "effect": "mood",
+      "params": {
+        "delta": 0.08
+      }
+    }
+  ],
+  "erzaehlung": "Du lässt es zu und weinst eine Weile."
+}

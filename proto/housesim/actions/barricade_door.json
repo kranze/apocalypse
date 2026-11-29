@@ -1,0 +1,72 @@
+{
+  "id": "barricade_door",
+  "name": "Tür verbarrikadieren",
+  "beschreibung": "Schwere Möbel vor eine Tür schieben. Das kostet Zeit und ist nicht leise; die Tür ist danach nicht mehr passierbar, bis du sie räumst.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "tuer": {
+      "typ": "object",
+      "klasse": "door"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "objekt_im_raum",
+      "klasse": "moebel"
+    },
+    {
+      "art": "zustand",
+      "objekt": "$tuer",
+      "key": "zustand",
+      "wert": "verbarrikadiert",
+      "nicht": true
+    }
+  ],
+  "kosten": [
+    {
+      "effect": "time",
+      "params": {
+        "minutes": 12,
+        "activity": "work"
+      }
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "risk",
+      "params": {
+        "kind": "noise",
+        "magnitude": 1.5
+      }
+    }
+  ],
+  "ausgaenge": [
+    {
+      "name": "erfolg",
+      "gewicht": 9,
+      "wirkungen": [
+        {
+          "effect": "set_state",
+          "params": {
+            "object": "$tuer",
+            "key": "zustand",
+            "value": "verbarrikadiert"
+          }
+        }
+      ]
+    },
+    {
+      "name": "fehlschlag",
+      "gewicht": 1,
+      "wirkungen": [
+        {
+          "effect": "time",
+          "params": {
+            "minutes": 5
+          }
+        }
+      ]
+    }
+  ]
+}

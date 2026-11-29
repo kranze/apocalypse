@@ -1,0 +1,40 @@
+{
+  "id": "clear_barricade",
+  "name": "Barrikade wegräumen",
+  "beschreibung": "Das vor eine Tür geschobene Möbel wieder wegräumen.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "tuer": {
+      "typ": "object",
+      "klasse": "door"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "zustand",
+      "objekt": "$tuer",
+      "key": "zustand",
+      "wert": "verbarrikadiert"
+    }
+  ],
+  "kosten": [
+    {
+      "effect": "time",
+      "params": {
+        "minutes": 8,
+        "activity": "work"
+      }
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "set_state",
+      "params": {
+        "object": "$tuer",
+        "key": "zustand",
+        "value": "zu"
+      }
+    }
+  ]
+}

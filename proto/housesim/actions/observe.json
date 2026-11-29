@@ -1,0 +1,13 @@
+{
+  "id": "observe",
+  "name": "Lage prüfen",
+  "beschreibung": "Zeit, Umgebung, Gepäck und Befinden abfragen (z. B. „wie spät ist es“, „was habe ich dabei“). Ändert nichts.",
+  "version": 1,
+  "herkunft": "canon",
+  "wirkungen": [
+    {
+      "effect": "observe",
+      "params": {}
+    }
+  ]
+}

@@ -8,6 +8,8 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field
 
+from . import actions as ACT
+from . import effects as FX
 from . import items as IT
 from .sim import Sim
 
@@ -128,8 +130,7 @@ def describe(o):
 
 
 def _try(sim, out, i, prim, args, **kw):
-    fn = getattr(sim, prim)
-    r = fn(*args, **kw)
+    r = FX.apply_primitive(sim, prim, args)        # Grundbaustein -> Wirkung (#60)
     out.calls.append(Call(prim, tuple(args) if not kw else tuple(args) + tuple(kw.values()),
                           r.ok, r.reason, r.minutes, i, dict(r.info)))
     return r
@@ -167,8 +168,28 @@ def _reject(sim, out, i, st, call):
     return call
 
 
+def _exec_action(sim, out, i, st):
+    """Aktion = Daten (Definition) -> Wirkungen -> Sim-Kern. Rejected: nichts ist passiert;
+    partial: ein Teil lief (Zeit/Zustand ist gebucht), der Rest wurde abgelehnt."""
+    res = ACT.run_action(sim, st.definition, st.args)
+    info = {"facts": res.facts, "provisional": res.provisional, "status": res.status,
+            "outcome": res.outcome, "new": st.new}
+    ok = res.status != "rejected"
+    out.calls.append(Call("action", (st.action,), ok, res.reason, res.minutes, i, info))
+    if res.status == "executed":
+        return None
+    if res.status == "rejected":
+        sim.stats["rejected"] += 1
+        return _reject(sim, out, i, st, out.calls[-1])
+    out.rejections.append(dict(step=i, prim="action", args=(st.action,), reason=res.reason,
+                               alternatives=[], alt_raw=[], relevant=False))
+    return out.calls[-1]
+
+
 def _exec_step(sim, out, i, st):
     p = st.prim
+    if p == "action":
+        return _exec_action(sim, out, i, st)
     if p == "move":
         path = _route(sim, st.target)
         if path is None:
@@ -271,7 +292,10 @@ def narrate(sim, out):
     lines = []
     plan = out.plan
     for c in out.calls:
-        if c.ok:
+        if c.ok and c.prim == "action":
+            lines.append(f"ok: action{c.args} ({c.minutes:.1f} min)")
+            lines += ["  " + f for f in c.info.get("facts", [])]
+        elif c.ok:
             lines.append(f"ok: {c.prim}{c.args} ({c.minutes:.1f} min)")
     for s in out.skipped:
         lines.append(f"uebersprungen: {s[1]}")

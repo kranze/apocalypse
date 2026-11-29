@@ -1,0 +1,33 @@
+{
+  "id": "phone_charge",
+  "name": "Handy laden",
+  "beschreibung": "Das Handy am Stromnetz aufladen (nur zu Hause, solange Strom da ist).",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "minuten": {
+      "typ": "int",
+      "min": 15,
+      "max": 180,
+      "default": 60
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "hat_item",
+      "item": "phone"
+    },
+    {
+      "art": "ort",
+      "typ": "home"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "charge",
+      "params": {
+        "minutes": "$minuten"
+      }
+    }
+  ]
+}

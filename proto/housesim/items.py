@@ -59,14 +59,31 @@ ITEMS = {
     "house_key": dict(mass=0.02, key="garage"),
     "cellar_key": dict(mass=0.02, key="cellar"),
     # Krimskrams (Ballast)
-    "jacket": dict(mass=0.9), "trousers": dict(mass=0.6), "sweater": dict(mass=0.5),
+    "jacket": dict(mass=0.9, cover=True), "trousers": dict(mass=0.6),
+    "sweater": dict(mass=0.5, cover=True),
     "boots": dict(mass=1.3), "shoes": dict(mass=0.8), "umbrella": dict(mass=0.5),
     "book": dict(mass=0.4), "dvd": dict(mass=0.1), "board_game": dict(mass=0.8),
     "remote_control": dict(mass=0.1), "soap": dict(mass=0.1), "toothpaste": dict(mass=0.1),
     "coins": dict(mass=0.02), "banknotes": dict(mass=0.01), "cardboard": dict(mass=0.3),
     "newspaper": dict(mass=0.2), "paper": dict(mass=0.1),
+    # Persoenliches (#60): am Koerper, zaehlt nicht zur Traglast (Taschen/getragen)
+    "phone": dict(mass=0.2, device="phone", pocket=True),
+    "key_ring": dict(mass=0.05, keys=("garage",), pocket=True),
+    "wallet": dict(mass=0.1, pocket=True),
+    "clothes": dict(mass=1.2, worn=True),
 }
 DEFAULT_ITEM = dict(mass=0.3)
+
+
+def personal(name):
+    """Persoenlicher Gegenstand (Handy, Schluesselbund, Geldbeutel, getragene Kleidung)."""
+    d = ITEMS.get(name, {})
+    return bool(d.get("pocket") or d.get("worn"))
+
+
+def carry_mass(name):
+    """Masse, die zur Traglast zaehlt (Taschen-/getragene Dinge: 0)."""
+    return 0.0 if personal(name) else info(name)["mass"]
 
 
 def info(name):

@@ -1,0 +1,23 @@
+{
+  "id": "look_out",
+  "name": "Aus dem Fenster schauen",
+  "beschreibung": "Aus dem Fenster auf die Straße schauen.",
+  "version": 1,
+  "herkunft": "canon",
+  "bedingungen": [
+    {
+      "art": "objekt_im_raum",
+      "klasse": "window"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "info",
+      "params": {
+        "source": "window_view",
+        "query": "view"
+      }
+    }
+  ],
+  "erzaehlung": "Du trittst ans Fenster und schaust hinaus."
+}

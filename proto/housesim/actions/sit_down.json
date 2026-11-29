@@ -1,0 +1,22 @@
+{
+  "id": "sit_down",
+  "name": "Sich hinsetzen",
+  "beschreibung": "Sich kurz hinsetzen und durchatmen.",
+  "version": 1,
+  "herkunft": "canon",
+  "wirkungen": [
+    {
+      "effect": "time",
+      "params": {
+        "minutes": 5
+      }
+    },
+    {
+      "effect": "mood",
+      "params": {
+        "delta": 0.02
+      }
+    }
+  ],
+  "erzaehlung": "Du setzt dich hin und atmest durch."
+}

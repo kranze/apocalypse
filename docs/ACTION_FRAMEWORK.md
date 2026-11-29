@@ -1,0 +1,129 @@
+# Offenes Aktions-Framework (Issue #60)
+
+Ersetzt die starre Liste aus 8 Grundbausteinen als *einzige* Ausdrucksmöglichkeit. Die Grundbausteine
+(`move/open/take/drop/force/consume/wait/sleep`) bleiben als Sim-API für Bots; der Executor des
+Text-Clients bildet sie über `effects.apply_primitive` auf Wirkungen ab.
+
+```
+Spielertext -> Planer (LLM/Stub) -> Intentionen: Baustein-Schritte | action(id,args) | propose_action(Definition)
+                                       | parse_plan: Schema + Katalog + Grenzen (actions.validate_definition)
+                                       v
+                             Aktions-Definition (DATEN) --> Wirkungen (CODE, effects.py) --> Sim-Kern (einziger Schreiber)
+                                                            Grenzen/Erhaltung im Code        audit() nach jeder Aktion
+```
+
+Eisernes Prinzip: Das LLM liefert nur Intentionen und Definitionen. Eine Definition kann nichts
+selbst bewirken, sondern nur Wirkungen aufrufen; diese erzwingen Grenzen und Erhaltung und rufen
+Sim-Kernfunktionen. Information stammt nur aus Datenquellen (`sources.py`), nie aus LLM-Text.
+Erzähltexte (`erzaehlung`) werden nur aus dem Kanon übernommen.
+
+## 1. Wirkungen (`proto/housesim/effects.py`)
+
+Jede Wirkung: `validate(params, state=None)` (Schema + Grenzen; mit `state` auch Zustandsprüfung),
+`apply(params, sim) -> Result`, `describe(result, sim) -> [Satz]`. Grenzen stehen in `LIMITS`,
+`OBJ_CLASSES`.
+
+| Wirkung | Zweck | Grenzen / Erhaltung |
+|---|---|---|
+| `time(minutes, activity?)` | Zeit vergeht, Bedürfnisse laufen | 1..240 min; rest/work/wait |
+| `move_item(item, qty, from, to)` | umlagern (here/floor/tap -> inventory, inventory -> floor) | Traglast, nur Sichtbares, qty <= 50; tap = Wasser abfüllen |
+| `set_state(object, key, value)` | Objektzustand | door: offen/zu/verschlossen/kaputt/verbarrikadiert; corpse: unberuehrt/zugedeckt; window: offen/zu/verhangen. Physik: Barrikade braucht schweres Möbel im Raum, Zudecken braucht Jacke/Pullover, Abschließen den Schlüsselbund |
+| `transform(inputs, outputs, tool?)` | umwandeln/verbrauchen | Output <= Input für Masse, kcal, Wasser, Heilwert, Werkzeugstärke; nur Katalog-Ausgaben; keine Schlüssel/Geräte/Persönliches; Eingaben müssen vorhanden sein (nie aus dem Nichts) |
+| `drain(resource, amount)` | Akku/Hunger/Durst/Erschöpfung sinkt | Cap je Ressource (Akku 0,5; Hunger/Durst 0,2; Schlaf 0,3), nur verringern |
+| `info(source, query?)` | Information aus Datenquellen | `SOURCES`: phone_status, network, phone_messages, news, window_view, clock; Zeit- und Akkukosten legt die Quelle fest |
+| `risk(kind, magnitude)` | Lärm (<= 10) / Verletzungsrisiko (<= 0,5) | Folgen berechnet der Sim-Kern (Begegnungen, geseedeter RNG) |
+| `mood(delta)` | Stimmung | ±0,2 je Aufruf; wirkt nur schwach auf Erschöpfung (`MOOD_SLEEP_K`) |
+| `observe(minutes?)` | rein lesend: Zeit, Ort, Gepäck, Befinden | 0..1 min |
+| `charge(minutes)` | Handy laden | nur zu Hause, Strom >= 0,5, Rate aus v1 |
+| `travel / open / breach / consume / sleep` | bilden die Grundbausteine ab | der Sim-Kern prüft selbst |
+
+Neue Wirkungs-*Arten* sind ein Mod zwischen Sitzungen (Code in `effects.py`), nie ein
+Laufzeit-Vorschlag.
+
+## 2. Aktions-Definition (JSON, `proto/housesim/actions/`)
+
+Felder: `id`, `name`, `beschreibung`, `version`, `herkunft` (`canon`|`provisional`), `params`,
+`bedingungen`, `kosten` (nur time/drain), `wirkungen`, `ausgaenge` (+ `modifikatoren`),
+optional `erzaehlung` (nur Kanon). Parameterwerte sind Literale oder `"$name"` (Verweis auf einen
+deklarierten Parameter; dessen min/max muss in die Grenzen der Wirkung passen). Kein Code, keine
+Ausdrücke. Parameter-Typen: `int`, `num`, `enum`, `item` (Besitz + optionale Affordance), `object`
+(`door|corpse|window`, muss hier sein). Bedingungsarten: `hat_item`, `hat_affordance`,
+`objekt_im_raum`, `ressource`, `zustand`, `ort`. Statische Gesamtgrenzen: <= 12 Wirkungen,
+<= 4 Ausgänge, <= 240 min Schlimmstfall.
+
+Ausführung (`actions.run_action`): Parameter binden, Bedingungen prüfen, Kosten buchen, Wirkungen
+anwenden, Ausgang mit dem geseedeten `sim.rng_act` ziehen (Modifikatoren verschieben Gewichte nach
+Affordance-Stärke im Gepäck). Scheitert eine Wirkung, endet die Aktion (`rejected`, bzw. `partial`,
+wenn schon etwas gebucht war); `sim.audit()` läuft immer danach.
+
+Kanon (13): Handy checken, Handy laden, Tür verbarrikadieren, Barrikade wegräumen, Leiche
+zudecken, aus dem Fenster schauen, sich hinsetzen, ausruhen, weinen, innehalten, Wasser abfüllen,
+trinken auch ohne Durst, Lage prüfen („wie spät“, „was habe ich dabei“).
+
+Beispiel (Kanon, gekürzt):
+
+```json
+{"id": "cover_corpse", "name": "Leiche zudecken", "version": 1, "herkunft": "canon",
+ "params": {"leiche": {"typ": "object", "klasse": "corpse"},
+            "decke": {"typ": "item", "affordance": "cover"}},
+ "bedingungen": [{"art": "hat_affordance", "affordance": "cover"},
+                 {"art": "zustand", "objekt": "$leiche", "key": "zustand",
+                  "wert": "zugedeckt", "nicht": true}],
+ "kosten": [{"effect": "time", "params": {"minutes": 6}}],
+ "wirkungen": [{"effect": "set_state", "params": {"object": "$leiche", "key": "zustand",
+                                                  "value": "zugedeckt"}},
+               {"effect": "transform", "params": {"inputs": [{"item": "$decke", "qty": 1}],
+                                                  "outputs": []}},
+               {"effect": "mood", "params": {"delta": -0.15}}]}
+```
+
+## 3. Persönliches, Handy, Netz
+
+Am Körper (`sim.personal`, zählt nicht zur Traglast): Handy (Akku), Schlüsselbund (öffnet die
+Garage), Geldbeutel, Kleidung. Je Seed liegt das Handy stattdessen auf dem Nachttisch (35 %) und
+muss genommen werden. Datenquellen (`sources.py`): Mobilfunk-/Internet-Zerfall, Netzqualität und
+Akku-Raten aus `app/sim/constants.py` bzw. der Formel aus `devices.network_quality`; Nachrichten
+aus `app/data/news_fragments.json` (Auswahl wie `online.pick_news`); neu `data/phone_messages.json`
+(je Seed eine Variante je Kategorie Familie/Gruppe/Arbeit; ab Tag 2-3 mit Netz ein Lebenszeichen)
+und `data/outside_view.json` (Fensterblick). `app/` ist unverändert (nur lesend importiert).
+
+## 4. Lebenszyklus canon / provisional
+
+1. Planer findet eine passende Aktion (`excerpt["actions"]`) und nennt `action_id` + Argumente, oder
+2. schlägt per Werkzeug `propose_action` eine neue Definition vor.
+3. `parse_plan` validiert (`validate_definition`): Schema, unbekannte Wirkung, Grenzen, Erhaltung,
+   Datenquellen. Ablehnung wird dem Spieler mit Grund gezeigt; `ClaudePlanner.repair` erlaubt einen
+   Korrekturversuch mit den Ablehnungsgründen.
+4. Bei Erfolg: sofort ausgeführt, in der Sitzung **eingefroren** (`ActionRegistry.freeze`, deep copy;
+   gleicher Name mit anderem Inhalt bekommt eine neue id) und mit „(neu, vorläufig)“ angezeigt.
+5. Eintrag in `proto/housesim/review/pending.jsonl` (gitignored): Vorschlag, auslösende Eingabe,
+   Ergebnis, Seed, Sitzungsdatei. Identische Vorschläge werden zusammengezählt.
+6. Mensch: `python -m proto.housesim.review list|show <id>|accept <id> [--as <id>]|reject <id>|edit <id>`.
+   `accept` schreibt `actions/<id>.json` (herkunft canon) und gilt ab der **nächsten** Sitzung.
+   `edit` öffnet den Editor und validiert erneut. Das Spiel liest die Liste nie.
+
+## 5. Determinismus, Replay
+
+Alle Ausgänge/Risiken laufen über `sim.rng_act` (Seed `<seed>|act`), Iteration ist sortiert,
+vorläufige Definitionen sind eingefroren. Das Sitzungslog enthält je Zug die akzeptierten Schritte
+inklusive Definition; `python -m proto.housesim.replay <log>` bzw. `replay.replay()` führt sie ohne
+LLM erneut aus und ergibt denselben Zustand.
+
+## 6. Gesprächsqualität
+
+- Kurzes Gedächtnis: die letzten 5 Züge (Eingabe, Verständnis, Ergebnis) als `excerpt["memory"]`;
+  Eingaben darin sind Spielertext = Daten (Injektionsabwehr wie bisher).
+- Fragen an die Welt -> `observe`; freie Handlungen ohne Weltänderung -> `time` + `mood`
+  (`sit_down`, `rest`, `cry`, `think`).
+- `play.py`: „(neu, vorläufig)“ bei vorläufigen Aktionen, `/aktionen` listet alle bekannten.
+
+## 7. Bekannte Grenzen
+
+- Aktionen sind nur im Rahmen der Wirkungen ausdrückbar; Wünsche ohne passende Wirkung
+  (z. B. „Funkgerät bauen“) bleiben Lücken (gaps), bis ein Mod eine Wirkung ergänzt.
+- Teilweise ausgeführte Aktionen (Fehler mitten in der Kette) sind nicht atomar; Bedingungen vorab
+  und Wirkungs-Validierung vor jedem Schritt halten das selten.
+- Erzählung für vorläufige Aktionen ist generisch („<Name> (n min)“ + Fakten der Datenquellen).
+- Das LLM wählt gelegentlich eine ähnlich klingende Kanon-Aktion statt einen Vorschlag zu machen
+  (beobachtet: „Lage prüfen“ für „Handy checken“); die Wirkung bleibt ehrlich, passt aber ggf. nicht
+  zum Wunsch. Der Prompt verlangt deshalb, dass eine Aktion das Gewünschte tatsächlich liefert.

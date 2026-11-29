@@ -29,3 +29,6 @@ proto/worldgen/out/
 
 # v2-Proto Spielsitzungen (Issue #59)
 proto/housesim/sessions/
+
+# v2-Proto Review-Liste vorlaeufiger Aktionen (Issue #60)
+proto/housesim/review/

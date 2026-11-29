@@ -1,0 +1,36 @@
+{
+  "id": "fill_water",
+  "name": "Wasser abfüllen",
+  "beschreibung": "Leere Flaschen am Wasserhahn füllen (solange Leitungsdruck da ist).",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "anzahl": {
+      "typ": "int",
+      "min": 1,
+      "max": 6,
+      "default": 1
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "hat_item",
+      "item": "empty_bottle"
+    },
+    {
+      "art": "objekt_im_raum",
+      "klasse": "hahn"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "move_item",
+      "params": {
+        "item": "tap_water",
+        "qty": "$anzahl",
+        "from": "tap",
+        "to": "inventory"
+      }
+    }
+  ]
+}

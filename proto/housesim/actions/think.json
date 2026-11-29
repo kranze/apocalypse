@@ -1,0 +1,30 @@
+{
+  "id": "think",
+  "name": "Innehalten",
+  "beschreibung": "Einen Moment innehalten, nachdenken, die Gedanken ordnen. Ändert an der Welt nichts, außer dass Zeit vergeht.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "minuten": {
+      "typ": "int",
+      "min": 1,
+      "max": 60,
+      "default": 10
+    }
+  },
+  "wirkungen": [
+    {
+      "effect": "time",
+      "params": {
+        "minutes": "$minuten"
+      }
+    },
+    {
+      "effect": "mood",
+      "params": {
+        "delta": 0.02
+      }
+    }
+  ],
+  "erzaehlung": "Du hältst inne und lässt die Gedanken ziehen."
+}

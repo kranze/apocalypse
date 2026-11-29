@@ -1,0 +1,37 @@
+{
+  "id": "phone_check",
+  "name": "Handy checken",
+  "beschreibung": "Aufs Handy schauen: Akkustand, Netz, neue Nachrichten und Meldungen (nur was die Datenquellen hergeben).",
+  "version": 1,
+  "herkunft": "canon",
+  "bedingungen": [
+    {
+      "art": "hat_item",
+      "item": "phone"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "info",
+      "params": {
+        "source": "phone_status",
+        "query": "status"
+      }
+    },
+    {
+      "effect": "info",
+      "params": {
+        "source": "phone_messages",
+        "query": "unread"
+      }
+    },
+    {
+      "effect": "info",
+      "params": {
+        "source": "news",
+        "query": "latest"
+      }
+    }
+  ],
+  "erzaehlung": "Du holst das Handy hervor und schaust aufs Display."
+}
