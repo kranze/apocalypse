@@ -251,14 +251,14 @@ def test_open_lock_with_key(sim):
     assert sim.move("cellar").ok
 
 
-def test_noise_triggers_encounters_over_time():
-    hits = 0
+def test_noise_never_hurts_and_is_counted_as_signal():
+    """#62: Friedliche Welt - Laerm lockt nichts an und schadet nie, er wird nur gezaehlt."""
     for seed in range(1, 6):
         s = Sim(seed, get_world(seed))
         s.noise = 300.0
         s.wait(600)
-        hits += s.stats["encounters"]
-    assert hits >= 1
+        assert s.hp == 1.0 and not hasattr(s, "_encounter")
+        assert "encounters" not in s.stats
 
 
 # ---------------------------------------------------------------- consume / wait / sleep

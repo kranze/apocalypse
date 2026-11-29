@@ -1,0 +1,23 @@
+{
+  "id": "social_media",
+  "name": "Soziale Medien ansehen",
+  "beschreibung": "Auf dem Handy den Social-Media-Feed durchsehen: Nachbarschaftsforum, Profile, geteilte Meldungen (nur was die Datenquelle hergibt; braucht Netz).",
+  "version": 1,
+  "herkunft": "canon",
+  "bedingungen": [
+    {
+      "art": "hat_item",
+      "item": "phone"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "info",
+      "params": {
+        "source": "social",
+        "query": "feed"
+      }
+    }
+  ],
+  "erzaehlung": "Du öffnest die Feeds auf dem Handy."
+}

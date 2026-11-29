@@ -34,8 +34,8 @@ def explain(sim, r):
         bits.append(f"{st['forced_bare']}x ohne Werkzeug aufgebrochen")
     if st["injuries"]:
         bits.append(f"{st['injuries']} Verletzung(en)")
-    if st["encounters"]:
-        bits.append(f"{st['encounters']} Begegnung(en)")
+    if sim.heard_by_survivors:
+        bits.append(f"Laerm {sim.heard_by_survivors:.0f} (Signal, ohne Folge)")
     if st["sick_meals"]:
         bits.append(f"{st['sick_meals']} verdorbene Mahlzeit(en)")
     if sim.stats_f["spoiled_kcal"]:

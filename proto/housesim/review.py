@@ -37,8 +37,19 @@ from . import actions as ACT
 REVIEW_DIR = Path(__file__).with_name("review")
 
 
+def _next_id(entries):
+    """Naechste freie ID (max+1, nicht len+1: Eintraege koennen manuell entfernt worden sein)."""
+    nums = [int(e["id"][1:]) for e in entries if re.fullmatch(r"r\d+", str(e.get("id", "")))]
+    return f"r{max(nums, default=0) + 1:04d}"
+
+
 class ReviewList:
     def __init__(self, directory=None, canon_dir=None):
+        if directory is None and os.environ.get("PYTEST_CURRENT_TEST"):
+            # Tests duerfen NIE in die echte Review-Liste schreiben (#62): ohne expliziten Pfad
+            # landet alles in einem Wegwerfverzeichnis.
+            import tempfile
+            directory = tempfile.mkdtemp(prefix="housesim_review_")
         self.dir = Path(directory or REVIEW_DIR)
         self.path = self.dir / "pending.jsonl"
         self.canon_dir = Path(canon_dir or ACT.CANON_DIR)
@@ -73,7 +84,7 @@ class ReviewList:
                 e["triggers"] = (e.get("triggers", []) + [trigger[:200]])[-5:]
                 self._save(entries)
                 return e
-        e = {"id": f"r{len(entries) + 1:04d}", "ts": datetime.now().isoformat(timespec="seconds"),
+        e = {"id": _next_id(entries), "ts": datetime.now().isoformat(timespec="seconds"),
              "status": "pending", "fingerprint": fp, "seed": seed, "session": session,
              "turn": turn, "trigger": trigger[:300], "triggers": [trigger[:200]], "uses": 1,
              "definition": copy.deepcopy(definition), "result": result}
@@ -91,7 +102,7 @@ class ReviewList:
                 e["triggers"] = (e.get("triggers", []) + [trigger[:200]])[-5:]
                 self._save(entries)
                 return e
-        e = {"id": f"r{len(entries) + 1:04d}", "kind": "gap",
+        e = {"id": _next_id(entries), "kind": "gap",
              "ts": datetime.now().isoformat(timespec="seconds"), "status": "pending",
              "gap_key": key, "seed": seed, "session": session, "turn": turn,
              "wish": gap["wish"][:200], "why": str(gap.get("why") or "")[:200],

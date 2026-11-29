@@ -663,7 +663,7 @@ def test_provisional_is_frozen_for_session_and_reused(tmp_path):
     calls = []
 
     def plan2(text, ex):
-        calls.append(len(ex["memory"]))
+        calls.append(len(ex["chronicle"]))
         if len(calls) == 1:
             return orig(text, ex)
         assert any(a["id"] == "handy_nachsehen" and a["herkunft"] == "provisional"
@@ -677,18 +677,19 @@ def test_provisional_is_frozen_for_session_and_reused(tmp_path):
     txt = "\n".join(out)
     assert txt.count("(neu, vorläufig)") == 2
     assert len(g.review.load()) == 1                                  # nicht doppelt aufgenommen
-    assert calls == [0, 1]                                            # Gedaechtnis waechst
+    assert calls[1] > calls[0]                                        # Chronik waechst
 
 
-def test_memory_is_limited_to_last_five_turns(tmp_path):
-    pl = Proposer()
+def test_chronicle_replaces_five_turn_memory(tmp_path):
+    pl = Proposer(steps=[{"prim": "wait", "target": None, "item": None, "filter": None,
+                          "qty": None, "tool": None, "minutes": 5, "action_id": None,
+                          "action_args": None}])
     g, out = new_game(tmp_path, pl, inputs=[f"warte {i}" for i in range(8)] + ["/ende"])
     g.run()
-    lens = [len(ex["memory"]) for ex in pl.seen]
-    assert lens == [0, 1, 2, 3, 4, 5, 5, 5]
-    last = pl.seen[-1]["memory"]
-    assert set(last[0]) == {"turn", "eingabe", "verstanden", "ergebnis"}
-    assert [m["turn"] for m in last] == [3, 4, 5, 6, 7]
+    assert all("memory" not in ex for ex in pl.seen)
+    assert all("chronicle" in ex and "refs" in ex for ex in pl.seen)
+    assert "wartete" not in pl.seen[0]["chronicle"]          # 1. Zug: noch nichts geschehen
+    assert "wartete" in pl.seen[-1]["chronicle"]             # spaetere Zuege kennen die Fakten
 
 
 def test_proposal_rejected_by_sim_kern_is_reported_without_effect(tmp_path):

@@ -1,0 +1,38 @@
+{
+  "_comment": "Social-Media-Feed (#62). Nur Datenquelle: je Phase (Tag) ein paar Forumsbeitraege der Nachbarschaft und verstummende Profile. Zurueckhaltend, nichts Grafisches, keine Bedrohung. Ob ueberhaupt etwas ankommt, bestimmt die Netz-Timeline (Internet); der Sim-Kern waehlt deterministisch je Seed. 'wann' ist reine Anzeige.",
+  "phasen": [
+    {"day_min": 0, "day_max": 2,
+     "forum": [
+       {"von": "Lars B.", "wann": "vor 1 Tag", "text": "Hat noch jemand Strom und Internet? Bei uns hakt alles. Meldet euch kurz, wenn ihr da seid."},
+       {"von": "Claudia M.", "wann": "vor 2 Tagen", "text": "Ich suche meine Katze, grau, hört auf Moritz. Falls sie jemand sieht: bitte kurz Bescheid sagen."},
+       {"von": "Gerhard T.", "wann": "vor 1 Tag", "text": "Ich klopfe seit gestern bei den Nachbarn, aber niemand macht auf. Ist jemand in der Straße zu Hause?"},
+       {"von": "Hausgemeinschaft", "wann": "vor 2 Tagen", "text": "Wer hat noch Wasser in Flaschen? Ich weiß nicht, wie lange die Leitung durchhält."}
+     ],
+     "profile": [
+       {"name": "Jana K.", "text": "letzter Beitrag vor 3 Tagen"},
+       {"name": "Familie Sommer", "text": "seit 2 Tagen nichts Neues"},
+       {"name": "Tom R.", "text": "letzter Beitrag vor 4 Tagen"}
+     ]},
+    {"day_min": 2, "day_max": 4,
+     "forum": [
+       {"von": "Lars B.", "wann": "vor 3 Tagen", "text": "Falls jemand das liest: Ich bin noch da. Ich bleibe vorerst zu Hause."},
+       {"von": "Claudia M.", "wann": "vor 4 Tagen", "text": "Meine Katze ist wieder da. Danke an alle, die geschaut haben."},
+       {"von": "Hausgemeinschaft", "wann": "vor 3 Tagen", "text": "Es wird stiller im Haus. Wer noch da ist: bitte kurz melden."}
+     ],
+     "profile": [
+       {"name": "Jana K.", "text": "letzter Beitrag vor 5 Tagen"},
+       {"name": "Gerhard T.", "text": "letzter Beitrag vor 3 Tagen"},
+       {"name": "Familie Sommer", "text": "seit 4 Tagen nichts Neues"}
+     ]},
+    {"day_min": 4, "day_max": 1000,
+     "forum": [
+       {"von": "Lars B.", "wann": "vor 5 Tagen", "text": "Ich bleibe, solange es geht. Wer das liest: Ihr seid nicht vergessen."},
+       {"von": "Nachbarschaftsforum", "wann": "vor 6 Tagen", "text": "Der letzte Beitrag in deiner Umgebung ist schon länger her."}
+     ],
+     "profile": [
+       {"name": "Lars B.", "text": "letzter Beitrag vor 5 Tagen"},
+       {"name": "Claudia M.", "text": "letzter Beitrag vor 6 Tagen"},
+       {"name": "Gerhard T.", "text": "seit einer Woche nichts Neues"}
+     ]}
+  ]
+}

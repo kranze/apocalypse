@@ -143,3 +143,41 @@ BESTANDEN). Abweichungen gibt es keine, und das ist gewollt:
   tut (sie prüfen `house_key`).
 - Der Executor des Text-Clients läuft jetzt über `effects.apply_primitive`; die Äquivalenz zu den
   direkten Sim-Aufrufen ist getestet (`test_primitives_map_to_effects_with_same_state_transition`).
+
+## Nachtrag: Bot-Tabelle nach der friedlichen Welt (Issue #62)
+
+Entscheidung: **Die Welt ist friedlich.** `_encounter` (−0,25 HP), `STREET_RISK`, `NOISE_ENC_K`,
+`ENC_HP` und das Einbruchsrisiko beim Schlafen sind aus dem Sim-Kern entfernt; die Einschränkung
+„Lärm-Folgen“ und die Parameterzeile „Straßenrisiko / Lärm-Begegnung“ weiter oben beschreiben den
+Stand **vor** #62 (historisch). Lärm wird nur noch gezählt (`heard_by_survivors`, Spalte Ø Lärm
+unverändert) und als Signal in der Chronik vermerkt, ohne Folge. Verletzungen bleiben physikalisch
+(Aufbrechen ohne Werkzeug).
+
+Neu gerechnet (`python -m proto.housesim --seeds 20`, ohne Tuning, Parameter sonst unverändert):
+
+| Strategie | überlebt 7 d | Ø Tage | Ø Reserve (Tage) | Ø geöffnet | Ø aktive Min. | Ø Lärm | Haupt-Todesursache |
+|---|---|---|---|---|---|---|---|
+| open_all_then_wait | 0/20 | 4,56 | 0,02 | 9,4 | 41 | 0,0 | Durst 10, Hunger 10 |
+| kitchen_and_cellar_then_shop | 16/20 | 6,90 | 0,47 | 30,9 | 197 | 6,8 | Hunger 3, Durst 1 |
+| force_garage_for_tools | 14/20 | 6,87 | 0,73 | 46,2 | 275 | 13,8 | Durst 3, Hunger 3 |
+| cautious_no_force | 9/20 | 6,21 | 0,61 | 28,0 | 131 | 0,0 | Hunger 8, Durst 3 |
+| early_supermarket_run | 6/20 | 6,16 | 0,01 | 26,9 | 170 | 9,0 | Durst 14 |
+| hoarder_everything | 7/20 | 6,05 | 0,36 | 30,9 | 200 | 7,3 | Hunger 7, Durst 6 |
+| planner_balanced | 18/20 | 6,98 | 1,14 | 38,8 | 229 | 6,5 | Durst 1, Hunger 1 |
+
+Gewinn-Zähler: planner_balanced 18/20, force_garage_for_tools 8/20, kitchen_and_cellar_then_shop 8/20,
+cautious_no_force 7/20, early_supermarket_run 4/20, hoarder_everything 3/20, open_all_then_wait 0/20.
+Dominierend: keine; alleiniger Sieger 8/20 Seeds; **Gate formal BESTANDEN**.
+
+Ehrlich gelesen:
+- Überlebende, Ø Tage, Ø Reserve und Todesursachen sind **identisch** mit der Tabelle oben: die alten
+  Begegnungen haben in den 20 Seeds kein einziges Mal über Leben oder Tod entschieden (Tod kommt
+  durch Hunger/Durst). Das bestätigt die schon dokumentierte Einschränkung 3 („Lärm-Folgen sind
+  schwach“) – jetzt gibt es sie gar nicht mehr, und das Ergebnis ändert sich nicht.
+- Verändert hat sich nur der Gleichstand-Zähler: ohne HP-Verluste durch Begegnungen verteilt sich der
+  HP-Tiebreak (Score = Tage, Reserve, HP) anders. planner_balanced gewinnt häufiger (14 → 18),
+  force_garage_for_tools 4 → 8, kitchen_and_cellar_then_shop 8 → 8, cautious_no_force 7 → 7; der
+  alleinige Sieger sinkt von 11 auf 8 Seeds, weil mehr Gleichstände entstehen.
+- Der Preis für Aufbrechen ist jetzt allein Zeit, Verletzungsrisiko (ohne Werkzeug) und das
+  Lärmsignal (spätere Funkschuld/Begegnungen mit Überlebenden). Das Gate wurde nicht verändert und
+  nicht getunt; echter Druck muss künftig aus Kälte, Krankheit, Einsamkeit und Moral kommen.

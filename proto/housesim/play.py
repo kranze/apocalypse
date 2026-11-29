@@ -9,7 +9,12 @@ Pipeline je Zug:  Freitext -> Plan (LLM/Stub, nur Intentionen) -> Sim-Grundbaust
 Eisernes Prinzip: Zustand aendert sich NUR ueber Sim-Grundbausteine (hier wird nichts
 geschrieben, nur gelesen); die Erhaltungspruefung (``sim.audit``) laeuft nach jedem Zug.
 Die optionale LLM-Erzaehlung (``--narrate llm``) formuliert nur die Fakten der Vorlage um;
-``guard_narration`` verwirft sie bei neuen Gegenstaenden/Zahlen (dann gewinnt die Vorlage).
+``guard_narration`` verwirft sie bei neuen Gegenstaenden/Zahlen, ``guard_peace`` bei angedeuteter
+Bedrohung (dann gewinnt die Vorlage).
+
+#62: Die Welt ist friedlich (Welt-Bibel). Uebersetzer und Erzaehler bekommen dieselbe Chronik
+(``chronicle.py``); Fragen werden aus Sim-Daten beantwortet, ohne Zeit und ohne Zustand
+(``ask.py``); folgenreiche Aktionen werden mit konkretem Ziel rueckgefragt.
 """
 from __future__ import annotations
 
@@ -18,11 +23,14 @@ import json
 import re
 import sys
 import time
-from collections import Counter, defaultdict, deque
+from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 
 from . import actions as ACT
+from . import ask as ASK
+from . import bible as BIBLE
+from . import chronicle as CHR
 from . import items as IT
 from . import review as REV
 from . import sources as SRC
@@ -37,6 +45,7 @@ SESSIONS = Path(__file__).with_name("sessions")
 from .sources import START_MIN   # noqa: E402  Anzeige: Spielbeginn 07:00 (nur Darstellung)
 CONFIRM_MIN = 30                 # darueber: Rueckfrage
 CONFIRM_QTY = 3                  # Verbrauch ab dieser Menge: Rueckfrage
+CHR_TOKENS = 900                 # Token-Budget der Chronik (Uebersetzer und Erzaehler)
 
 def de_ids(s):
     """Item-/Containernamen (IDs) in Sim-Notizen durch deutsche Bezeichnungen ersetzen."""
@@ -156,8 +165,9 @@ def problems(sim, out):
     ls = []
     for pr in out.plan.proposals:
         if not pr["ok"]:
-            ls.append("Das lässt sich nicht als Aktion umsetzen: "
-                      + de_text(pr["why"]) + " (Vorschlag abgelehnt).")
+            # Technische Gruende stehen im Log (rec["proposals"]), nicht im Spielertext.
+            ls.append("Das lässt sich gerade nicht umsetzen – so eine Handlung ist (noch) nicht "
+                      "vorgesehen (Vorschlag abgelehnt).")
     for rj in out.rejections:
         ls.append(f"Das geht nicht: {de_text(rj['reason'])}.")
         if rj["alternatives"] and rj.get("relevant", True):
@@ -199,29 +209,55 @@ def guard_narration(text, facts):
     return all(n.replace(",", ".") in nums for n in _NUM.findall(low))
 
 
+# Angedeutete Bedrohung ist in der friedlichen Welt tabu (Bibel). Sie duerfen nur vorkommen, wenn
+# die Fakten/Chronik selbst so etwas melden (z. B. ein anderer Mensch).
+_THREAT = (r"nicht allein", r"nicht alleine", r"etwas hat es", r"hat es gehört", r"lauert",
+           r"beobachtet", r"bedroh", r"gefahr", r"verfolg", r"hinter dir", r"jemand hört",
+           r"etwas hört", r"nicht sicher", r"unheimlich", r"beklemmend")
+
+
+def guard_peace(text, facts):
+    """True, wenn ``text`` keine Bedrohung andeutet, die nicht in den Fakten steht."""
+    low = text.lower()
+    ftxt = " ".join(facts).lower()
+    return not any(re.search(p, low) and not re.search(p, ftxt) for p in _THREAT)
+
+
 class LLMNarrator:
-    """Zweiter LLM-Aufruf: formuliert NUR die uebergebenen Fakten atmosphaerisch um."""
+    """Zweiter LLM-Aufruf: formuliert NUR die uebergebenen Fakten atmosphaerisch um. Bekommt
+    dieselbe Chronik wie der Uebersetzer (Bezuege, letzte Erzaehltexte) und die Welt-Bibel als
+    eigenen, cachebaren System-Block (Ton und Regeln, keine Fakten)."""
     SYSTEM = ("Du formulierst die Erzählung eines nüchternen Survival-Spiels. Du bekommst "
-              "FAKTEN (Ergebnisse des Spielkerns). Schreibe daraus 2 bis 4 kurze, "
-              "atmosphärische Sätze in der Du-Form auf Deutsch. Erfinde NICHTS: keine neuen "
-              "Gegenstände, Zahlen, Orte, Personen oder Ereignisse; lasse nichts Wesentliches "
-              "weg. Gib nur den Text aus.")
+              "FAKTEN DIESES ZUGS (Ergebnisse des Spielkerns) und die CHRONIK (bisheriger Verlauf, "
+              "ebenfalls Fakten). Schreibe aus den FAKTEN DIESES ZUGS 2 bis 4 kurze, "
+              "atmosphärische Sätze in der Du-Form auf Deutsch und knüpfe, wo es passt, an die "
+              "Chronik an (Orte, Funde, Anrufe, Entscheidungen), ohne sie zu wiederholen. "
+              "Erfinde NICHTS: keine neuen Gegenstände, Zahlen, Orte, Personen oder Ereignisse; "
+              "lasse nichts Wesentliches weg. Die Welt ist friedlich: keine angedeutete Bedrohung. "
+              "Gib nur den Text aus.")
 
     def __init__(self, planner):
         self.client, self.model = planner.client, planner.model
         self.price = planner
 
-    def write(self, facts):
+    def _system(self):
+        return [{"type": "text", "text": BIBLE.block()},
+                {"type": "text", "text": self.SYSTEM, "cache_control": {"type": "ephemeral"}}]
+
+    def _cost(self, u):
+        p = self.price
+        return ((u.input_tokens or 0) * p.PRICE_IN + (u.output_tokens or 0) * p.PRICE_OUT
+                + (getattr(u, "cache_read_input_tokens", 0) or 0) * p.PRICE_CACHE_READ
+                + (getattr(u, "cache_creation_input_tokens", 0) or 0) * p.PRICE_CACHE_WRITE) / 1e6
+
+    def _ask(self, user, max_tokens):
         t0 = time.time()
         meta = {"latency_s": 0.0, "cost_usd": 0.0}
         try:
             r = self.client.messages.create(
-                model=self.model, max_tokens=300, system=self.SYSTEM,
-                messages=[{"role": "user", "content": "FAKTEN:\n" + "\n".join(facts)}])
-            u = r.usage
-            p = self.price
-            meta["cost_usd"] = ((u.input_tokens or 0) * p.PRICE_IN
-                                + (u.output_tokens or 0) * p.PRICE_OUT) / 1e6
+                model=self.model, max_tokens=max_tokens, system=self._system(),
+                messages=[{"role": "user", "content": user}])
+            meta["cost_usd"] = self._cost(r.usage)
             text = "".join(b.text for b in r.content if b.type == "text").strip()
         except Exception as e:     # Erzaehlung ist optional: Fehler -> Vorlage
             meta["error"] = f"{type(e).__name__}"
@@ -229,8 +265,35 @@ class LLMNarrator:
         meta["latency_s"] = time.time() - t0
         return text, meta
 
+    def write(self, facts, chronicle=""):
+        user = ("CHRONIK (bisheriger Verlauf, Fakten):\n" + (chronicle or "(noch nichts)")
+                + "\n\nFAKTEN DIESES ZUGS:\n" + "\n".join(facts))
+        return self._ask(user, 300)
+
+    def summarize(self, day, lines):
+        user = (f"FAKTEN von Tag {day}:\n" + "\n".join(lines)
+                + "\n\nFasse den Tag in 2 kurzen Sätzen zusammen (Du-Form, Vergangenheit). "
+                "Erfinde nichts.")
+        return self._ask(user, 200)
+
 
 # ------------------------------------------------------------------ Folgenabschaetzung
+def lock_where(sim, lid):
+    """Name der Tuer mit Ort, z. B. "Kellertür im Flur" / "Supermarkt-Glastür (bei Straße)"."""
+    name = de_text(LOCKS[lid]["name"])
+    node = ASK.LOCK_NODE.get(lid)
+    cands = [a for a in sim.world.adj.get(node, [])
+             if sim.world.edges.get((a, node), {}).get("lock") == lid]
+    stand = next((a for a in cands if a in sim.world.home_rooms),
+                 "outside" if "outside" in cands else (cands[0] if cands else None))
+    if stand is None:
+        return name
+    place = room(sim, stand)
+    if stand in sim.world.home_rooms:
+        return f"{name} im {place}"
+    return f"{name} (draußen)" if stand == "outside" else f"{name} (bei {place})"
+
+
 def estimate(sim, plan):
     """(Minuten, Gruende fuer Rueckfrage) - nur Lesen, grobe Vorhersage der Zeitkosten."""
     w = sim.world
@@ -259,9 +322,15 @@ def estimate(sim, plan):
                 total += IT.OPEN_MIN.get(c.otype, IT.DEFAULT_OPEN_MIN)
         elif st.prim == "force" and st.target in LOCKS:
             lk = LOCKS[st.target]
-            total += lk["min_tool"] if st.tool else lk["min_bare"]
-            why.append(f"{de_text(lk['name'])} aufbrechen (laut, Tür danach kaputt)"
-                       if lk["home"] else f"{de_text(lk['name'])} aufbrechen (laut)")
+            mins = lk["min_tool"] if st.tool else lk["min_bare"]
+            total += mins
+            noise = lk["noise_tool"] if st.tool else lk["noise_bare"]
+            how = f"mit {de(st.tool)}" if st.tool else "ohne Werkzeug"
+            why.append(f"{lock_where(sim, st.target)} aufbrechen – "
+                       + ("laut" if noise >= 5 else "etwas laut")
+                       + f", ca. {mins} min, {how}"
+                       + (", Tür danach kaputt" if lk["home"] else "")
+                       + ("" if sim._at_lock(st.target) else " (du bist nicht dort)"))
         elif st.prim == "wait":
             total += st.minutes or 0
         elif st.prim == "sleep":
@@ -288,10 +357,11 @@ class Game:
         self.seed = seed
         self.registry = registry or ACT.ActionRegistry(hidden=hide_actions)
         self.review = REV.ReviewList(review_dir)
-        self.memory = deque(maxlen=5)          # kurzes Gedaechtnis: letzte 5 Zuege
         self.sim = Sim(seed, get_world(seed))
         self.planner = planner or get_planner("stub")
         self.narrator = narrator
+        self.chron = CHR.Chronicle(self._summarize if hasattr(narrator, "summarize") else None)
+        self.chron.start(self.sim)
         self.inp, self.out, self.confirm = inp, out, confirm
         self.turn = 0
         self.notes = []
@@ -405,11 +475,53 @@ class Game:
                 "hunger": round(s.hunger, 2), "durst": round(s.thirst, 2),
                 "schlaf": round(s.sleep_need, 2)}
 
+    def _summarize(self, day, lines):
+        """Tageszusammenfassung durch das LLM (optional); Guards wie bei der Erzaehlung."""
+        text, meta = self.narrator.summarize(day, lines)
+        self.cost += meta.get("cost_usd", 0.0)
+        if text and guard_narration(text, lines) and guard_peace(text, lines):
+            return text
+        return None
+
+    def _meta_answer(self, topic):
+        if topic == "notes":
+            n = len(self.gaps)
+            tail = (f" Bisher in dieser Sitzung: {n} Lücke(n)"
+                    + (" (" + "; ".join(self.gaps[-3:]) + ")" if self.gaps else "") + ".")
+            return ["Ja: Wünsche, für die es noch keine passende Aktion gibt, werden mit deiner "
+                    "Eingabe in einer Review-Liste gesammelt." + tail,
+                    "Mit /notiz <text> schreibst du eine freie Anmerkung ins Diagnose-Log."]
+        return [HELP]
+
+    def _answer(self, text, plan, rec):
+        """Frage/Meta: Antwort aus Sim-Daten und Chronik, KEINE Zeit, KEIN Zustand."""
+        sim = self.sim
+        q = ASK.resolve_target(sim, self.chron, plan.question)
+        if plan.kind == "meta":
+            lines = self._meta_answer(q["topic"])
+        else:
+            lines = ASK.answer(sim, self.chron, q)
+            self.chron.record_question(sim, q["topic"], q.get("target"))
+        for ln in lines:
+            self.say(ln)
+        rec.update(status="answered", calls=[], rejections=[], minutes=0.0, t_end=sim.t,
+                   question=q, answer=lines)
+        self._log(rec)
+
+    def _clarify(self, rec, text=None):
+        self.say(text or "Das habe ich nicht als Handlung verstanden. Was genau möchtest du "
+                         "tun? (/ideen zeigt, was gerade möglich ist.)")
+        rec.update(status="clarify", calls=[], rejections=[], minutes=0.0)
+        self._log(rec)
+
     def play(self, text):
         sim = self.sim
         self.turn += 1
         t0, day0 = sim.t, int(sim.t // DAY)
-        plan = interpret(text, sim, self.planner, self.registry, list(self.memory))
+        plan = interpret(text, sim, self.planner, self.registry, self.chron)
+        chron_ctx = self.chron.render(sim, CHR_TOKENS)     # dieselbe Chronik wie beim Uebersetzer
+        if plan.focus:
+            self.chron.mention(*plan.focus)
         meta = dict(plan.meta or {})
         for st in plan.steps:                    # neue Vorschlaege fuer die Sitzung einfrieren
             if st.prim == "action" and st.new:
@@ -421,8 +533,16 @@ class Game:
                "proposals": plan.proposals,
                "latency_s": round(meta.get("latency_s", 0.0), 2),
                "cost_usd": round(meta.get("cost_usd", 0.0) or 0.0, 5),
-               "llm_error": meta.get("error")}
+               "llm_error": meta.get("error"), "input_kind": plan.kind}
         self.cost += rec["cost_usd"]
+
+        if plan.kind in ("question", "meta"):
+            self._answer(text, plan, rec)
+            return
+
+        if not (plan.steps or plan.gaps or plan.proposals or plan.invalid or plan.ambiguous):
+            self._clarify(rec)          # nie "Nichts geschieht": Rueckfrage statt Schweigen
+            return
 
         if plan.ambiguous and not plan.steps:
             q = plan.ambiguous["question"]
@@ -432,7 +552,6 @@ class Game:
             for a in alts:
                 self.say("  • " + a)
             rec.update(status="clarify", calls=[], rejections=[], minutes=0.0)
-            self._remember(text, plan, "Rückfrage gestellt")
             self._log(rec)
             return
 
@@ -444,7 +563,6 @@ class Game:
                 if a not in ("j", "ja", "y", "yes"):
                     self.say("Abgebrochen. Es ist nichts passiert.")
                     rec.update(status="cancelled", calls=[], rejections=[], minutes=0.0)
-                    self._remember(text, plan, "abgebrochen (nichts passiert)")
                     self._log(rec)
                     return
 
@@ -458,7 +576,7 @@ class Game:
 
         ev = events(sim, out)
         sep = "\n" if any(c.prim == "action" for c in out.calls) else " "
-        text_out, nmeta = self.narration(ev, sep)
+        text_out, nmeta = self.narration(ev, sep, chron_ctx)
         rec["narration_llm"] = nmeta.get("used", False)
         rec["cost_usd"] = round(rec["cost_usd"] + nmeta.get("cost_usd", 0.0), 5)
         self.cost += nmeta.get("cost_usd", 0.0)
@@ -474,8 +592,9 @@ class Game:
                      "facts": (call.info.get("facts", []) if call else [])[:6]},
                     seed=self.seed, session=self.log_path.name, turn=self.turn)
         lines = ([text_out] if text_out else []) + problems(sim, out)
-        if not lines:
-            lines = ["Nichts geschieht. Beschreibe konkreter, was du tun willst (/ideen hilft)."]
+        if not lines:               # nie "Nichts geschieht": Rueckfrage statt Schweigen
+            lines = ["Das habe ich nicht als Handlung verstanden. Was genau möchtest du tun? "
+                     "(/ideen zeigt, was gerade möglich ist.)"]
         for ln in lines:
             self.say(ln)
         if not sim.alive:
@@ -490,24 +609,25 @@ class Game:
                    rejections=[{"prim": r["prim"], "args": list(r["args"]),
                                 "reason": r["reason"]} for r in out.rejections],
                    narration=text_out, facts=ev, alive=sim.alive)
-        self._remember(text, plan, "; ".join((ev or [lines[0]])[:2])[:200])
+        self.chron.record_turn(sim, out, t0, plan.gaps, plan)     # Fakten aus dem Sim-Log
+        self.chron.add_narration(text_out)                          # Wortlaut fuers Gedaechtnis
         self._log(rec)
 
-    def _remember(self, text, plan, result):
-        self.memory.append({"turn": self.turn, "eingabe": text[:200],
-                            "verstanden": (plan.understanding or "")[:120],
-                            "ergebnis": result[:200]})
-
-    def narration(self, ev, sep=" "):
+    def narration(self, ev, sep=" ", chronicle=""):
         template = sep.join(ev)
         if not ev or self.narrator is None:
             return template, {}
         try:
-            text, meta = self.narrator.write(ev)
+            try:
+                text, meta = self.narrator.write(ev, chronicle)
+            except TypeError:                  # aeltere Erzaehler ohne Chronik-Parameter
+                text, meta = self.narrator.write(ev)
         except Exception:
             return template, {}
         meta = dict(meta or {})
-        if text and guard_narration(text, ev):
+        # Chronik-Fakten duerfen wieder aufgegriffen werden (Anknuepfen), Neues nicht.
+        known = list(ev) + chronicle.splitlines()
+        if text and guard_narration(text, known) and guard_peace(text, known):
             meta["used"] = True
             return text, meta
         meta["used"] = False       # Widerspruch/Erfindung -> Vorlage gewinnt

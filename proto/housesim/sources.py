@@ -145,6 +145,38 @@ def window_view(sim, query):
     return {"text": ph["texte"][r.randrange(len(ph["texte"]))], "light": daylight(sim.t)}
 
 
+@lru_cache(maxsize=1)
+def _social():
+    return json.loads((DATA / "social_feed.json").read_text(encoding="utf-8"))
+
+
+def social(sim, query):
+    """Social-Media-Feed (#62): Nachbarschaftsforum + verstummende Profile + (falls vorhanden)
+    ein News-Fragment. Ob etwas ankommt, bestimmt die Netz-Timeline; Auswahl je Seed/Tag
+    deterministisch. Reine Daten, nichts davon aendert den Spielstand."""
+    net = network(sim)
+    if not net["online"]:
+        return {"online": False, "network": net, "forum": [], "profile": [], "news": None}
+    d = sim.day()
+    for ph in _social()["phasen"]:
+        if ph["day_min"] <= d < ph["day_max"]:
+            break
+    else:
+        ph = _social()["phasen"][-1]
+    r = random.Random(f"{sim.seed}|social|{int(d)}")
+    n_forum = 2 if net["quality"] > 0.5 else 1
+    forum = r.sample(ph["forum"], min(n_forum, len(ph["forum"])))
+    profile = r.sample(ph["profile"], min(2, len(ph["profile"])))
+    day = int(d)
+    avail = [f for f in V1ONLINE.news_fragments() if f["day_min"] <= day <= f["day_max"]]
+    news_item = None
+    if avail:
+        f = avail[int(V1RNG.roll(sim.seed, "social_news", day, 0) * len(avail)) % len(avail)]
+        news_item = {"source": f["source"], "title": f["title"], "text": f["text"]}
+    return {"online": True, "network": net, "forum": forum, "profile": profile,
+            "news": news_item}
+
+
 def clock_info(sim, query):
     return {"clock": clock(sim.t), "light": daylight(sim.t)}
 
@@ -253,6 +285,7 @@ SOURCES = {
                            queries=("unread", "all")),
     "news": dict(fn=news, minutes=3.0, phone=True, queries=("latest",)),
     "window_view": dict(fn=window_view, minutes=1.0, window=True, queries=("view",)),
+    "social": dict(fn=social, minutes=3.0, phone=True, queries=("feed",)),
     "clock": dict(fn=clock_info, minutes=0.0, queries=("now",)),
     # Anruf: Dauer/Akku je Ausgang (1-5 min); minutes = Obergrenze fuer Schaetzungen
     "call": dict(fn=call, minutes=5.0, phone=True, dynamic=True, queries=call_targets()),

@@ -477,6 +477,17 @@ class InfoE(Effect):
             if not f:
                 return ["Keine neuen Meldungen."]
             return [f"Meldung ({f['source']}): {f['title']} – {f['text']}"]
+        if src == "social":
+            if not d["online"]:
+                return ["Soziale Medien: keine Verbindung, der Feed lädt nicht."]
+            out = []
+            for m in d["forum"]:
+                out.append(f"Nachbarschaftsforum, {m['von']} ({m['wann']}): „{m['text']}“")
+            for pf in d["profile"]:
+                out.append(f"Profil {pf['name']}: {pf['text']}.")
+            if d["news"]:
+                out.append(f"Geteilte Meldung ({d['news']['source']}): {d['news']['title']}")
+            return out or ["Der Feed ist leer."]
         if src == "window_view":
             return [f"Draußen ({d['light']}): {d['text']}"]
         if src == "clock":

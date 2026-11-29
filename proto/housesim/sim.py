@@ -42,10 +42,8 @@ CARRY_BASE_KG = 15.0
 LOAD_SLOWDOWN = 0.5          # Gehtempo sinkt um bis zu 50 % bei voller Last
 HP_REGEN_PER_DAY = 0.05
 NOISE_HALF_MIN = 120.0       # Laerm halbiert sich alle 2 h
-NOISE_ENC_K = 0.0006         # Begegnungswahrscheinlichkeit je 10-Min-Tick = K * Laerm
-STREET_RISK = 0.05           # Begegnung je Weg ueber die Strasse
-ENC_HP = 0.25
-HOME_INSECURE_NIGHT_RISK = 0.12   # aufgebrochene Garagentuer: Risiko je Schlaf
+# Friedliche Welt (#62): Begegnungen schaden nie. Laerm erhoeht nur "heard_by_survivors"
+# (gezaehltes Signal; Hook fuer spaetere Funkschuld/Begegnungen mit anderen Ueberlebenden).
 LOOT_MAX_SHARE = 0.9
 # --- Aktions-Framework (#60), prototyp-eigene Parameter
 MOOD_HALF_MIN = 480.0        # Stimmung klingt in 8 h auf die Haelfte ab
@@ -87,7 +85,6 @@ class Sim:
         self.water_off_day = WATER_OFF_MIN + r.random() * (WATER_OFF_MAX - WATER_OFF_MIN)
         self.cold_end_min = (self.power_off_day - POWER_FALL * POWER_WARM_BELOW) * DAY
         self.rng_death = random.Random(f"{seed}|death")
-        self.rng_enc = random.Random(f"{seed}|enc")
         self.rng_force = random.Random(f"{seed}|force")
         self.t = 0.0
         w = self.world
@@ -102,6 +99,7 @@ class Sim:
         self.locks = dict(w.locks_init)  # id -> locked|open|broken
         self.noise = 0.0
         self.noise_total = 0.0
+        self.heard_by_survivors = 0.0    # Signal "bemerkt werden" (nur gezaehlt, ohne Folge)
         self.home_insecure = False
         self.minutes_by = Counter()
         self.log = []                    # (t, primitive, args, ok)
@@ -337,9 +335,6 @@ class Sim:
         self.sleep_need = min(1.0, max(0.0, self.sleep_need))
         if self.hunger > 0.3 and self.thirst > 0.3:
             self.hp = min(1.0, self.hp + HP_REGEN_PER_DAY * f)
-        # 5. Interrupts: Begegnung durch Laerm (nur ausserhalb von Schlaf-Ruhe)
-        if self.noise > 0.01 and self.rng_enc.random() < min(0.5, NOISE_ENC_K * self.noise * dt / TICK):
-            self._encounter("noise")
         # Sterbe-Check
         if self.hp <= 0:
             self._die("injury")
@@ -358,11 +353,14 @@ class Sim:
         self.cause = cause
         self.death_t = self.t
 
-    def _encounter(self, why):
-        self.hp -= ENC_HP
-        self.noise *= 0.5
-        self.stats["encounters"] += 1
-        self.stats["encounter_" + why] += 1
+    def _make_noise(self, amount):
+        """Laerm: wird nur als Signal gezaehlt (andere Ueberlebende koennten es bemerken) -
+        keine Gefahr, kein Gesundheitsverlust (#62)."""
+        self.noise += amount
+        self.noise_total += amount
+        if amount > 0:
+            self.heard_by_survivors += amount
+            self.stats["noise_events"] += 1
 
     # ------------------------------------------------------------------ Hilfen
     def _fail(self, prim, args, reason):
@@ -428,10 +426,6 @@ class Sim:
         self.visited.add(target)
         if e["outside"]:
             self.stats["street_trips"] += 1
-            if self.rng_enc.random() < STREET_RISK:
-                self._encounter("street")
-                if self.hp <= 0 and self.alive:
-                    self._die("injury")
         return self._ok("move", args, minutes)
 
     # ------------------------------------------------------------------ Grundbaustein: open
@@ -625,8 +619,7 @@ class Sim:
         if not self.alive:
             return self._ok("force", args, minutes, died=True)
         self.locks[access] = "broken"
-        self.noise += noise
-        self.noise_total += noise
+        self._make_noise(noise)
         self.stats["forced"] += 1
         if tool is None:
             self.stats["forced_bare"] += 1
@@ -730,11 +723,6 @@ class Sim:
         minutes = min(float(C.SLEEP_MAX_MINUTES),
                       (SLEEP_TARGET - self.sleep_need) / SLEEP_RECOVERY_PER_DAY * DAY)
         self._advance(minutes, "sleep")
-        if self.alive and self.home_insecure and not self._breach_barricaded() and \
-                self.rng_enc.random() < HOME_INSECURE_NIGHT_RISK:
-            self._encounter("break_in")
-            if self.hp <= 0:
-                self._die("injury")
         return self._ok("sleep", args, minutes)
 
     # ------------------------------------------------------------------ Kern fuer Wirkungen (#60)
@@ -804,8 +792,7 @@ class Sim:
             return self._fail("risk", args, "tot")
         injured = False
         if kind == "noise":
-            self.noise += magnitude
-            self.noise_total += magnitude
+            self._make_noise(magnitude)
         elif kind == "injury":
             if self.rng_act.random() < magnitude:
                 self.hp -= INJURY_HP
@@ -907,10 +894,8 @@ class Sim:
             lk = e["lock"]
             if lk and self.locks.get(lk) == "locked":
                 continue
-            risk = STREET_RISK if e["outside"] else 0.0
             out.append(dict(prim="move", args=(nb,), minutes=round(e["minutes"] * slow, 2),
-                            note=f"nach {w.nodes[nb].name}"
-                                 + (f", Begegnungsrisiko {risk:.0%}" if risk else "")))
+                            note=f"nach {w.nodes[nb].name}"))
         for cid in w.nodes[self.pos].containers:
             if cid not in self.contents:
                 c = w.containers[cid]
@@ -970,7 +955,7 @@ class Sim:
         if self.sleep_need < 0.9:
             mins = (SLEEP_TARGET - self.sleep_need) / SLEEP_RECOVERY_PER_DAY * DAY
             out.append(dict(prim="sleep", args=(), minutes=round(min(mins, 720), 0),
-                            note="schlafen" + (" (Haus unsicher)" if self.home_insecure else "")))
+                            note="schlafen"))
         return out
 
     # ------------------------------------------------------------------ Auswertung
@@ -992,6 +977,6 @@ class Sim:
                     cause=self.cause or "-", opened=self.stats["opened"],
                     active_min=self.minutes_by["walk"] + self.minutes_by["search"]
                     + self.minutes_by["work"],
-                    minutes=dict(self.minutes_by), noise=round(self.noise_total, 1),
+                    minutes=dict(self.minutes_by), noise=round(self.noise_total, 1), heard=round(self.heard_by_survivors, 1),
                     reserve=round(self.reserve_days(), 2), hp=round(max(0.0, self.hp), 2),
                     stats=dict(self.stats), t=self.t)

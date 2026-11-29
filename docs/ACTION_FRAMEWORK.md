@@ -31,7 +31,7 @@ Jede Wirkung: `validate(params, state=None)` (Schema + Grenzen; mit `state` auch
 | `transform(inputs, outputs, tool?)` | umwandeln/verbrauchen | Output <= Input für Masse, kcal, Wasser, Heilwert, Werkzeugstärke; nur Katalog-Ausgaben; keine Schlüssel/Geräte/Persönliches; Eingaben müssen vorhanden sein (nie aus dem Nichts) |
 | `drain(resource, amount)` | Akku/Hunger/Durst/Erschöpfung sinkt | Cap je Ressource (Akku 0,5; Hunger/Durst 0,2; Schlaf 0,3), nur verringern |
 | `info(source, query?)` | Information aus Datenquellen | `SOURCES`: phone_status, network, phone_messages, news, window_view, clock; Zeit- und Akkukosten legt die Quelle fest |
-| `risk(kind, magnitude)` | Lärm (<= 10) / Verletzungsrisiko (<= 0,5) | Folgen berechnet der Sim-Kern (Begegnungen, geseedeter RNG) |
+| `risk(kind, magnitude)` | Lärm (<= 10) / Verletzungsrisiko (<= 0,5) | Lärm wird nur als Signal gezählt (`heard_by_survivors`, #62), nie als Schaden; Verletzung physikalisch (geseedeter RNG) |
 | `mood(delta)` | Stimmung | ±0,2 je Aufruf; wirkt nur schwach auf Erschöpfung (`MOOD_SLEEP_K`) |
 | `observe(minutes?)` | rein lesend: Zeit, Ort, Gepäck, Befinden | 0..1 min |
 | `charge(minutes)` | Handy laden | nur zu Hause, Strom >= 0,5, Rate aus v1 |
@@ -56,7 +56,7 @@ anwenden, Ausgang mit dem geseedeten `sim.rng_act` ziehen (Modifikatoren verschi
 Affordance-Stärke im Gepäck). Scheitert eine Wirkung, endet die Aktion (`rejected`, bzw. `partial`,
 wenn schon etwas gebucht war); `sim.audit()` läuft immer danach.
 
-Kanon (13): Handy checken, Handy laden, Tür verbarrikadieren, Barrikade wegräumen, Leiche
+Kanon (14): Handy checken, Soziale Medien ansehen (#62), Handy laden, Tür verbarrikadieren, Barrikade wegräumen, Leiche
 zudecken, aus dem Fenster schauen, sich hinsetzen, ausruhen, weinen, innehalten, Wasser abfüllen,
 trinken auch ohne Durst, Lage prüfen („wie spät“, „was habe ich dabei“).
 
@@ -98,6 +98,7 @@ Mod zwischen Sitzungen).
 | `phone_status`, `network` | `status` | Akku, Netzlage (v1-Timeline) |
 | `phone_messages` | `unread`/`all` | `data/phone_messages.json`, je Seed; Lebenszeichen ab Tag 2-3 mit Netz |
 | `news` | `latest` | v1-Fragmente (`app/data/news_fragments.json`) |
+| `social` (#62) | `feed` | `data/social_feed.json`: Nachbarschaftsforum + verstummende Profile + ggf. ein News-Fragment; Auswahl je Seed/Tag, nur mit Internet (Netz-Timeline), sonst „keine Verbindung“ |
 | `window_view` | `view` | `data/outside_view.json` nach Tag |
 | `clock` | `now` | Uhrzeit, Tageslicht |
 | `call` (#61) | Zielklasse | `data/call_outcomes.json` |
@@ -156,10 +157,10 @@ LLM erneut aus und ergibt denselben Zustand.
 
 ## 6. Gesprächsqualität
 
-- Kurzes Gedächtnis: die letzten 5 Züge (Eingabe, Verständnis, Ergebnis) als `excerpt["memory"]`;
-  Eingaben darin sind Spielertext = Daten (Injektionsabwehr wie bisher).
-- Fragen an die Welt -> `observe`; freie Handlungen ohne Weltänderung -> `time` + `mood`
-  (`sit_down`, `rest`, `cry`, `think`).
+- Gedächtnis: die Chronik (Abschnitt 8) ersetzt das frühere 5-Züge-Gedächtnis (`excerpt["chronicle"]`,
+  `excerpt["refs"]`); Eingaben und Erzähltexte darin sind Daten (Injektionsabwehr wie bisher).
+- Fragen an die Welt sind `kind=question` (Abschnitt 8), nicht mehr `observe`; freie Handlungen ohne
+  Weltänderung -> `time` + `mood` (`sit_down`, `rest`, `cry`, `think`).
 - `play.py`: „(neu, vorläufig)“ bei vorläufigen Aktionen, `/aktionen` listet alle bekannten.
 
 ## 7. Bekannte Grenzen
@@ -172,3 +173,46 @@ LLM erneut aus und ergibt denselben Zustand.
 - Das LLM wählt gelegentlich eine ähnlich klingende Kanon-Aktion statt einen Vorschlag zu machen
   (beobachtet: „Lage prüfen“ für „Handy checken“); die Wirkung bleibt ehrlich, passt aber ggf. nicht
   zum Wunsch. Der Prompt verlangt deshalb, dass eine Aktion das Gewünschte tatsächlich liefert.
+
+## 8. Friedliche Welt, Chronik, Fragen (Issue #62)
+
+Auslöser: erste echte Sitzung (Seed 42, 19 Züge). Entscheidung: **Die Welt ist friedlich** –
+keine Feinde, kein PvP/PvE; Spannungen zwischen Menschen ja, Gewalt nie. Gefahren sind Hunger,
+Durst, Kälte, Krankheit, Erschöpfung, Unfälle, Einsamkeit.
+
+**Welt-Bibel** (`data/world_bible.md`, `bible.py`): verbindliche Grundlage für Übersetzer und
+Erzähler, als eigener statischer System-Block mit Kennzeichnung „Ton und Regeln, keine Fakten“
+(`cache_control` auf dem letzten statischen Block, Prompt-Caching). Sie legt Ton fest, nie Fakten.
+
+**Sim-Kern friedlich**: `_encounter`, `STREET_RISK`, `NOISE_ENC_K`, `ENC_HP` und das Einbruchsrisiko
+beim Schlafen sind entfernt. Lärm erhöht `sim.heard_by_survivors` (nur gezählt, in der Chronik als
+Signal vermerkt, Hook für spätere Funkschuld/Begegnungen mit anderen Überlebenden – keine Begegnung
+in diesem Issue). Verletzungen bleiben physikalisch (`force`/`risk injury`).
+
+**Chronik** (`chronicle.py`): Fakten deterministisch aus dem Sim-Log (Bewegung, geöffnet/gefunden,
+genommen, aufgebrochen, angerufen + Ausgang, Lücken, Zustandsstufen, Tagwechsel, Infrastruktur-
+Ausfälle, Lärm) als Zeilen mit Zeitstempel; **Bezüge** (zuletzt genannte/besuchte Orte, Türen,
+Behälter, Gegenstände mit aktuellem Zustand) lösen „die Tür“, „dort“, „das“ auf; die **letzten 4
+Erzähltexte im Wortlaut**; bei Tagwechsel eine **Tageszusammenfassung** (deterministisch, ein
+LLM darf sie nur umformulieren und wird per `guard_narration`/`guard_peace` geprüft; die Einzelzeilen
+des Tages entfallen). `render(sim, budget_tokens)` kürzt die ältesten Einzelzeilen zuerst.
+Übersetzer (`intent.interpret`) und Erzähler (`LLMNarrator.write`) bekommen **dieselbe** Chronik.
+
+**Fragen statt Handlungen** (`ask.py`): der Übersetzer setzt `kind` = `question` | `action` |
+`meta`, bei Fragen `question = {topic, target}` (`distance`, `can_do`, `inventory`, `seen`,
+`network`, `time`, `status`, `where`, `history`, `other`) und `focus` (Bezugs-ID, nur aus dem
+Zustandsauszug/Katalog akzeptiert). `parse_plan` verwirft bei Fragen/Meta alle Schritte, Lücken und
+Vorschläge. Antworten kommen nur aus Sim-Daten (`Sim.options()`, `LOCKS`, Wegberechnung, Netz) und
+Chronik; **keine Zeit, kein Zustand** (Tests vergleichen den Zustand vorher/nachher). „Kann ich X?“
+nennt Möglichkeiten und Kosten und führt nichts aus; ohne Ziel wird der Bezug aus der Chronik
+aufgelöst. Meta-Fragen („wird das notiert?“) beantwortet das Spiel selbst (Lücken-Status).
+Rückfragen vor folgenreichen Aktionen nennen das konkrete Ziel („Kellertür im Flur aufbrechen –
+laut, ca. 15 min, ohne Werkzeug“); ein leerer Plan führt nie zu „Nichts geschieht“, sondern zu einer
+Rückfrage. Abgelehnte Vorschläge zeigen keinen technischen Grund mehr (der steht im Log).
+
+**Erzähler-Guard**: neben Katalog-Gegenständen/Zahlen verwirft `guard_peace` angedeutete Bedrohung
+(„nicht allein“, „etwas lauert“ …), sofern die Fakten sie nicht selbst enthalten (dann gewinnt die
+Vorlage).
+
+**Review-Liste**: `ReviewList` schreibt unter pytest ohne expliziten Pfad in ein Wegwerfverzeichnis
+(Tests können die echte `review/pending.jsonl` nicht mehr anfassen); IDs sind `max+1`.
