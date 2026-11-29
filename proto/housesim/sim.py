@@ -1,0 +1,767 @@
+"""Sim-Kern des Haus-Bot-Tests: Zustand + Grundbausteine (move/open/take/drop/force/consume/
+wait/sleep). NUR diese Funktionen aendern den Zustand (Eisernes Prinzip); nach jeder Aktion
+laeuft die Erhaltungspruefung (``audit``). Inhalte entstehen lazy beim ersten Oeffnen.
+
+Zahlen aus v1 (app/sim/constants.py, hier gelesen oder mit Quelle kopiert):
+  Hunger/Durst/Schlaf-Raten, Aktivitaets-Durst, Sterbemodell (DEATH_K, CRIT_PERFORMANCE),
+  Strom-/Wasser-Ausfallfenster (INFRA_*), SPOILAGE_WARM_FACTOR, SPOIL_THRESHOLD.
+"""
+from __future__ import annotations
+
+import math
+import random
+from collections import Counter
+
+from app.sim import constants as C
+from . import items as IT
+from .world import LOCKS, SPEED_M_MIN, build
+
+TICK = float(C.TICK_MINUTES)          # 10 Spielminuten
+DAY = float(C.MINUTES_PER_DAY)
+DAYS_TOTAL = C.DAYS_TOTAL             # 7
+# --- Biologie (v1)
+HUNGER_LOSS_PER_DAY = C.HUNGER_LOSS_PER_DAY
+THIRST_LOSS_PER_DAY = C.THIRST_LOSS_PER_DAY
+SLEEP_LOSS_PER_DAY = C.SLEEP_LOSS_PER_DAY
+SLEEP_RECOVERY_PER_DAY = C.SLEEP_RECOVERY_PER_DAY
+SLEEP_TARGET = C.SLEEP_TARGET
+THIRST_ACTIVITY_PER_KM = C.THIRST_ACTIVITY_PER_KM
+PERF_COMFORT = C.PERF_COMFORT_HUNGER   # 0,5: darunter sinkt die Leistung linear
+CRIT_PERF = C.CRIT_PERFORMANCE
+DEATH_K = C.DEATH_K
+SPOIL_THRESHOLD = C.SPOIL_THRESHOLD
+# --- Infrastruktur (v1: INFRA_*; Zeit in Tagen seit Kollaps)
+POWER_OFF_MIN, POWER_OFF_MAX = C.INFRA_POWER_OFF_DAY_MIN, C.INFRA_POWER_OFF_DAY_MAX
+POWER_FALL = C.INFRA_POWER_FALL_DAYS
+WATER_HOLD = C.INFRA_WATER_HOLD_DAY
+WATER_OFF_MIN, WATER_OFF_MAX = C.INFRA_WATER_OFF_DAY_MIN, C.INFRA_WATER_OFF_DAY_MAX
+POWER_WARM_BELOW = C.INFRA_REFRIGERATION_WARM_BELOW
+WATER_TAP_MIN = C.WATER_TAP_MIN
+# --- Prototyp-eigene Parameter (nicht aus v1, siehe docs/HOUSESIM_RESULT.md)
+CARRY_BASE_KG = 15.0
+LOAD_SLOWDOWN = 0.5          # Gehtempo sinkt um bis zu 50 % bei voller Last
+HP_REGEN_PER_DAY = 0.05
+NOISE_HALF_MIN = 120.0       # Laerm halbiert sich alle 2 h
+NOISE_ENC_K = 0.0006         # Begegnungswahrscheinlichkeit je 10-Min-Tick = K * Laerm
+STREET_RISK = 0.05           # Begegnung je Weg ueber die Strasse
+ENC_HP = 0.25
+HOME_INSECURE_NIGHT_RISK = 0.12   # aufgebrochene Garagentuer: Risiko je Schlaf
+LOOT_MAX_SHARE = 0.9
+
+
+class LedgerError(AssertionError):
+    pass
+
+
+class Result:
+    def __init__(self, ok, minutes=0.0, reason="", **info):
+        self.ok, self.minutes, self.reason, self.info = ok, minutes, reason, info
+
+    def __repr__(self):
+        return f"Result(ok={self.ok}, min={self.minutes:.1f}, reason={self.reason!r}, {self.info})"
+
+
+_WORLD_CACHE = {}
+
+
+def get_world(seed):
+    if seed not in _WORLD_CACHE:
+        _WORLD_CACHE[seed] = build(seed)
+    return _WORLD_CACHE[seed]
+
+
+class Sim:
+    def __init__(self, seed, world=None):
+        self.seed = seed
+        self.world = world or get_world(seed)
+        r = random.Random(f"{seed}|infra")
+        self.power_off_day = POWER_OFF_MIN + r.random() * (POWER_OFF_MAX - POWER_OFF_MIN)
+        self.water_off_day = WATER_OFF_MIN + r.random() * (WATER_OFF_MAX - WATER_OFF_MIN)
+        self.cold_end_min = (self.power_off_day - POWER_FALL * POWER_WARM_BELOW) * DAY
+        self.rng_death = random.Random(f"{seed}|death")
+        self.rng_enc = random.Random(f"{seed}|enc")
+        self.rng_force = random.Random(f"{seed}|force")
+        self.t = 0.0
+        w = self.world
+        bed = [i for i in w.home_rooms if w.nodes[i].rtype.startswith("schlaf")]
+        self.pos = (bed or w.home_rooms)[0]
+        self.hunger, self.thirst, self.sleep_need, self.hp = 0.95, 1.0, 0.9, 1.0
+        self.alive, self.cause = True, ""
+        self.inv = []                    # Stacks: dict(item, qty, q, t, cold)
+        self.floors = {}                 # node -> [stacks]
+        self.contents = {}               # cid -> [stacks] (nur geoeffnete)
+        self.locks = dict(w.locks_init)  # id -> locked|open|broken
+        self.noise = 0.0
+        self.noise_total = 0.0
+        self.home_insecure = False
+        self.minutes_by = Counter()
+        self.log = []                    # (t, primitive, args, ok)
+        self.ledger = {"source": Counter(), "sink": Counter()}   # (kind,item) -> Menge
+        self.stats = Counter()
+        self.stats_f = Counter()
+        self.visited = set()
+        self.max_t = DAYS_TOTAL * DAY
+
+    # ------------------------------------------------------------------ Infrastruktur
+    def day(self, t=None):
+        return (self.t if t is None else t) / DAY
+
+    def power(self, t=None):
+        d = self.day(t)
+        if d <= self.power_off_day - POWER_FALL:
+            return 1.0
+        if d >= self.power_off_day:
+            return 0.0
+        return (self.power_off_day - d) / POWER_FALL
+
+    def water_pressure(self, t=None):
+        d = self.day(t)
+        if d <= WATER_HOLD:
+            return 1.0
+        if d >= self.water_off_day:
+            return 0.0
+        return (self.water_off_day - d) / (self.water_off_day - WATER_HOLD)
+
+    def tap_ok(self):
+        n = self.world.nodes[self.pos]
+        return bool(n.tap) and self.water_pressure() > WATER_TAP_MIN
+
+    def power_ok(self):
+        return self.power() >= POWER_WARM_BELOW
+
+    @property
+    def done(self):
+        return (not self.alive) or self.t >= self.max_t
+
+    # ------------------------------------------------------------------ Inventar-Sicht
+    def capacity(self):
+        return CARRY_BASE_KG + sum(IT.info(s["item"]).get("cap", 0.0) * s["qty"]
+                                   for s in self.inv)
+
+    def load(self):
+        return sum(IT.info(s["item"])["mass"] * s["qty"] for s in self.inv)
+
+    def count(self, item):
+        return sum(s["qty"] for s in self.inv if s["item"] == item)
+
+    def inv_counts(self):
+        c = Counter()
+        for s in self.inv:
+            c[s["item"]] += s["qty"]
+        return dict(sorted(c.items()))
+
+    def quality(self, stack):
+        self._decay_stack(stack)
+        return stack["q"]
+
+    def best_tool(self):
+        best = None
+        for s in self.inv:
+            f = IT.info(s["item"]).get("force")
+            if f and (best is None or f > best[0] or (f == best[0] and s["item"] < best[1])):
+                best = (f, s["item"])
+        return best[1] if best else None
+
+    def visible_here(self):
+        """Geoeffnete Behaelter + Boden des aktuellen Knotens: Liste (quelle, stack)."""
+        out = [("floor", s) for s in self.floors.get(self.pos, [])]
+        for cid in self.world.nodes[self.pos].containers:
+            if cid in self.contents:
+                out += [(cid, s) for s in self.contents[cid]]
+        return out
+
+    # ------------------------------------------------------------------ Verfall (lazy)
+    def _decay_stack(self, s):
+        t1 = self.t
+        t0 = s["t"]
+        if t1 <= t0:
+            return
+        hl = IT.info(s["item"]).get("hl")
+        if hl:
+            if s["cold"]:
+                tc = min(t1, max(t0, self.cold_end_min))
+                dcold, dwarm = tc - t0, t1 - tc
+            else:
+                dcold, dwarm = 0.0, t1 - t0
+            expo = (dcold / DAY) / (hl * IT.COLD_FACTOR) + (dwarm / DAY) / hl
+            s["q"] *= 0.5 ** expo
+        s["t"] = t1
+
+    def _sweep(self):
+        """Verfall bis jetzt anwenden; Verdorbenes verlaesst die Welt (Senke 'spoiled')."""
+        def clean(lst):
+            keep = []
+            for s in lst:
+                self._decay_stack(s)
+                if s["q"] < SPOIL_THRESHOLD and IT.info(s["item"]).get("hl"):
+                    self.ledger["sink"][("spoiled", s["item"])] += s["qty"]
+                    self.stats_f["spoiled_kcal"] += s["qty"] * IT.info(s["item"]).get("kcal", 0.0)
+                else:
+                    keep.append(s)
+            lst[:] = keep
+        clean(self.inv)
+        for lst in self.floors.values():
+            clean(lst)
+        for lst in self.contents.values():
+            clean(lst)
+
+    # ------------------------------------------------------------------ Zeit/Biologie
+    def _perf(self):
+        return min(1.0, self.hunger / PERF_COMFORT, self.thirst / PERF_COMFORT,
+                   self.sleep_need / PERF_COMFORT)
+
+    def _advance(self, minutes, act, km=0.0):
+        done = 0.0
+        remaining = float(minutes)
+        while remaining > 1e-9 and self.alive:
+            dt = min(TICK, remaining)
+            self._tick(dt, act, km * dt / minutes if minutes else 0.0)
+            remaining -= dt
+            done += dt
+        self.minutes_by[act] += done
+        return done
+
+    def _tick(self, dt, act, km):
+        # 1. Physik/Welt: Zeit, Laerm
+        self.t += dt
+        self.noise *= 0.5 ** (dt / NOISE_HALF_MIN)
+        # 3. Biologie
+        f = dt / DAY
+        self.hunger -= HUNGER_LOSS_PER_DAY * f
+        self.thirst -= THIRST_LOSS_PER_DAY * f + THIRST_ACTIVITY_PER_KM * km
+        if act == "sleep":
+            self.sleep_need += SLEEP_RECOVERY_PER_DAY * f
+        else:
+            self.sleep_need -= SLEEP_LOSS_PER_DAY * f
+        self.hunger = min(1.0, max(0.0, self.hunger))
+        self.thirst = min(1.0, max(0.0, self.thirst))
+        self.sleep_need = min(1.0, max(0.0, self.sleep_need))
+        if self.hunger > 0.3 and self.thirst > 0.3:
+            self.hp = min(1.0, self.hp + HP_REGEN_PER_DAY * f)
+        # 5. Interrupts: Begegnung durch Laerm (nur ausserhalb von Schlaf-Ruhe)
+        if self.noise > 0.01 and self.rng_enc.random() < min(0.5, NOISE_ENC_K * self.noise * dt / TICK):
+            self._encounter("noise")
+        # Sterbe-Check
+        if self.hp <= 0:
+            self._die("injury")
+            return
+        perf = self._perf()
+        if perf < CRIT_PERF:
+            p_day = 1.0 - math.exp(-DEATH_K * (CRIT_PERF - perf))
+            p_tick = 1.0 - (1.0 - p_day) ** (dt / DAY)
+            if self.rng_death.random() < p_tick:
+                need = min((self.thirst, "thirst"), (self.hunger, "hunger"),
+                           (self.sleep_need, "exhaustion"))[1]
+                self._die(need)
+
+    def _die(self, cause):
+        self.alive = False
+        self.cause = cause
+        self.death_t = self.t
+
+    def _encounter(self, why):
+        self.hp -= ENC_HP
+        self.noise *= 0.5
+        self.stats["encounters"] += 1
+        self.stats["encounter_" + why] += 1
+
+    # ------------------------------------------------------------------ Hilfen
+    def _fail(self, prim, args, reason):
+        self.log.append((self.t, prim, args, False))
+        self.stats["rejected"] += 1
+        return Result(False, 0.0, reason)
+
+    def _ok(self, prim, args, minutes, **info):
+        self._sweep()
+        self.audit()
+        self.log.append((self.t, prim, args, True))
+        return Result(True, minutes, "", **info)
+
+    def _stack(self, item, qty, q=1.0, t=None, cold=False):
+        return {"item": item, "qty": int(qty), "q": q, "t": self.t if t is None else t,
+                "cold": cold}
+
+    def _add_inv(self, st):
+        self.inv.append(st)
+
+    def _take_from(self, lst, item, qty, eat_order=False):
+        """Entnimmt qty Stueck item aus Stack-Liste; Rueckgabe Stacks. Standard: beste Qualitaet
+        zuerst; eat_order: aelteste noch genussfaehige (q >= 0,5) zuerst, Verdorbenes zuletzt."""
+        taken = []
+        need = qty
+        key = (lambda s: (s["q"] < 0.5, s["q"])) if eat_order else (lambda s: -s["q"])
+        for s in sorted([s for s in lst if s["item"] == item], key=key):
+            if need <= 0:
+                break
+            n = min(need, s["qty"])
+            part = dict(s)
+            part["qty"] = n
+            taken.append(part)
+            s["qty"] -= n
+            need -= n
+        lst[:] = [s for s in lst if s["qty"] > 0]
+        return taken
+
+    # ------------------------------------------------------------------ Grundbaustein: move
+    def move(self, target):
+        args = (target,)
+        if not self.alive:
+            return self._fail("move", args, "tot")
+        e = self.world.edges.get((self.pos, target))
+        if e is None:
+            return self._fail("move", args, f"{target} ist von {self.pos} nicht direkt erreichbar")
+        lk = e["lock"]
+        if lk and self.locks.get(lk) == "locked":
+            return self._fail("move", args, f"{LOCKS[lk]['name']} ist verschlossen")
+        slow = 1.0 + LOAD_SLOWDOWN * min(1.0, self.load() / max(1.0, self.capacity()))
+        minutes = e["minutes"] * slow
+        km = e["minutes"] * SPEED_M_MIN / 1000.0 * (1.0 if e["outside"] else 0.0)
+        self._advance(minutes, "walk", km)
+        if not self.alive:
+            return self._ok("move", args, minutes, died=True)
+        self.pos = target
+        self.visited.add(target)
+        if e["outside"]:
+            self.stats["street_trips"] += 1
+            if self.rng_enc.random() < STREET_RISK:
+                self._encounter("street")
+                if self.hp <= 0 and self.alive:
+                    self._die("injury")
+        return self._ok("move", args, minutes)
+
+    # ------------------------------------------------------------------ Grundbaustein: open
+    def _looted(self, cid):
+        n = self.world.nodes[self.world.containers[cid].node]
+        p = min(LOOT_MAX_SHARE, n.looted_base + n.looted_per_day * self.day())
+        if n.looted_base == 0 and n.looted_per_day == 0:
+            return False
+        return random.Random(f"{self.seed}|{cid}|looted").random() < p
+
+    def _generate(self, cid):
+        """Lazy: Inhalt deterministisch aus Seed + Behaelter-ID; Verfall bis jetzt."""
+        c = self.world.containers[cid]
+        r = random.Random(f"{self.seed}|{cid}|contents")
+        out = []
+        tag = c.tag
+        if tag not in IT.LOOT and tag.endswith("_stock"):
+            tag = tag[:-6] + "_shelf"      # Lagerware wie Regalware (wie worldgen.gen_contents)
+        for (item, lo, hi, p) in IT.LOOT.get(tag, IT.DEFAULT_LOOT):
+            if r.random() < p:
+                out.append((item, r.randint(lo, hi)))
+        if cid == self.world.key_container:
+            out.append(("cellar_key", 1))
+        if self._looted(cid):
+            out = []
+            self.stats["looted_containers"] += 1
+        stacks = []
+        for item, n in out:
+            stacks.append(self._stack(item, n, 1.0, 0.0, c.fridge))
+            self.ledger["source"][("lazy", item)] += n
+        for s in stacks:
+            self._decay_stack(s)
+        return stacks
+
+    def open(self, target):
+        args = (target,)
+        if not self.alive:
+            return self._fail("open", args, "tot")
+        if target.startswith("lock:"):
+            lid = target[5:]
+            if self.locks.get(lid) != "locked":
+                return self._fail("open", args, "nicht verschlossen")
+            key = LOCKS[lid].get("key") or {"cellar": "cellar_key", "garage": "house_key"}.get(lid)
+            if not key or self.count(key) < 1:
+                return self._fail("open", args, "dafuer fehlt der Schluessel")
+            if not self._at_lock(lid):
+                return self._fail("open", args, "nicht an dieser Tuer")
+            self._advance(0.5, "work")
+            self.locks[lid] = "open"
+            return self._ok("open", args, 0.5)
+        c = self.world.containers.get(target)
+        if c is None:
+            return self._fail("open", args, "unbekannter Behaelter")
+        if c.node != self.pos:
+            return self._fail("open", args, "Behaelter ist nicht hier")
+        if target in self.contents:
+            return self._fail("open", args, "bereits geoeffnet")
+        minutes = float(IT.OPEN_MIN.get(c.otype, IT.DEFAULT_OPEN_MIN))
+        self._advance(minutes, "search")
+        if not self.alive:
+            return self._ok("open", args, minutes, died=True)
+        self.contents[target] = self._generate(target)
+        self.stats["opened"] += 1
+        return self._ok("open", args, minutes,
+                        contents=[(s["item"], s["qty"], round(s["q"], 2))
+                                  for s in self.contents[target]])
+
+    # ------------------------------------------------------------------ Grundbaustein: take
+    def take(self, item, qty=1, src=None):
+        args = (item, qty, src)
+        if not self.alive:
+            return self._fail("take", args, "tot")
+        if qty < 1:
+            return self._fail("take", args, "Menge muss >= 1 sein")
+        if item == "tap_water":
+            return self._take_tap(qty)
+        self._sweep()
+        pools = []
+        if src in (None, "floor"):
+            pools.append(self.floors.setdefault(self.pos, []))
+        for cid in self.world.nodes[self.pos].containers:
+            if cid in self.contents and src in (None, cid):
+                pools.append(self.contents[cid])
+        avail = sum(s["qty"] for p in pools for s in p if s["item"] == item)
+        if avail < 1:
+            return self._fail("take", args, f"{item} ist hier nicht (geoeffnet) vorhanden")
+        if qty > avail:
+            return self._fail("take", args, f"nur {avail}x {item} vorhanden")
+        inf = IT.info(item)
+        newcap = self.capacity() + inf.get("cap", 0.0) * qty
+        if self.load() + inf["mass"] * qty > newcap + 1e-9:
+            fit = int(max(0.0, (newcap - self.load()) // inf["mass"]))
+            return self._fail("take", args,
+                              f"zu schwer: Traglast {self.load():.1f}/{newcap:.1f} kg, "
+                              f"hoechstens {fit}x moeglich")
+        need = qty
+        for p in pools:
+            if need <= 0:
+                break
+            n = min(need, sum(s["qty"] for s in p if s["item"] == item))
+            if n <= 0:
+                continue
+            for s in self._take_from(p, item, n):
+                s["cold"] = False
+                self._add_inv(s)
+            need -= n
+        minutes = 0.3 + 0.05 * qty
+        self._advance(minutes, "search")
+        return self._ok("take", args, minutes, mass=round(inf["mass"] * qty, 2))
+
+    def _take_tap(self, qty):
+        args = ("tap_water", qty, None)
+        if not self.world.nodes[self.pos].tap:
+            return self._fail("take", args, "hier ist kein Wasserhahn")
+        if self.water_pressure() <= WATER_TAP_MIN:
+            return self._fail("take", args, "Leitungswasser ist ausgefallen")
+        if self.count("empty_bottle") < qty:
+            return self._fail("take", args, "dafuer fehlen leere Flaschen")
+        inf = IT.info("tap_water_bottle")
+        if self.load() - IT.info("empty_bottle")["mass"] * qty + inf["mass"] * qty \
+                > self.capacity() + 1e-9:
+            return self._fail("take", args, "zu schwer")
+        minutes = 1.0 * qty
+        self._advance(minutes, "work")
+        if not self.alive:
+            return self._ok("take", args, minutes, died=True)
+        self._take_from(self.inv, "empty_bottle", qty)
+        self.ledger["sink"][("converted", "empty_bottle")] += qty
+        self._add_inv(self._stack("tap_water_bottle", qty))
+        self.ledger["source"][("tap", "tap_water_bottle")] += qty
+        self.stats["tap_filled"] += qty
+        return self._ok("take", args, minutes)
+
+    # ------------------------------------------------------------------ Grundbaustein: drop
+    def drop(self, item, qty=1):
+        args = (item, qty)
+        if not self.alive:
+            return self._fail("drop", args, "tot")
+        if self.count(item) < qty or qty < 1:
+            return self._fail("drop", args, f"nicht genug {item} im Gepaeck")
+        self._sweep()
+        for s in self._take_from(self.inv, item, qty):
+            self.floors.setdefault(self.pos, []).append(s)
+        minutes = 0.1 + 0.02 * qty
+        self._advance(minutes, "work")
+        return self._ok("drop", args, minutes)
+
+    # ------------------------------------------------------------------ Grundbaustein: force
+    def _lock_nodes(self, lid):
+        return sorted({b for (a, b), e in self.world.edges.items() if e["lock"] == lid
+                       and self._guarded(lid, b)})
+
+    def _guarded(self, lid, node):
+        # das Schloss "gehoert" dem Zielknoten: bei Hub-Kanten dem Gebaeude-Knoten
+        return node == {"cellar": "cellar", "garage": "garage", "n1_door": "n1",
+                        "n2_door": "n2", "super_door": "super", "pharm_door": "pharm"}[lid]
+
+    def _at_lock(self, lid):
+        tgt = self._lock_nodes(lid)
+        if not tgt:
+            return False
+        return any((self.pos, t) in self.world.edges for t in tgt)
+
+    def force(self, access, tool=None):
+        args = (access, tool)
+        if not self.alive:
+            return self._fail("force", args, "tot")
+        lk = LOCKS.get(access)
+        if lk is None or access not in self.locks:
+            return self._fail("force", args, "unbekannter Zugang")
+        if self.locks[access] != "locked":
+            return self._fail("force", args, "nicht verschlossen")
+        if not self._at_lock(access):
+            return self._fail("force", args, "nicht an dieser Tuer")
+        if tool is None:
+            if not lk["bare"]:
+                return self._fail("force", args, "ohne Werkzeug nicht aufzubrechen")
+            minutes, noise, inj = lk["min_bare"], lk["noise_bare"], lk["injury_bare"]
+        else:
+            power = IT.info(tool).get("force", 0.0)
+            if self.count(tool) < 1 or power <= 0:
+                return self._fail("force", args, f"{tool} nicht im Gepaeck oder kein Werkzeug")
+            if power < lk["difficulty"]:
+                return self._fail("force", args, f"{tool} ist zu schwach "
+                                  f"({power} < {lk['difficulty']})")
+            minutes, noise, inj = lk["min_tool"], lk["noise_tool"], 0.0
+        self._advance(minutes, "work")
+        if not self.alive:
+            return self._ok("force", args, minutes, died=True)
+        self.locks[access] = "broken"
+        self.noise += noise
+        self.noise_total += noise
+        self.stats["forced"] += 1
+        if tool is None:
+            self.stats["forced_bare"] += 1
+        injured = False
+        if inj and self.rng_force.random() < inj:
+            self.hp -= 0.2
+            injured = True
+            self.stats["injuries"] += 1
+            if self.hp <= 0:
+                self._die("injury")
+        if lk["home"]:
+            self.home_insecure = True
+        return self._ok("force", args, minutes, noise=noise, injured=injured)
+
+    # ------------------------------------------------------------------ Grundbaustein: consume
+    def _can_cook(self):
+        if self.world.nodes[self.pos].rtype == "kueche" and self.power_ok():
+            return "stove"
+        if self.count("camping_stove") and self.count("gas_cartridge"):
+            return "camping"
+        return None
+
+    def consume(self, item, qty=1):
+        args = (item, qty)
+        if not self.alive:
+            return self._fail("consume", args, "tot")
+        if qty < 1:
+            return self._fail("consume", args, "Menge muss >= 1 sein")
+        if item == "tap_water":
+            if not self.tap_ok():
+                return self._fail("consume", args, "kein funktionierender Wasserhahn hier")
+            if self.thirst >= 0.95:
+                return self._fail("consume", args, "kein Durst")
+            minutes = 1.0 * qty
+            self._advance(minutes, "rest")
+            if self.alive:
+                self.thirst = min(1.0, self.thirst + qty * IT.THIRST_PER_LITER)
+                self.ledger["source"][("tap", "tap_water")] += qty
+                self.ledger["sink"][("consumed", "tap_water")] += qty
+            return self._ok("consume", args, minutes)
+        self._sweep()
+        inf = IT.info(item)
+        food = inf.get("kcal", 0) > 0
+        drink = inf.get("water", 0) > 0
+        heal = inf.get("heal", 0) > 0
+        if not (food or drink or heal):
+            return self._fail("consume", args, f"{item} ist nicht verbrauchbar")
+        if self.count(item) < qty:
+            return self._fail("consume", args, f"nicht genug {item} im Gepaeck")
+        if not heal:
+            wants = (food and self.hunger < 0.95) or (drink and self.thirst < 0.95)
+            if not wants:
+                return self._fail("consume", args, "kein Bedarf (satt/nicht durstig)")
+        gas = None
+        if inf.get("cook"):
+            gas = self._can_cook()
+            if gas is None:
+                return self._fail("consume", args, "kein Herd/Strom: roh nicht essbar")
+        minutes = (4.0 + 2.0 * qty) if food else (1.0 + qty if drink else 2.0)
+        self._advance(minutes, "rest")
+        if not self.alive:
+            return self._ok("consume", args, minutes, died=True)
+        taken = self._take_from(self.inv, item, qty, eat_order=True)
+        for s in taken:
+            q = s["q"]
+            n = s["qty"]
+            self.hunger = min(1.0, self.hunger + n * inf.get("kcal", 0) * (0.5 + 0.5 * q)
+                              / IT.KCAL_PER_HUNGER)
+            self.thirst = min(1.0, self.thirst + n * inf.get("water", 0) * IT.THIRST_PER_LITER)
+            if q < 0.5 and (food or drink):
+                self.hp -= (0.5 - q) * 0.4 * n
+                self.stats["sick_meals"] += n
+            self.hp = min(1.0, self.hp + n * inf.get("heal", 0))
+        self.ledger["sink"][("consumed", item)] += qty
+        if inf.get("by"):
+            self._add_inv(self._stack(inf["by"], qty))
+            self.ledger["source"][("byproduct", inf["by"])] += qty
+        if gas == "camping":
+            self._take_from(self.inv, "gas_cartridge", 1)
+            self.ledger["sink"][("consumed", "gas_cartridge")] += 1
+        if self.hp <= 0:
+            self._die("sickness")
+        return self._ok("consume", args, minutes)
+
+    # ------------------------------------------------------------------ Grundbaustein: wait/sleep
+    def wait(self, minutes):
+        args = (minutes,)
+        if not self.alive:
+            return self._fail("wait", args, "tot")
+        if not (1 <= minutes <= C.WAIT_MAX_MINUTES):
+            return self._fail("wait", args, f"Wartezeit muss 1..{C.WAIT_MAX_MINUTES} min sein")
+        self._advance(minutes, "wait")
+        return self._ok("wait", args, minutes)
+
+    def sleep(self):
+        args = ()
+        if not self.alive:
+            return self._fail("sleep", args, "tot")
+        if self.sleep_need >= 0.9:
+            return self._fail("sleep", args, "nicht muede genug")
+        minutes = min(float(C.SLEEP_MAX_MINUTES),
+                      (SLEEP_TARGET - self.sleep_need) / SLEEP_RECOVERY_PER_DAY * DAY)
+        self._advance(minutes, "sleep")
+        if self.alive and self.home_insecure and \
+                self.rng_enc.random() < HOME_INSECURE_NIGHT_RISK:
+            self._encounter("break_in")
+            if self.hp <= 0:
+                self._die("injury")
+        return self._ok("sleep", args, minutes)
+
+    # ------------------------------------------------------------------ Erhaltung
+    def _counts(self):
+        c = Counter()
+        for s in self.inv:
+            c[s["item"]] += s["qty"]
+        for lst in self.floors.values():
+            for s in lst:
+                c[s["item"]] += s["qty"]
+        for lst in self.contents.values():
+            for s in lst:
+                c[s["item"]] += s["qty"]
+        return c
+
+    def audit(self):
+        """Bilanz: Bestand == Quellen - Senken je Gegenstand; Werte im gueltigen Bereich."""
+        have = self._counts()
+        items = set(have) | {k[1] for k in self.ledger["source"]} | \
+            {k[1] for k in self.ledger["sink"]}
+        for it in sorted(items):
+            if it in ("tap_water",):
+                continue
+            src = sum(v for (k, i), v in self.ledger["source"].items() if i == it)
+            snk = sum(v for (k, i), v in self.ledger["sink"].items() if i == it)
+            if have.get(it, 0) != src - snk:
+                raise LedgerError(f"Bilanz verletzt fuer {it}: Bestand {have.get(it, 0)} "
+                                  f"!= Quellen {src} - Senken {snk}")
+        for s in self.inv:
+            if s["qty"] < 1:
+                raise LedgerError("leerer Stack im Inventar")
+        if self.load() > self.capacity() + 1e-6:
+            raise LedgerError(f"Traglast {self.load():.2f} > {self.capacity():.2f}")
+        for v in (self.hunger, self.thirst, self.sleep_need):
+            if not (-1e-9 <= v <= 1 + 1e-9):
+                raise LedgerError("Beduerfniswert ausserhalb 0..1")
+        return True
+
+    # ------------------------------------------------------------------ options
+    def options(self):
+        """Moegliche Grundbausteine mit vorhergesagten Kosten/Folgen (ohne etwas zu aendern)."""
+        out = []
+        if not self.alive:
+            return out
+        w = self.world
+        slow = 1.0 + LOAD_SLOWDOWN * min(1.0, self.load() / max(1.0, self.capacity()))
+        for nb in w.adj[self.pos]:
+            e = w.edges[(self.pos, nb)]
+            lk = e["lock"]
+            if lk and self.locks.get(lk) == "locked":
+                continue
+            risk = STREET_RISK if e["outside"] else 0.0
+            out.append(dict(prim="move", args=(nb,), minutes=round(e["minutes"] * slow, 2),
+                            note=f"nach {w.nodes[nb].name}"
+                                 + (f", Begegnungsrisiko {risk:.0%}" if risk else "")))
+        for cid in w.nodes[self.pos].containers:
+            if cid not in self.contents:
+                c = w.containers[cid]
+                out.append(dict(prim="open", args=(cid,),
+                                minutes=float(IT.OPEN_MIN.get(c.otype, IT.DEFAULT_OPEN_MIN)),
+                                note=f"{c.label} durchsuchen"))
+        seen = {}
+        for src, s in self.visible_here():
+            seen.setdefault(s["item"], 0)
+            seen[s["item"]] += s["qty"]
+        for it, n in sorted(seen.items()):
+            m = IT.info(it)["mass"]
+            fits = self.load() + m <= self.capacity() + IT.info(it).get("cap", 0.0) + 1e-9
+            out.append(dict(prim="take", args=(it, 1), minutes=0.35,
+                            note=f"{n}x {it} hier, {m} kg je Stueck"
+                                 + ("" if fits else " (zu schwer)")))
+        if w.nodes[self.pos].tap and self.water_pressure() > WATER_TAP_MIN:
+            out.append(dict(prim="consume", args=("tap_water", 1), minutes=1.0,
+                            note="trinken (Leitungswasser, noch verfuegbar)"))
+            if self.count("empty_bottle"):
+                out.append(dict(prim="take", args=("tap_water", 1), minutes=1.0,
+                                note="leere Flasche am Hahn fuellen"))
+        for it in sorted({s["item"] for s in self.inv}):
+            inf = IT.info(it)
+            if inf.get("kcal") or inf.get("water") or inf.get("heal"):
+                eff = []
+                if inf.get("kcal"):
+                    eff.append(f"+{inf['kcal'] / IT.KCAL_PER_HUNGER:.2f} Hunger")
+                if inf.get("water"):
+                    eff.append(f"+{inf['water'] * IT.THIRST_PER_LITER:.2f} Durst")
+                if inf.get("heal"):
+                    eff.append(f"+{inf['heal']:.2f} HP")
+                note = ", ".join(eff) + (" (braucht Herd)" if inf.get("cook") else "")
+                out.append(dict(prim="consume", args=(it, 1), minutes=6.0, note=note))
+            out.append(dict(prim="drop", args=(it, 1), minutes=0.12,
+                            note=f"{it} ablegen ({inf['mass']} kg)"))
+        for lid, st in sorted(self.locks.items()):
+            if st != "locked" or not self._at_lock(lid):
+                continue
+            lk = LOCKS[lid]
+            key = {"cellar": "cellar_key", "garage": "house_key"}.get(lid)
+            if key and self.count(key):
+                out.append(dict(prim="open", args=("lock:" + lid,), minutes=0.5,
+                                note=f"{lk['name']} aufschliessen"))
+            tool = self.best_tool()
+            if tool and IT.info(tool)["force"] >= lk["difficulty"]:
+                out.append(dict(prim="force", args=(lid, tool), minutes=lk["min_tool"],
+                                note=f"{lk['name']} aufbrechen, Laerm {lk['noise_tool']}"
+                                     + (", Tuer danach kaputt" if lk["home"] else "")))
+            if lk["bare"]:
+                out.append(dict(prim="force", args=(lid, None), minutes=lk["min_bare"],
+                                note=f"{lk['name']} aufbrechen ohne Werkzeug, Laerm "
+                                     f"{lk['noise_bare']}, {lk['injury_bare']:.0%} Verletzung"
+                                     + (", Tuer danach kaputt" if lk["home"] else "")))
+        out.append(dict(prim="wait", args=(60,), minutes=60, note="eine Stunde warten"))
+        if self.sleep_need < 0.9:
+            mins = (SLEEP_TARGET - self.sleep_need) / SLEEP_RECOVERY_PER_DAY * DAY
+            out.append(dict(prim="sleep", args=(), minutes=round(min(mins, 720), 0),
+                            note="schlafen" + (" (Haus unsicher)" if self.home_insecure else "")))
+        return out
+
+    # ------------------------------------------------------------------ Auswertung
+    def reserve_days(self):
+        """Tage, die Vorrat im Gepaeck + aktuelle Saettigung reichen (min aus Essen/Trinken)."""
+        food = self.hunger * IT.KCAL_PER_HUNGER
+        water = 0.0
+        for s in self.inv:
+            inf = IT.info(s["item"])
+            food += s["qty"] * inf.get("kcal", 0.0) * (0.5 + 0.5 * s["q"])
+            water += s["qty"] * inf.get("water", 0.0)
+        food_days = food / 2000.0
+        water_days = self.thirst / THIRST_LOSS_PER_DAY + water / 2.45
+        return max(0.0, min(food_days, water_days))
+
+    def summary(self):
+        days = min(self.t, self.max_t) / DAY if self.alive else self.death_t / DAY
+        return dict(seed=self.seed, alive=self.alive, days=min(days, float(DAYS_TOTAL)),
+                    cause=self.cause or "-", opened=self.stats["opened"],
+                    active_min=self.minutes_by["walk"] + self.minutes_by["search"]
+                    + self.minutes_by["work"],
+                    minutes=dict(self.minutes_by), noise=round(self.noise_total, 1),
+                    reserve=round(self.reserve_days(), 2), hp=round(max(0.0, self.hp), 2),
+                    stats=dict(self.stats), t=self.t)

@@ -1,0 +1,127 @@
+# Haus-Bot-Test – Ergebnis (Issue #57)
+
+Frage: Erzeugt ein Haus aus dem Generator (#55/#56) **echte Abwägungen**, oder ist
+„alles durchsuchen, dann warten“ immer die beste Linie?
+
+Reproduzieren: `python -m proto.housesim --seeds 20` (Seeds 1–20, ca. 30 s; `-v` zeigt je Lauf
+eine Zeile mit Todesursache und Entscheidungs-Erklärung). Code: `proto/housesim/`.
+
+## Aufbau (kurz)
+
+- **Welt als Graph**: Räume des Starthauses (aus `proto.worldgen`, Seed) sind Knoten, Türen
+  Kanten (Gehzeit aus Weglänge Raummitte–Tür–Raummitte bei 83 m/min, v1). Dazu Keller
+  (immer, abgeschlossen), Garage (in ca. 60 % der Seeds, abgeschlossen), 2 Nachbarhäuser,
+  Supermarkt, Apotheke als grobe Knoten. Reisezeit zwischen den Außenknoten = A*-Weglänge auf
+  dem echten 800×800-Raster mit 2×2-Figur (`proto.worldgen.nav`). Behälter und ihre
+  Loot-Tags kommen aus dem Generator; Inhalte entstehen **lazy beim ersten Öffnen**
+  (`Random(seed|container-id)`), Verfall wird bis zu diesem Zeitpunkt angewendet.
+- **Grundbausteine** (einzige Zustandsänderer): `move, open, take, drop, force, consume, wait,
+  sleep`, je mit Ergebnis, Zeitkosten und Ablehnungsgrund; `options(state)` listet sie mit
+  vorhergesagten Kosten/Folgen. Nach **jeder** Aktion läuft `audit()` (Bestand == Quellen −
+  Senken je Gegenstand; Quellen: `lazy`, `tap`, `byproduct`; Senken: `consumed`, `spoiled`,
+  `converted`).
+- **Bots** (≥ 5, nur Grundbausteine): `open_all_then_wait`, `kitchen_and_cellar_then_shop`,
+  `force_garage_for_tools`, `cautious_no_force`, `early_supermarket_run`, `hoarder_everything`,
+  `planner_balanced`. Alle teilen eine kleine Autopilot-Routine (essen/trinken/schlafen bei
+  Bedarf); unterschiedlich ist, **was sie beschaffen und riskieren**.
+
+## Ergebnis (20 Seeds, Woche = 7 Tage)
+
+| Strategie | überlebt 7 d | Ø Tage | Ø Reserve (Tage) | Ø geöffnet | Ø aktive Min. | Ø Lärm | Haupt-Todesursache |
+|---|---|---|---|---|---|---|---|
+| open_all_then_wait | 0/20 | 4,56 | 0,02 | 9,4 | 41 | 0,0 | Durst 10, Hunger 10 |
+| kitchen_and_cellar_then_shop | 16/20 | 6,90 | 0,47 | 30,9 | 197 | 6,8 | Hunger 3, Durst 1 |
+| force_garage_for_tools | 14/20 | 6,87 | 0,73 | 46,2 | 275 | 13,8 | Durst 3, Hunger 3 |
+| cautious_no_force | 9/20 | 6,21 | 0,61 | 28,0 | 131 | 0,0 | Hunger 8, Durst 3 |
+| early_supermarket_run | 6/20 | 6,16 | 0,01 | 26,9 | 170 | 9,0 | Durst 14 |
+| hoarder_everything | 7/20 | 6,05 | 0,36 | 30,9 | 200 | 7,3 | Hunger 7, Durst 6 |
+| planner_balanced | 18/20 | 6,98 | 1,14 | 38,8 | 229 | 6,5 | Durst 1, Hunger 1 |
+
+„aktive Min.“ = Gehen + Suchen + Aufbrechen/Füllen (ohne Warten/Schlafen). Bestwert je Seed
+(Score = Überlebenstage, dann Reserve, dann HP; Gleichstand zählt für alle):
+planner_balanced 14/20, kitchen_and_cellar_then_shop 8/20, cautious_no_force 7/20,
+early_supermarket_run 4/20, force_garage_for_tools 4/20, hoarder_everything 3/20,
+open_all_then_wait 0/20. Alleiniger Sieger auf 11/20 Seeds.
+
+## Gate
+
+**Formal bestanden**: keine Strategie ist auf jeder Seed ≥ allen anderen (dominierend:
+keine), und die passive Linie `open_all_then_wait` ist **nie** gut – sie stirbt auf allen
+20 Seeds (Tag 3,0–7,0). Die Ausgänge hängen nachvollziehbar an Entscheidungen
+(Erklärung je Lauf mit `-v`):
+
+- Passiv: kein Wasservorrat vor dem Hahn-Ausfall (Tag 2,5–3,0) → Durst; oder Hunger, obwohl
+  teils 3.000–9.000 kcal Kochware im Gepäck liegen, die ohne Strom/Kocher nicht essbar ist.
+- `early_supermarket_run`: holt Vorrat, füllt aber vorher keine Flaschen am Hahn und hat zu wenig
+  Wasser → 14× Durst. Die Schulter-Aufbrüche kosten zusätzlich HP/Lärm.
+- `hoarder_everything`: trägt 4–9 kg Ballast (Bücher, Schuhe, Brettspiel), kann im Laden weniger
+  Nützliches einpacken.
+- `cautious_no_force`: besucht den Supermarkt nie (in 18/20 Seeds abgeschlossen) → 11/20 sterben
+  an Hunger/Durst, bleibt aber lärm- und verletzungsfrei.
+- `planner_balanced`: Flaschen füllen, Keller mit Schlüssel/Werkzeug, ein Einkauf am Tag 1 vor
+  dem Hahn-Ausfall, bei Bedarf zweiter Gang.
+
+### Ehrliche Einschränkungen des Bestehens
+
+1. **Es gibt einen fast dominierenden Plan.** `planner_balanced` ist auf 18/20 Seeds am Leben und
+   auf 14/20 (mit-)best. Der Rest der Seeds geht an andere Linien (meist wenn der Planer
+   auf eine arme Seed mit leerem Laden trifft). Das ist keine Dominanz, aber nah dran: die
+   „richtige“ Reihenfolge (Wasser horten → Werkzeug/Schlüssel → Einkauf vor Tag 2) ist
+   ziemlich eindeutig.
+2. **Fehlender Druck – Distanz/Zeit.** Der Supermarkt liegt in diesem 200×200-m-Gebiet im
+   Mittel nur ~1 Minute Fußweg entfernt (max. 1,5 min). Zeit kostet praktisch nur Suchen
+   (2–8 min je Behälter); die ganze Woche hat ~10.000 Minuten. Der Einkauf ist deshalb nicht
+   „teuer“, sondern nur durch Schloss, Lärm, 5 % Straßenrisiko und Traglast gebremst.
+3. **Lärm-Folgen sind schwach**: nur Begegnung = −0,25 HP (Wahrscheinlichkeit ∝ Lärm) und
+   erhöhtes Risiko beim Schlafen nach aufgebrochener Garagentür. Keine Plünderer, Diebstahl,
+   Belagerung. Deshalb ist „mit Werkzeug aufbrechen“ nur wenig riskanter als „nicht aufbrechen“.
+4. **Kein Druck aus Kälte/Nacht/Krankheit/Moral/Companion** (nicht im Prototyp). Für ein
+   überzeugenderes Gate wären als Nächstes sinnvoll: weiter entfernte/umkämpfte Läden
+   (Konkurrenz um Vorräte steigt mit der Zeit – hier nur über „bereits geplünderte Regale“),
+   echte Lärmfolgen (Besucher/Diebstahl) und Nachtgefahr.
+5. **Bots sind simpel.** Ein Teil der Ergebnisse spiegelt Bot-Schwächen (z. B. kocht keiner
+   vor dem Stromausfall vor, niemand nutzt Offenfeuer). Das Gate misst „gibt es Abwägungen“,
+   nicht „wie gut ist der beste mögliche Spieler“.
+
+## Parameter, die am meisten zählen
+
+| Parameter | Wert | Quelle |
+|---|---|---|
+| Hunger/Durst/Schlaf pro Tag | 0,33 / 0,55 / 0,66 | v1 `constants.py` (direkt importiert) |
+| Sterbemodell | `1−exp(−3,5·(0,2−Leistung))` je Tag | v1 `DEATH_K`, `CRIT_PERFORMANCE` |
+| Strom-Aus / Wasser-Aus | Tag 1,0–3,0 / 2,4–3,0 je Seed (Wasser hält bis 1,5) | v1 `INFRA_*` |
+| Verderb ohne Kühlung | Halbwertszeit ÷ 2,5; Kühlschrank-Inhalt „kalt“ bis Strom < 25 % | v1 `SPOILAGE_WARM_FACTOR` |
+| Tragelast | 15 kg, Rucksack +10 kg; Gehtempo −50 % bei voller Last | Issue (15–25 kg); Faktor Prototyp |
+| Hausvorrat | Ø 5.400 kcal im Erdgeschoss (≈ 2,7 Tage), Keller Ø +3.900 kcal | kalibriert (s. u.) |
+| Wasser | Hausvorrat ≈ 1–2 l Flaschen + Hahn bis Tag 2,5–3; 1 l = 0,22 Durst | v1 (35 ml/kg·70 kg) |
+| Kochware (Nudeln, Reis, Mehl, Öl) | nur mit Strom in der Küche oder Campingkocher + Gaskartusche | Prototyp-Annahme |
+| Straßenrisiko / Lärm-Begegnung | 5 % je Außenweg / `0,0006·Lärm` je 10 min | Prototyp-Annahme |
+| Aufbrechen ohne Werkzeug | 15 min, Lärm 5–7, 25 % Verletzung (−0,2 HP); Apotheke nur mit Brecheisen | Prototyp-Annahme |
+| Läden bereits geplündert | Supermarkt 30 % + 12 %/Tag der Regale leer (deterministisch je Behälter) | Prototyp-Annahme |
+
+Die **Kochware-Regel** ist der wirkungsstärkste Einzelhebel: viele Hunger-Tode passieren mit
+vollem Rucksack aus Nudeln/Reis. Realistisch wäre Offenfeuer als Rückfall; das fehlt (bewusst,
+ein Entscheidungshebel mehr würde das Ergebnis in Richtung „Planer gewinnt“ schieben).
+
+## Kleine Korrekturen während der Entwicklung (dokumentiert)
+
+- Erste Loot-Tabellen waren 2–4× zu großzügig (Haus + Keller 12.000–37.000 kcal). Auf
+  „Hausvorrat ≈ 2–3 Tage“ kalibriert (Ø 5.400 kcal Erdgeschoss), **bevor** Ergebnisse
+  ausgewertet wurden.
+- `cooking_oil` ist nur gekocht verwendbar (roh 7.000 kcal/Stück war unrealistisch dicht).
+- Lagerware (`*_stock`) wird wie Regalware gelost (wie `worldgen.gen_contents`); vorher fiel sie
+  auf „Karton“ zurück.
+- Bot-Fehler korrigiert: Kochware zählte als Vorrat; Läden wurden Behälter für Behälter
+  halb leer gepackt statt erst zu sichten (jetzt zweiphasig); Nachschub-Gang ignorierte
+  bereits durchsuchte Läden. Diese Änderungen betreffen alle Bots gleichermaßen und
+  wurden nicht auf das Gate hin getunt (der Ausgang „passiv 0/20“ war von Anfang an so).
+
+## Bekannte Grenzen
+
+- Räume sind Knoten (kein Raster-Weg im Haus); Innen-Gehzeit ist sehr klein (0,1–0,5 min).
+- Nachbarhäuser/Läden sind grobe Knoten: Behälter ohne Räume, Reise nur über den Hub „Vor dem
+  Haus“ (Paar-Kanten mit A*-Zeit).
+- Keller/Garage sind synthetisch (der Generator erzeugt sie nicht).
+- Kein Tag/Nacht, kein Wetter, keine Krankheit außer Verderb, keine Tiere, kein Companion.
+- Ein Seed-Satz (1–20); Ergebnisse sind je Strategie+Seed exakt reproduzierbar, aber
+  Todeswürfe (`Random(seed|death)`) machen einzelne Ausgänge knappe Grenzfälle.
