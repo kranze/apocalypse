@@ -57,7 +57,7 @@ GAP_KINDS = ("item", "source", "effect", "state", "unclear")
 MAX_TEXT = 600
 
 from . import pets as PETS  # noqa: E402
-from .names import DE_ITEM, DE_OTYPE, de_text  # noqa: E402,F401  (deutsche Bezeichnungen)
+from .names import DE_ITEM, DE_OTYPE, de, de_text  # noqa: E402,F401  (deutsche Bezeichnungen)
 
 
 # ------------------------------------------------------------------ Zustandsauszug
@@ -121,10 +121,17 @@ def state_excerpt(sim: Sim, max_options=40, registry=None):
     for src, s in sim.visible_here():
         k = (s["item"], src)
         vis[k] = vis.get(k, 0) + s["qty"]
-    visible = [{"item": i, "de": DE_ITEM.get(i, i), "qty": q, "src": src,
+    visible = [{"item": i, "de": _dename(i), "qty": q, "src": src,
                 "perishable": bool(IT.info(i).get("hl"))} for (i, src), q in sorted(vis.items())]
-    inv = [{"item": i, "de": DE_ITEM.get(i, i), "qty": q, "kg_each": IT.info(i)["mass"]}
+    inv = [{"item": i, "de": _dename(i), "qty": q, "kg_each": IT.info(i)["mass"]}
            for i, q in sim.inv_counts().items()]
+    # Objekt-DB (#74): der Uebersetzer bekommt NUR Kandidaten (Inventar + Sichtbares) mit
+    # Faehigkeiten, nie die ganze DB
+    db_items = sorted({e["item"] for e in visible + inv if e["item"] not in IT.ITEMS})
+    for e in visible + inv:
+        if e["item"] in db_items:
+            e["verbs"] = {v: round(x, 2) for v, x in sorted(
+                IT.verbs(e["item"]).items(), key=lambda kv: -kv[1])[:4]}
     hk = sim.home_knowledge()
     home_knowledge = {
         "basement_key": ("am Schluesselbund" if hk["cellar_key"] == "am Schluesselbund"
@@ -153,7 +160,7 @@ def state_excerpt(sim: Sim, max_options=40, registry=None):
         "worn": [s["item"] for s in sim.personal if s.get("worn")],
         "visible_items": visible, "inventory": inv,
         "load_kg": round(sim.load(), 1), "capacity_kg": round(sim.capacity(), 1),
-        "personal": [{"item": s["item"], "de": DE_ITEM.get(s["item"], s["item"])}
+        "personal": [{"item": s["item"], "de": _dename(s["item"])}
                      for s in sim.personal],
         "phone_with_you": sim.phone_reachable(),
         "contacts": SRC.contacts(sim),
@@ -396,6 +403,10 @@ IDEAS_TOOL = {
 }
 
 
+def _dename(i):
+    return DE_ITEM[i] if i in DE_ITEM else de(i)
+
+
 def catalog_text():
     return ", ".join(f"{k} ({DE_ITEM.get(k, k)})" for k in sorted(IT.ITEMS))
 
@@ -604,7 +615,7 @@ def _focus(v, ids):
         return ("lock", v)
     if v in ids["containers"]:
         return ("container", v)
-    if v in IT.ITEMS:
+    if IT.is_item(v):
         return ("item", v)
     return None
 
@@ -764,7 +775,10 @@ class RulePlanner:
                     steps.append(dict(prim="take", item=k, qty=1))
                     break
             else:
-                steps.append(dict(prim="take", item=m.group(1), qty=1))
+                w4 = m.group(1)[:4].lower()
+                db = next((e["item"] for e in excerpt.get("visible_items", [])
+                           if e["item"] not in IT.ITEMS and w4 in e["de"].lower()), None)
+                steps.append(dict(prim="take", item=db or m.group(1), qty=1))
         known = {a["id"] for a in excerpt.get("actions", [])}
         if not steps and "reply_social" in known:
             m = re.search(r"antworte\w*\s+(?:an |auf )?(\w+)", t)

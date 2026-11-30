@@ -42,7 +42,7 @@ MAX_PARAMS, MAX_CONDITIONS, MAX_EFFECTS, MAX_OUTCOMES, MAX_MODIFIERS = 5, 8, 12,
 MAX_ACTION_MIN = 240
 RESOURCES = ("phone_battery", "hunger", "thirst", "sleep", "health", "power", "water")
 OBJECT_CLASSES_COND = ("door", "corpse", "window", "pet", "moebel", "hahn")
-AFFORDANCES = ("force", "stove", "cover")
+AFFORDANCES = ("force", "stove", "cover", "contain_liquid", "dig")
 
 
 # ------------------------------------------------------------------ Validierung
@@ -199,7 +199,7 @@ def _check_condition(c, decl):
         return [f"bedingungen: unbekannte Art {a!r}"]
     if set(c) - spec[a]:
         return [f"bedingungen.{a}: unbekannte Felder {sorted(set(c) - spec[a])}"]
-    if a == "hat_item" and (c.get("item") not in IT.ITEMS and not FX.is_ref(c.get("item"))):
+    if a == "hat_item" and (not IT.is_item(c.get("item")) and not FX.is_ref(c.get("item"))):
         return ["bedingungen.hat_item: Katalog-Gegenstand erforderlich"]
     if a == "hat_affordance" and c.get("affordance") not in AFFORDANCES:
         return [f"bedingungen.hat_affordance: affordance aus {AFFORDANCES}"]
@@ -322,7 +322,7 @@ def _bind(sim, d, args):
             if v is None and aff:
                 cands = sorted(s["item"] for s in sim.inv if IT.info(s["item"]).get(aff))
                 v = cands[0] if cands else None
-            if not isinstance(v, str) or v not in IT.ITEMS or sim.count(v) < 1:
+            if not isinstance(v, str) or not IT.is_item(v) or sim.count(v) < 1:
                 return None, (f"Parameter {name}: dafuer fehlt ein passender Gegenstand"
                               + (f" ({aff})" if aff else ""))
             if aff and not IT.info(v).get(aff):

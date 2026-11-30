@@ -25,6 +25,24 @@ const INDUSTRIAL = new Set(['electronics_factory', 'metal_works', 'car_repair', 
 
 type Fill = string | CanvasPattern;
 
+/** Raster, das ein Terrain zeichnet: die Welt oder ein gedrehter Frame (#76). */
+export interface TerrainLayer {
+  w: number;
+  h: number;
+  ground: Uint8Array;
+  struct: Uint8Array;
+  bld: Int16Array;
+}
+
+export interface TerrainOpts {
+  /** Frame: Chunk-Image (lokale Pixel x,y der linken oberen Ecke) in die Welt setzen/drehen. */
+  place?: (img: Phaser.GameObjects.Image, x: number, y: number) => void;
+  /** Praefix der Textur-Keys (eindeutig je Raster). */
+  keyPrefix?: string;
+  /** Statt dunklem Grund transparent lassen (Frame-Rand liegt ueber der Welt). */
+  transparent?: boolean;
+}
+
 interface Chunk {
   img: Phaser.GameObjects.Image;
   key: string;
@@ -42,11 +60,18 @@ export class Terrain {
   private avgCache = new Map<string, string>();
   private floorBuilding = new Map<number, string>();
 
+  private readonly layer: TerrainLayer;
+  private readonly prefix: string;
+
   constructor(
     private scene: Phaser.Scene,
     private world: World,
     private assets: AssetIndex,
+    layer?: TerrainLayer,
+    private opts: TerrainOpts = {},
   ) {
+    this.layer = layer ?? { w: world.n, h: world.n, ground: world.ground, struct: world.struct, bld: world.bld };
+    this.prefix = opts.keyPrefix ?? 'chunk';
     for (const b of world.json.buildings) {
       this.floorBuilding.set(
         b.id,
@@ -71,11 +96,11 @@ export class Terrain {
     const lod = Terrain.lodFor(zoom);
     this.lod = lod;
     const cw = CHUNK_TILES * 8; // Chunk-Breite in Weltpixeln
-    const nC = Math.ceil(this.world.n / CHUNK_TILES);
+    const nCx = Math.ceil(this.layer.w / CHUNK_TILES), nCy = Math.ceil(this.layer.h / CHUNK_TILES);
     const cx0 = Math.max(0, Math.floor(view.x / cw));
     const cy0 = Math.max(0, Math.floor(view.y / cw));
-    const cx1 = Math.min(nC - 1, Math.floor((view.x + view.w) / cw));
-    const cy1 = Math.min(nC - 1, Math.floor((view.y + view.h) / cw));
+    const cx1 = Math.min(nCx - 1, Math.floor((view.x + view.w) / cw));
+    const cy1 = Math.min(nCy - 1, Math.floor((view.y + view.h) / cw));
     const want = new Set<string>();
     for (let cy = cy0; cy <= cy1; cy++) {
       for (let cx = cx0; cx <= cx1; cx++) {
@@ -93,6 +118,38 @@ export class Terrain {
     for (const k of this.shown) if (!want.has(k)) this.chunks.get(k)?.img.setVisible(false);
     this.shown = want;
     this.evict();
+  }
+
+  /**
+   * Das ganze (kleine) Raster als EIN Bild in voller Aufloesung anlegen (Frames, #76). Einzelne
+   * Chunk-Bilder wurden gedreht teilweise unvollstaendig gezeichnet; ein Bild hat weder Naehte noch
+   * Luecken. Raster > 4096 px je Seite wuerden eine kleinere Aufloesung brauchen (Prototyp: 32 px/Kachel).
+   */
+  buildAll(): void {
+    const px = LOD_PX[0];
+    const nCx = Math.ceil(this.layer.w / CHUNK_TILES), nCy = Math.ceil(this.layer.h / CHUNK_TILES);
+    const cv = document.createElement('canvas');
+    cv.width = this.layer.w * px;
+    cv.height = this.layer.h * px;
+    const x = cv.getContext('2d')!;
+    for (let cy = 0; cy < nCy; cy++) {
+      for (let cx = 0; cx < nCx; cx++) {
+        const c = this.build(0, cx, cy);
+        x.drawImage(this.scene.textures.get(c.key).getSourceImage() as HTMLCanvasElement, (cx * CHUNK_TILES - PAD) * px, (cy * CHUNK_TILES - PAD) * px);
+        c.img.destroy();
+        this.scene.textures.remove(c.key);
+        this.bytes -= c.bytes;
+      }
+    }
+    const key = `${this.prefix}:whole`;
+    const tex = this.scene.textures.addCanvas(key, cv)!;
+    tex.setFilter(Phaser.Textures.FilterMode.LINEAR); // gedrehte Textur: lineare Filterung
+    const img = this.scene.add
+      .image(0, 0, key)
+      .setOrigin(0, 0)
+      .setDisplaySize(this.layer.w * 8, this.layer.h * 8)
+      .setDepth(0);
+    this.opts.place?.(img, 0, 0);
   }
 
   private evict(): void {
@@ -157,8 +214,8 @@ export class Terrain {
   // --- Chunk-Rendering ----------------------------------------------------------------------
 
   private build(lod: number, cx: number, cy: number): Chunk {
-    const w = this.world;
-    const n = w.n;
+    const w = this.layer;
+    const n = w.w;
     const px = LOD_PX[lod];
     const tiles = CHUNK_TILES + 2 * PAD;
     const size = tiles * px;
@@ -168,14 +225,16 @@ export class Terrain {
     const tx0 = cx * CHUNK_TILES - PAD;
     const ty0 = cy * CHUNK_TILES - PAD;
     ctx.imageSmoothingEnabled = lod < 2;
-    ctx.fillStyle = '#15171c';
-    ctx.fillRect(0, 0, size, size);
+    if (!this.opts.transparent) {
+      ctx.fillStyle = '#15171c';
+      ctx.fillRect(0, 0, size, size);
+    }
     ctx.setTransform(px, 0, 0, px, -tx0 * px, -ty0 * px); // Benutzerraum = Kachelkoordinaten
 
-    const gl = w.json.legend.ground;
-    const sl = w.json.legend.struct;
+    const gl = this.world.json.legend.ground;
+    const sl = this.world.json.legend.struct;
     const xa = Math.max(0, tx0), xb = Math.min(n, tx0 + tiles);
-    const ya = Math.max(0, ty0), yb = Math.min(n, ty0 + tiles);
+    const ya = Math.max(0, ty0), yb = Math.min(w.h, ty0 + tiles);
 
     // Boden: waagerechte Laeufe gleichen Stils zusammenfassen
     for (let y = ya; y < yb; y++) {
@@ -207,13 +266,16 @@ export class Terrain {
         }
         let x2 = x + 1;
         while (x2 < xb && w.struct[y * n + x2] === code) x2++;
-        ctx.fillStyle = this.style(ctx, 's', sl[code], lod);
-        ctx.fillRect(x, y, x2 - x, 1.02);
+        if (sl[code] !== 'frame') {
+          // 'frame' = Footprint-Maske unter einem gedrehten Grundstueck (#76): unsichtbar, der Frame zeichnet darueber
+          ctx.fillStyle = this.style(ctx, 's', sl[code], lod);
+          ctx.fillRect(x, y, x2 - x, 1.02);
+        }
         x = x2;
       }
     }
 
-    const key = `chunk:${lod}:${cx}:${cy}`;
+    const key = `${this.prefix}:${lod}:${cx}:${cy}`;
     this.scene.textures.addCanvas(key, cv);
     const world = (CHUNK_TILES + 2 * PAD) * 8;
     const img = this.scene.add
@@ -221,6 +283,7 @@ export class Terrain {
       .setOrigin(0, 0)
       .setDisplaySize(world, world)
       .setDepth(0);
+    this.opts.place?.(img, (cx * CHUNK_TILES - PAD) * 8, (cy * CHUNK_TILES - PAD) * 8);
     const bytes = size * size * 4;
     this.bytes += bytes;
     return { img, key, bytes, used: this.frame };

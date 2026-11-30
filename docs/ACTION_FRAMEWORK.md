@@ -432,3 +432,63 @@ Parameter `klasse: pet`); `set_state` auf Tiere ist nicht erlaubt (leere Zustand
 - **Integration #68/#69:** `sim.strength` kommt aus `profile.body["tragkraft_kg"] / 15` (ohne Profil
   1,0). `sim.known_members()` hält begrabene Familienmitglieder für die Chronik "bekannt".
 
+
+## Objekt-Datenbank im Sim-Kern (#74)
+
+Die DB `tools/objdb/runs/full/objects.json` (~9.700 Alltagsobjekte, Schema `tools/objdb/build_schema.py`)
+ist **Kanon-Daten**: Sie wird versioniert gelesen und nur über Sim-Kern-Funktionen genutzt
+(Eisernes Prinzip). Das LLM sieht nie die ganze DB, nur Kandidatenlisten.
+
+- **Lader** `proto/housesim/catalog.py`: prüft jeden Eintrag mit den harten Regeln aus
+  `tools/objdb/validate.py` (Dichte, Energiedichte, Brenner, 0-Maße ...) plus Kanon (Elterntyp, Verb,
+  Ort, Material), reservierter ID (`tap_water*`) und Pflichtfeldern. Fehlerhafte Einträge werden
+  **ausgeschlossen und protokolliert** (`Catalog.excluded`, Logger `housesim.catalog`), nie korrigiert.
+  Stand: 9.666 geladen, 31 ausgeschlossen (15 Dichte, 7 Energiedichte, 3 Brenner ohne Verbrauch,
+  2 reservierte ID, 4 ungültige ID). Kompakter Index als Pickle in `proto/housesim/.cache/`
+  (selbst-ignorierend, gültig solange Größe/mtime der Quelldatei und `LOADER_VERSION` gleich sind);
+  Laden mit Cache ~0,1 s. Indizes: `recs` (id), `by_parent`, `by_loc`, `by_verb`.
+- **Altkatalog**: die 71 Items aus `items.py` behalten IDs und Spielwerte. `catalog.LEGACY_MAP` ordnet
+  jedem einen DB-Eintrag zu (oder `None`: Schlüssel, Geld, Zeitung ...); Fähigkeiten kommen von dort
+  (`items.verbs(name)`), Masse/Heilwert/Kraft bleiben die handgepflegten (Balance, Regression).
+  Zugeordnete DB-Einträge werden **nicht zusätzlich gezogen** (der Grundstock deckt sie ab).
+- **Abgeleitete Spielwerte** (`catalog.derive_game`, geliefert von `items.info`): `food` -> `kcal`,
+  `water`, `hl` (= Haltbarkeit/2, ab 730 Tagen haltbar), `cook`; `medicine` -> `heal` (aus
+  `heal_wound/treat_illness/relieve_pain/disinfect`); `pry` -> `force = 3 x pry` (nur tragbare,
+  steife Werkzeuge 0,25-25 kg); `dig` ab 0,6; `cover` ab 0,5 (Textil/Leder/Plastik, Kante >= 0,5 m,
+  <= 6 kg); `contain_liquid` (dicht, 0,9-2,5 l, kein Nahrungsmittel) -> Gefäß; `carry_items` -> `cap`
+  (0,3 kg je Liter); Akku/Brennstoff -> Zustandsvariable `charge`/`fuel_level`/`fill_level`
+  (0..1, Stack-Feld `state`, wird beim Nehmen mitkopiert, Bilanz prüft den Bereich).
+- **Behälterinhalte** (`Sim._generate`): feste Loot-Tabellen bleiben der Grundstock; die DB ergänzt
+  aus `found_in`. Behälter(tag, zone) -> Ort (`catalog.SLOTS`): Küchenschrank/Arbeitsplatte ->
+  `home_kitchen`, Kühlschrank (nur Kühlware), Badschrank -> `home_bathroom`, Kleider-/Nachttisch ->
+  `home_bedroom`, Wohnzimmerregal/TV/Flur -> `home_living`, Keller -> `home_cellar`, Werkzeugkasten/
+  -truhe/Werkbank/Garagenregal -> `home_garage`, Supermarktregale/Kühltheke/Lager -> `supermarket`,
+  Apotheke -> `pharmacy` (nur Medizin/Hygiene). Je (Seed, Zone, Ort) wird EINMAL gezogen
+  (`count_per_location` als Erwartungswert: floor + Bruchteil-Wahrscheinlichkeit), jedes Objekt in
+  genau einen passenden Behälter gewichtet verteilt; Seed-deterministisch (`random.Random` aus
+  Seed|Zone|Ort). Spielbarkeit: Höchstzahl Stapel je Ort (70 Haus, 240 Supermarkt, 90 Apotheke; es
+  bleiben die spielrelevantesten nach Verb-Gewicht), `DENSITY` für Läden (0,02/0,03) und
+  **Bilanz-Obergrenzen** für Nahrung/Wasser/Heilwert aus der DB (`RESOURCE_CAPS`; ungedeckelt lägen
+  ~30 Tage Essen im Haus). Wasserkocher liegt in ~80 % der Küchen (DB: 0,8). Gebucht als Quelle
+  `("catalog", item)`; `where_hint` kennt DB-Fundorte (`catalog.may_hold`, nur Hinweis).
+- **Schalter „nur alt“**: `items.LEGACY_ONLY` (Umgebung `HOUSESIM_LEGACY_ONLY=1`, CLI
+  `--legacy-only`), je Sim `Sim(..., legacy_only=True/False)`. Tests setzen ihn in `conftest.py`;
+  Bots (`runner.run`) laufen standardmäßig nur alt (`python -m proto.housesim --catalog` schaltet
+  die DB zu). Das Sitzungslog trägt `catalog: true/false`, `replay` stellt es wieder her (alte Logs
+  ohne Feld = nur alt).
+- **Aktionen über Fähigkeiten** (statt fester Gegenstände; Wirkung skaliert mit der Stärke):
+  - *Tür aufbrechen* (`sim.force`, `best_tool`, Interaktionsoption): jedes Item mit `force >=`
+    Schloss-Schwierigkeit, d. h. `pry >= Schwierigkeit/3` (Keller 0,33, Garage 0,5, Nachbarn 0,67,
+    Apotheke 1,0). Hinweistext: „Hebelwerkzeug ab Stärke 0,5“.
+  - *Begraben* (`bodies.bury`, `bury_corpse.json`): `dig >= 0,6`; Dauer x `clamp(0,7/dig, 0,7..1,5)`
+    innerhalb der 2-4-h-Grenzen (Spaten schneller als Hacke).
+  - *Zudecken* (`cover_corpse`, `set_state zugedeckt`): `cover >= 0,5`.
+  - *Wasserholen* (`fill_water`, `sim.take("tap_water")`): `contain_liquid >= 0,6` (leere Flasche
+    zuerst); jedes Gefäß wird 1:1 zu einer Flasche Leitungswasser (Senke `converted`).
+  Neue Bedingungs-Affordances: `dig`, `contain_liquid` (zu `force/stove/cover`).
+- **Übersetzer/Erzähler**: Namen aus `name_de` (`names.de`, auch `scrub`); `state_excerpt` liefert
+  nur Inventar + Sichtbares, DB-Items mit den stärksten Verben, nie die ganze DB
+  (`catalog.candidates`). `transform`-Ausgaben bleiben auf den Altkatalog beschränkt (kein Crafting).
+- **Ledger**: jede DB-Stückzahl läuft durch `Sim._generate` (Quelle `catalog`) und die bestehende
+  Bilanz (`audit`: Bestand == Quellen - Senken je Item); `audit` prüft zusätzlich `state` in 0..1.
+Tests: `tests/test_catalog_proto.py`.

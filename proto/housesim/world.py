@@ -10,6 +10,8 @@ import heapq
 
 from proto.worldgen import generate
 from proto.worldgen import nav
+from proto.worldgen import frames as FR
+from proto.worldgen.grids import Grids
 
 from .names import container_label, de_text
 
@@ -53,6 +55,7 @@ class Node:
         self.looted_per_day = 0.0
         self.rtype = ""
         self.rects = []         # Raum-Rechtecke (x, y, w, h) in Kacheln (nur Raeume des Starthauses)
+        self.frame = None       # Raster, in dem pos/rects liegen: None = Welt, sonst Frame-ID (#76)
 
 
 class Container:
@@ -77,6 +80,9 @@ class World:
         self.home_objs = []         # Moebel/Objekte des Starthauses: dict(type,x,y,w,h,blocks,node)
         self.player_start = None    # Start-Kachel der Figur (Generator)
         self.door_rects = {}        # (Knoten, Knoten) sortiert -> [x, y, w, h] der Tuer (Darstellung, #73)
+        self.grids = None           # worldgen.grids.Grids (Wegfindung ueber Raster/Portale)
+        self.home_frame = None      # Frame des Starthauses (gedrehtes Grundstueck, #76) oder None
+        self.player_start_frame = None
 
     def add_node(self, node):
         self.nodes[node.id] = node
@@ -94,16 +100,31 @@ class World:
         self.nodes[c.node].containers.append(c.id)
         self.nodes[c.node].containers.sort()
 
-    def node_at_tile(self, x, y):
+    def node_at_tile(self, x, y, frame=None):
         """Kachel -> Knoten (Darstellung/Klick-Bewegung, #71): der Raum des Starthauses, dessen
         Rechteck die Kachel enthaelt, sonst der naechste Aussenknoten (outside/outdoor) nach
-        Luftlinie zwischen Kachel und Knotenposition."""
-        for nid in self.home_rooms:
-            for (rx, ry, rw, rh) in self.nodes[nid].rects:
-                if rx <= x < rx + rw and ry <= y < ry + rh:
-                    return nid
-        outs = [n for n in self.nodes.values() if n.kind in ("outside", "outdoor") and n.pos]
+        Luftlinie zwischen Kachel und Knotenposition. ``frame`` = Raster der Kachel (None =
+        Welt, sonst Frame-ID, #76): Raeume gelten nur im Raster ihres Frames, Aussenknoten
+        werden im Raster der Kachel gesucht (hat der Frame keinen, zaehlt das naechste Portal)."""
+        if frame == self.home_frame:
+            for nid in self.home_rooms:
+                for (rx, ry, rw, rh) in self.nodes[nid].rects:
+                    if rx <= x < rx + rw and ry <= y < ry + rh:
+                        return nid
+        outs = [n for n in self.nodes.values() if n.kind in ("outside", "outdoor") and n.pos
+                and n.frame == frame]
+        if not outs:
+            outs = [n for n in self.nodes.values() if n.kind in ("outside", "outdoor") and n.pos
+                    and n.frame is None]
+            if frame is not None and self.grids is not None:
+                x, y = self.grids.world_anchor(frame, (int(x), int(y)))
         best = min(outs, key=lambda n: (math.hypot(n.pos[0] - x, n.pos[1] - y), n.id))
+        if frame is None and self.home_frame is not None and self.grids is not None                 and "outside" in self.nodes:
+            # Welt-Kacheln direkt vor dem Tor des gedrehten Grundstuecks gehoeren zu "Vor dem Haus"
+            gate = min((math.hypot(p["world"][0] - x, p["world"][1] - y)
+                        for p in self.grids.portals[self.home_frame]), default=1e9)
+            if gate <= 12 and gate < math.hypot(best.pos[0] - x, best.pos[1] - y):
+                return "outside"
         return best.id
 
     def container_name(self, cid):
@@ -231,6 +252,9 @@ def build(seed, wd=None):
     B = {b["id"]: b for b in wd["buildings"]}
     sb = B[wd["start_building"]]
     rooms = [r for r in wd["rooms"] if r["building"] == sb["id"]]
+    hf = sb.get("frame")                 # gedrehtes Starthaus (#76): lokale Kacheln im Frame
+    w.home_frame = hf
+    w.player_start_frame = wd.get("player_start_frame")
     # ---- Raeume
     for r in sorted(rooms, key=lambda r: r["id"]):
         n = Node(f"r{r['id']}", r["name"], "room", pos=_center(r["rects"]),
@@ -238,6 +262,7 @@ def build(seed, wd=None):
         n.rtype = r["type"]
         n.rects = [tuple(rc) for rc in r["rects"]]
         n.zone = "home"
+        n.frame = hf
         w.add_node(n)
         w.home_rooms.append(n.id)
     w.player_start = tuple(wd["player_start"]) if wd.get("player_start") else None
@@ -247,6 +272,7 @@ def build(seed, wd=None):
                                     blocks=bool(o.get("blocks")), node=f"r{o['room']}"))
     out = Node("outside", "Vor dem Haus", "outside", pos=_outside_point(sb))
     out.zone = "home"
+    out.frame = hf
     w.add_node(out)
     # ---- Tueren
     for (x, y, dw, dh, kind) in sb["doors"]:
@@ -278,6 +304,7 @@ def build(seed, wd=None):
     # ---- Keller (synthetisch, abgeschlossen)
     cel = Node("cellar", "Keller", "room", pos=w.nodes[flur].pos)
     cel.zone = "home"
+    cel.frame = hf
     w.add_node(cel)
     w.add_edge(flur, "cellar", 0.4, lock="cellar")
     for i, (otype, label) in enumerate([("cellar_shelf", "Kellerregal"),
@@ -293,6 +320,8 @@ def build(seed, wd=None):
     # ---- Aussengraph aus dem Generator (#63): Grundstuecke, Eingangsbereiche, Parkplaetze,
     # Strassenabschnitte; Entfernungen = A*-Weglaenge auf dem echten Raster.
     sc = (sb["rect"][0] + sb["rect"][2] / 2.0, sb["rect"][1] + sb["rect"][3] / 2.0)
+    if hf is not None:                   # Starthaus im Frame: Mittelpunkt in Weltkacheln
+        sc = FR.to_world(next(f for f in wd["frames"] if f["id"] == hf), *sc)
 
     def dist(b):
         return math.hypot(b["rect"][0] + b["rect"][2] / 2.0 - sc[0],
@@ -305,25 +334,37 @@ def build(seed, wd=None):
     pharm_b = sorted([b for b in wd["buildings"] if b["type"] == "pharmacy"],
                      key=lambda b: (dist(b), b["id"]))[0]
     clear = nav.clearance(nav.walk_map(wd), W, H)
+    grids = w.grids = Grids(wd, clear)
     gnd = nav.decode_layer(wd["ground"], W, H)
     gcode = {nm: i for i, nm in enumerate(wd["legend"]["ground"])}
     plots = {p["id"]: p for p in wd["plots"]}
     streets = _street_tiles(gnd, gcode, clear, W, H)
 
-    def anchor(pt):
-        return _anchor_near(clear, W, H, int(pt[0]), int(pt[1]))
+    def anchor(pt, frame=None):
+        fw, fh = grids.dims[frame]
+        return _anchor_near(grids.clear[frame], fw, fh, int(pt[0]), int(pt[1]))
 
-    pts = {"outside": anchor(w.nodes["outside"].pos)}
+    pts = {"outside": anchor(w.nodes["outside"].pos, hf)}
+    ptf = {"outside": hf}                # Raster (Frame-ID | None) je Ankerpunkt
 
-    def add_outdoor(nid, name, pt, zone):
+    def plen(a, b):
+        """Weglaenge in Metern zwischen zwei Ankerpunkten (A* je Raster, Spruenge ueber Portale)."""
+        if pts[a] is None or pts[b] is None:
+            return None
+        t = grids.length(ptf[a], pts[a], ptf[b], pts[b])
+        return None if t is None else t * TILE_M
+
+    def add_outdoor(nid, name, pt, zone, frame=None):
         n = Node(nid, name, "outdoor", pos=pt)
         n.zone = zone
+        n.frame = frame
         w.add_node(n)
-        pts[nid] = anchor(pt)
+        pts[nid] = anchor(pt, frame)
+        ptf[nid] = frame
         return n
 
     def link(a, b, minutes_min=0.1):
-        mm = _path_len_m(clear, W, H, pts[a], pts[b])
+        mm = plen(a, b)
         if mm is None:      # Fallback Luftlinie
             mm = _dist_m(w.nodes[a].pos, w.nodes[b].pos) * 1.35
         w.add_edge(a, b, max(minutes_min, mm / SPEED_M_MIN), outside=True, meters=mm)
@@ -332,12 +373,18 @@ def build(seed, wd=None):
         """Eingang + optional Einfahrt/Garten/Parkplatz + Strassenpunkt eines Grundstuecks."""
         pl = plots.get(b["plot"])
         front = "outside" if zone == "home" else f"{zone}_front"
+        zf = hf if zone == "home" else None          # Raster der Grundstuecks-Knoten
         if zone != "home":
             add_outdoor(front, f"Eingang {label}", _outside_point(b), zone)
+        z_gnd, z_clear, z_w = gnd, clear, W
+        if zf is not None:                           # gedrehtes Grundstueck: lokales Raster
+            fr = grids.frames[zf]
+            pl = {"x": 0, "y": 0, "w": fr["width"], "h": fr["height"]}
+            z_gnd, z_clear, z_w = nav.decode_layer(fr["ground"], fr["width"], fr["height"]),                 grids.clear[zf], fr["width"]
         made = []
         if pl is not None:
             for kind in kinds:
-                pt = _zone_tile(kind, gnd, gcode, clear, W, pl, b)
+                pt = _zone_tile(kind, z_gnd, gcode, z_clear, z_w, pl, b)
                 if pt is None:
                     continue
                 nid = f"{zone}_{kind}"
@@ -347,15 +394,17 @@ def build(seed, wd=None):
                     nm = "Garten" if zone == "home" else f"Garten {label}"
                 else:
                     nm = f"Parkplatz {label}"
-                add_outdoor(nid, nm, pt, zone)
+                add_outdoor(nid, nm, pt, zone, zf)
                 made.append(nid)
         sid = f"street_{zone}"
-        st = _nearest_street(streets, pts[front])
+        st = _nearest_street(streets, grids.world_anchor(ptf[front], pts[front])
+                             if pts[front] else pts[front])
         sn = Node(sid, "Strasse vor dem Haus" if zone == "home" else f"Strasse vor {STREET_OF.get(zone, label)}",
                   "outdoor", pos=st)
         sn.zone = zone
         w.add_node(sn)
         pts[sid] = st
+        ptf[sid] = None
         for nid in made:
             link(front, nid)
         link(front, sid)
@@ -389,7 +438,7 @@ def build(seed, wd=None):
     pair = {}
     for i, a in enumerate(sids):
         for b in sids[i + 1:]:
-            mm = _path_len_m(clear, W, H, pts[a], pts[b])
+            mm = plen(a, b)
             if mm is None:
                 mm = _dist_m(w.nodes[a].pos, w.nodes[b].pos) * 1.35
             pair[(a, b)] = pair[(b, a)] = mm
@@ -410,6 +459,7 @@ def build(seed, wd=None):
     if has_garage:
         g = Node("garage", "Garage", "room", pos=out.pos)
         g.zone = "home"
+        g.frame = hf
         w.add_node(g)
         gate = "home_drive" if "home_drive" in w.nodes else "outside"
         w.add_edge(gate, "garage", 0.4, lock="garage")

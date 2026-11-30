@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import actions as ACT
+from . import catalog as CAT
 from . import effects as FX
 from . import items as IT
 from .names import de, de_text
@@ -134,7 +135,7 @@ def where_hint(sim, item):
     """Ausweg bei fehlendem Gegenstand - NUR aus Sim-Daten: wurde er schon gesehen, wo liegt er;
     sonst welche bekannten, noch nicht durchsuchten Behaelter ihn laut Katalog fuehren koennen.
     Erfindet nichts (LOOT ist die Tabelle, aus der der Sim-Kern selbst auswuerfelt)."""
-    if not item or item not in IT.ITEMS:
+    if not item or not IT.is_item(item):
         return ""
     w = sim.world
     name = de(item)
@@ -150,7 +151,7 @@ def where_hint(sim, item):
             if cid in sim.contents:
                 continue
             tag = c.tag if c.tag in IT.LOOT or not c.tag.endswith("_stock") else c.tag[:-6] + "_shelf"
-            if any(x[0] == item for x in IT.LOOT.get(tag, ())):
+            if any(x[0] == item for x in IT.LOOT.get(tag, ())) or                     (not sim.legacy_only and CAT.may_hold(w, cid, item)):
                 if w.nodes[nid].zone == "home" or w.nodes[nid].public:
                     cands.append((0 if w.nodes[nid].zone == "home" else 1, nid, cid))
     cands.sort()
@@ -374,7 +375,7 @@ def _container_may_hold(sim, cid, item):
         return True
     if cid in sim.declared_pending and any(it == item for it, _ in sim.declared_pending[cid]):
         return True
-    return any(x[0] == item for x in IT.LOOT.get(tag, ()))
+    return any(x[0] == item for x in IT.LOOT.get(tag, ())) or         (not sim.legacy_only and CAT.may_hold(sim.world, cid, item))
 
 
 def _search_prereq(sim, out, i, item=None, filt=None):

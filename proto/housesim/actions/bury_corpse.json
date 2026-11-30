@@ -12,8 +12,9 @@
   },
   "bedingungen": [
     {
-      "art": "hat_item",
-      "item": "shovel"
+      "art": "hat_affordance",
+      "affordance": "dig",
+      "min": 0.6
     },
     {
       "art": "ort",

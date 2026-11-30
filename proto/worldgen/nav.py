@@ -36,21 +36,28 @@ def decode_layer(b64, w, h):
     return raw
 
 
-def walk_map(world):
-    """Begehbarkeits-Karte (1 = begehbar) aus einem generierten Welt-Dict."""
-    w, h = world["width"], world["height"]
-    struct = decode_layer(world["struct"], w, h)
-    names = world["legend"]["struct"]
+def walk_from(struct, names, objects, w, h):
+    """Begehbarkeits-Karte aus einer Struktur-Ebene (bytes), Legende und blockierenden Objekten
+    (Koordinaten im selben Raster wie die Ebene)."""
     ok = bytearray(len(names))
     for i, nm in enumerate(names):
         ok[i] = 1 if nm in ("", "door") else 0
-    walk = bytearray(struct.translate(bytes(ok) + bytes(256 - len(ok))))
-    for o in world["objects"]:
+    walk = bytearray(bytes(struct).translate(bytes(ok) + bytes(256 - len(ok))))
+    for o in objects:
         if o["blocks"]:
             for y in range(o["y"], o["y"] + o["h"]):
                 i = y * w + o["x"]
                 walk[i:i + o["w"]] = bytes(o["w"])
     return walk
+
+
+def walk_map(world):
+    """Begehbarkeits-Karte (1 = begehbar) aus einem generierten Welt-Dict. Objekte in gedrehten
+    Frames (``frame`` gesetzt) liegen in lokalen Kacheln und zaehlen hier nicht."""
+    w, h = world["width"], world["height"]
+    struct = decode_layer(world["struct"], w, h)
+    objs = [o for o in world["objects"] if o.get("frame") is None]
+    return walk_from(struct, world["legend"]["struct"], objs, w, h)
 
 
 def anchors_touching(clear, w, h, rect):

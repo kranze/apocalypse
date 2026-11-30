@@ -1,7 +1,7 @@
 // Mock des Server-Vertrags (?mock=1) zum Testen ohne Python-Server. Kein Spielwissen, nur Schein.
 // Ausloeser: Bewegung/Text in "Wohnzimmer" entdeckt eine Leiche; Text mit "hund/komm/folg" laesst den
 // Hund folgen; "Bad" ist verschlossen (/api/move -> ok:false); "geh in die <Raum>" bewegt die Figur.
-import type { Api, ActResp, Answers, Corpse, DoResp, GameEvent, IdeasResp, Labelled, MoveResp, NewResp, Opt, OptionsResp, Pet, Question, State, Tile, WorldObject } from './api';
+import type { Api, ActResp, Phone, PhoneAppId, PhoneContent, PhoneResp, Answers, Corpse, DoResp, GameEvent, IdeasResp, Labelled, MoveResp, NewResp, Opt, OptionsResp, Pet, Question, State, Tile, WorldObject } from './api';
 import { buildNav, nearestClear } from './nav';
 import type { World } from './world';
 
@@ -29,6 +29,35 @@ export function makeMock(world: World): Api {
     const a = nearestClear(nav, r[0] + Math.floor(r[2] / 2) + dx, r[1] + Math.floor(r[3] / 2), 6);
     return a ?? [r[0] + 2, r[1] + 2];
   };
+  // ---- Handy (Schein): Akku, ein paar Nachrichten, ein Feed; Handlungen kosten Zeit und Akku wie im Server
+  let battery = 80;
+  let flash = false;
+  let msgSeen = false;
+  let feedSeen = false;
+  let newsSeen = false;
+  const myPosts: { idx: number; clock: string; day: number; text: string; channels: string[] }[] = [];
+  const calls: { idx: number; clock: string; day: number; target: string; name: string; kind: string; text: string }[] = [];
+  const clockNow = (): string => `${String(Math.floor((minutes % 1440) / 60)).padStart(2, '0')}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
+  const CHANNELS = [{ id: 'nachbarschaft', name: 'Nachbarschaftsforum' }, { id: 'regional', name: 'Regionalforum' }, { id: 'ueberregional', name: 'Überregionaler Feed' }, { id: 'international', name: 'International' }];
+  const APP_NAMES: Record<PhoneAppId, string> = { messages: 'Nachrichten', calls: 'Telefon', social: 'Social', news: 'News', flashlight: 'Taschenlampe', settings: 'Einstellungen' };
+  const phoneView = (): Phone => ({
+    available: battery >= 3, reason: battery >= 3 ? null : 'Der Akku des Handys ist leer.', reason_code: battery >= 3 ? null : 'battery_empty',
+    battery_pct: Math.round(battery), charging: false, clock: clockNow(), day: Math.floor(minutes / 1440), flashlight: flash,
+    network: { mobile: 0.6, internet: 0.9, wifi: true, online: true, bars: 4, label: 'WLAN verbunden' },
+    apps: (Object.keys(APP_NAMES) as PhoneAppId[]).map((id) => ({ id, name: APP_NAMES[id], badge: id === 'messages' && !msgSeen ? 2 : id === 'social' && !feedSeen ? 3 : 0 })),
+    unread: { messages: msgSeen ? 0 : 2, social: feedSeen ? 0 : 3 }, can_charge: true, can_charge_reason: null,
+  });
+  const phoneContent = (app: PhoneAppId): PhoneContent => {
+    if (app === 'messages') return { threads: msgSeen ? [{ from: 'Mama', kategorie: 'familie', messages: [{ id: 'f0', wann: 'gestern 21:40', text: 'Schlaf gut, mein Schatz.' }] }, { from: 'Chefin', kategorie: 'arbeit', messages: [{ id: 'a0', wann: 'gestern 17:40', text: 'Schönen Feierabend.' }] }] : [], unread: msgSeen ? 0 : 2 };
+    if (app === 'calls') return { contacts: [{ target: 'emergency', name: 'Notruf' }, { target: 'family:Mama', name: 'Mama', ...(msgSeen ? { last_message: { wann: 'gestern 21:40', text: 'Schlaf gut, mein Schatz.' } } : {}) }], calls: [...calls].reverse(), last_call: calls[calls.length - 1] ?? null };
+    if (app === 'social') return { channels: CHANNELS, feed: feedSeen ? [{ id: 'p1', sid: 's1', von: 'Ingrid M. (38 km Richtung Osten)', kind: 'post', kanal: 'Regionalforum', channel: 'regional', wann: 'vor 2 Stunden', clock: '05:10', day: 0, text: 'Seit heute Morgen ist es so still. Ist noch jemand da?', bitte: { id: 'req:s1', art: 'melden', frist: 'bis 18:00', stand: 'offen', sid: 's1' } }] : [], my_posts: myPosts, my_answers: [], profiles: [], reply_targets: feedSeen ? [{ sid: 's1', name: 'Ingrid M.' }] : [], post_kinds: ['lebenszeichen', 'suche', 'hilfe_angebot', 'frage_lage'], max_text: 600, online: true };
+    if (app === 'news') return { items: newsSeen ? [{ id: 'n1', source: 'Sportticker (automatisch)', title: 'Liveticker abgebrochen', text: 'Der Liveticker bricht mitten in der Halbzeit ab.', clock: '06:50', day: 0 }] : [], online: true };
+    if (app === 'settings') return { battery_pct: Math.round(battery), hours_active: +(battery / 30).toFixed(1), hours_standby: Math.round(battery / 0.4), charge_per_hour_pct: 50, can_charge: true, charge_options: [15, 30, 60, 120] };
+    return { on: flash, note: 'Nur Anzeige' };
+  };
+  const phoneResp = (ok: boolean, reason: string | null, mins: number, dBat: number, narration: string, app: PhoneAppId): PhoneResp => ({
+    ok, reason, minutes: mins, battery_delta_pct: dBat, narration, events: [], phone: phoneView(), state: view(), content: phoneView().available ? phoneContent(app) : null,
+  });
   let s: State | null = null;
   let minutes = 7 * 60 + 12;
   let corpseFound = false;
@@ -161,6 +190,49 @@ export function makeMock(world: World): Api {
       const id = optionId.split('/')[1];
       if (optionId.endsWith('/open')) opened.add(id);
       return { ok: true, reason: null, narration: `Du tust es (Mock): ${optionId}`, events: [], state: view() };
+    },
+    async phone() {
+      if (!s) throw new Error('keine Sitzung');
+      return phoneView();
+    },
+    async phoneOpen(app) {
+      if (!s) throw new Error('keine Sitzung');
+      return phoneResp(phoneView().available, phoneView().reason, 0, 0, '', app);
+    },
+    async phoneAct(app, action, params = {}) {
+      if (!s) throw new Error('keine Sitzung');
+      await sleep(250);
+      if (action === 'charge') {
+        const m = Number(params.minutes ?? 60);
+        minutes += m;
+        battery = Math.min(100, battery + m * 0.83);
+        return phoneResp(true, null, m, m * 0.83, 'Das Handy lädt.', 'settings');
+      }
+      if (battery < 3) return phoneResp(false, 'Der Akku des Handys ist leer.', 0, 0, 'Der Akku des Handys ist leer.', app);
+      if (action === 'toggle') {
+        flash = !!params.on;
+        return phoneResp(true, null, 0, 0, `Du schaltest die Taschenlampe ${flash ? 'an' : 'aus'}.`, 'flashlight');
+      }
+      if (app === 'messages') msgSeen = true;
+      if (app === 'social' && action === 'read') feedSeen = true;
+      if (app === 'news') newsSeen = true;
+      let mins = app === 'messages' ? 1.5 : 3;
+      let narr = 'Du schaust aufs Handy (Mock).';
+      if (app === 'calls') {
+        const who = String(params.contact ?? params.number ?? '');
+        calls.push({ idx: calls.length, clock: clockNow(), day: 0, target: who, name: who === 'family:Mama' ? 'Mama' : who === 'emergency' ? 'Notruf' : who, kind: 'freizeichen', text: 'Es klingelt. Und klingelt. Niemand nimmt ab.' });
+        narr = 'Es klingelt. Und klingelt. Niemand nimmt ab.';
+      }
+      if (app === 'social' && action === 'post') {
+        const chs = (params.channels as string[]) ?? [];
+        mins = 3 + chs.length - 1;
+        myPosts.push({ idx: myPosts.length, clock: clockNow(), day: 0, text: String(params.text ?? ''), channels: chs.map((c) => CHANNELS.find((x) => x.id === c)?.name ?? c) });
+        narr = `Du schreibst: „${params.text}“`;
+      }
+      if (app === 'social' && action === 'reply') narr = `Du schreibst: „${params.text ?? params.answer}“`;
+      minutes += mins;
+      battery = Math.max(0, battery - mins * 0.5);
+      return phoneResp(true, null, mins, -mins * 0.5, narr, app);
     },
     async move(tile): Promise<MoveResp> {
       if (!s) throw new Error('keine Sitzung');

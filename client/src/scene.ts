@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import type { Corpse, Pet, Tile, WorldObject } from './api';
 import type { AssetIndex } from './assets';
 import { Entities } from './entities';
-import { buildNav, findPath, nearestClear, nearestReachable, stepMove, type NavMap } from './nav';
+import { FrameView } from './frameview';
+import { Grids, type FrameId, type Step } from './frames';
+import { buildNav, nearestClear, stepMove } from './nav';
 import { Props } from './props';
 import { Terrain, WORLD_PPM } from './terrain';
 import type { World } from './world';
@@ -18,8 +20,21 @@ const CLICK_PX = 6; // Bewegung unterhalb dieser Strecke gilt als Klick, nicht a
 const SCRIPT_MS = 2.2; // Tempo bei vom Sim-Kern angeordneten Wegen (Freitext-Bewegung, m/s)
 const SNAP_MAX = 12; // Kacheln: so weit darf der Klick neben dem erreichbaren Ziel liegen (3 m)
 
-/** Meldet dem Sim-Kern (POST /api/move) die Kachel; ok=false -> Figur geht zurueck auf `tile`. */
-export type MoveSync = (tile: Tile) => Promise<{ ok: boolean; tile: Tile }>;
+const PORTAL_R = 1.8; // Kacheln: so nah an einem Portal-Anker rastet die WASD-Figur ueber die Grenze (#76)
+const PORTAL_LOCK_MS = 450; // danach Hysterese: kein sofortiges Zurueckspringen
+
+/** Meldet dem Sim-Kern (POST /api/move) Kachel + Raster (null = Welt, sonst Frame); ok=false -> Figur geht zurueck auf `tile`. */
+export type MoveSync = (tile: Tile, frame: FrameId) => Promise<{ ok: boolean; tile: Tile; frame: FrameId }>;
+
+/** Trefferflaeche im Raster `f` (Kachel-Koordinaten; Frame-lokal, wenn f != null). */
+interface Box {
+  f: FrameId;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rot?: number; // Entitaeten: Drehung (rad) um die Mitte, Koordinaten dann in Welt-Kacheln
+}
 
 export class WorldScene extends Phaser.Scene {
   private terrain!: Terrain;
@@ -32,11 +47,15 @@ export class WorldScene extends Phaser.Scene {
   private lastTip = '';
 
   // Spielfigur (Kachel-Koordinaten, Mittelpunkt der 2x2-Figur)
-  private nav!: NavMap;
+  private grids!: Grids;
+  private views: FrameView[] = [];
+  private fFrame: FrameId = null; // Raster der Figur: null = Welt, sonst Frame-ID (#76); fx/fy sind dort lokal
   private fx = 0;
   private fy = 0;
-  private path: Array<[number, number]> = []; // Wegpunkte (Mittelpunkte), naechster zuerst
-  private heading = 0; // Zielwinkel (rad, 0 = Norden)
+  private hop: { wx: number; wy: number } | null = null; // Figur gerade zwischen zwei Rastern (Weltkachel-Mitte)
+  private portalLock = 0; // ms Hysterese nach einem WASD-Portalwechsel
+  private path: Step[] = []; // Wegpunkte (Mittelpunkte), naechster zuerst
+  private heading = 0; // Zielwinkel in Weltrichtung (rad, 0 = Norden)
   private shown = 0; // angezeigter Winkel
   private stepPhase = 0;
   private following = true; // Kamera folgt der Figur
@@ -65,6 +84,7 @@ export class WorldScene extends Phaser.Scene {
   private syncBusy = false;
   private syncKey = ''; // Knoten (Raum), den der Server zuletzt kennt
   private syncTile: Tile = [0, 0]; // Kachel, die der Server zuletzt kennt
+  private syncFrame: FrameId = null; // Raster dieser Kachel
   private curKey = 'out';
   private scripted = false; // Weg wurde vom Sim-Kern angeordnet (kein Rueckmelden)
 
@@ -75,9 +95,11 @@ export class WorldScene extends Phaser.Scene {
   create(): void {
     if (import.meta.env.DEV) (window as unknown as { __scene: WorldScene }).__scene = this; // Debug-Hook
     this.terrain = new Terrain(this, this.world, this.assets);
-    this.props = new Props(this, this.world, this.assets);
-    this.entities = new Entities(this, this.assets);
-    this.nav = buildNav(this.world.json);
+    this.views = this.world.frames.map((fr) => new FrameView(this, this.world, this.assets, fr));
+    this.grids = new Grids(buildNav(this.world.json), this.world.frames);
+    this.props = new Props(this, this.world, this.assets, this.views);
+    this.entities = new Entities(this, this.assets, this.grids);
+    this.fFrame = this.world.json.player_start_frame ?? null;
     this.fx = this.world.json.player_start[0] + 1;
     this.fy = this.world.json.player_start[1] + 1;
     this.marker = this.add.graphics().setDepth(18);
@@ -127,7 +149,8 @@ export class WorldScene extends Phaser.Scene {
         return this.onObject(hit, ev.clientX, ev.clientY);
       }
       this.arrive = null;
-      this.walkTo(wx / TILE_W, wy / TILE_W);
+      const loc = this.grids.locate(wx / TILE_W, wy / TILE_W); // Klick in einem gedrehten Grundstueck: in den Frame zurueckrechnen
+      this.walkTo(loc.f, loc.x, loc.y);
       this.onGround?.();
     });
     this.input.keyboard!.on('keydown-H', () => this.gotoStart());
@@ -146,8 +169,27 @@ export class WorldScene extends Phaser.Scene {
     this.ignoreDrag = true; // Druck begann ausserhalb des Canvas (UI-Panel): weder Klick noch Ziehen
   }
 
+  /** Figurmitte in Welt-Kacheln (auch im Frame und waehrend eines Portalsprungs). */
+  private figWorld(): [number, number] {
+    return this.hop ? [this.hop.wx, this.hop.wy] : this.grids.toWorld(this.fFrame, this.fx, this.fy);
+  }
+
+  /** Figurmitte in Weltpixeln. */
   private center(): { x: number; y: number } {
-    return { x: this.fx * TILE_W, y: this.fy * TILE_W };
+    const [x, y] = this.figWorld();
+    return { x: x * TILE_W, y: y * TILE_W };
+  }
+
+  /** Portalsprung abschliessen (z. B. wenn WASD ihn unterbricht). */
+  private finishHop(): void {
+    const s = this.path.find((q) => q.hop);
+    if (this.hop && s) {
+      this.fFrame = s.f;
+      this.fx = s.x;
+      this.fy = s.y;
+      this.path = this.path.slice(this.path.indexOf(s) + 1);
+    }
+    this.hop = null;
   }
 
   private gotoStart(): void {
@@ -184,21 +226,22 @@ export class WorldScene extends Phaser.Scene {
     cam.scrollY += before.y - after.y;
   }
 
-  /** Klick-zum-Laufen: Zielpunkt in Kachel-Koordinaten (Gleitkomma). */
-  private walkTo(tfx: number, tfy: number): void {
-    const n = this.nav.n;
-    if (tfx < 0 || tfy < 0 || tfx >= n || tfy >= n) return;
+  /** Klick-zum-Laufen: Zielpunkt in Kachel-Koordinaten (Gleitkomma) im Raster `f` (null = Welt, sonst Frame). */
+  private walkTo(f: FrameId, tfx: number, tfy: number): void {
+    const nv = this.grids.navOf(f);
+    if (tfx < 0 || tfy < 0 || tfx >= nv.n || tfy >= nv.h) return;
+    this.finishHop();
+    const cur = this.grids.navOf(this.fFrame);
     let start: [number, number] | null = [Math.round(this.fx - 1), Math.round(this.fy - 1)];
-    if (!this.nav.clear[start[1] * n + start[0]]) start = nearestClear(this.nav, start[0], start[1], 2);
+    if (!cur.clear[start[1] * cur.n + start[0]]) start = nearestClear(cur, start[0], start[1], 2);
     if (!start) return this.showHint('Figur steckt fest');
     const ta = Math.round(tfx - 1), tb = Math.round(tfy - 1);
-    const goal = nearestReachable(this.nav, start, ta, tb, SNAP_MAX);
-    const path = goal && findPath(this.nav, start, goal);
-    if (!goal || !path) return this.showHint('Dorthin kommt man nicht');
-    if (Math.hypot(goal[0] - ta, goal[1] - tb) > 1.5) this.showHint('Naechste erreichbare Stelle');
+    const r = this.grids.route(this.fFrame, start, f, ta, tb, SNAP_MAX); // A* je Raster, ueber Portale
+    if (!r) return this.showHint('Dorthin kommt man nicht');
+    if (Math.hypot(r.goal[0] - ta, r.goal[1] - tb) > 1.5) this.showHint('Naechste erreichbare Stelle');
     this.scripted = false;
-    this.path = path.slice(1).map(([x, y]) => [x + 1, y + 1]);
-    if (!this.path.length) this.path = [[goal[0] + 1, goal[1] + 1]];
+    this.path = r.steps;
+    if (!this.path.length) this.path = [{ f, x: r.goal[0] + 1, y: r.goal[1] + 1 }];
   }
 
   // ---- Klickbare Objekte (#73) -------------------------------------------------------------
@@ -219,19 +262,21 @@ export class WorldScene extends Phaser.Scene {
     this.useLabel = label;
   }
 
-  /** Trefferflaeche in Kacheln, mindestens 2x2 (50 cm): duenne Tueren/Hahn waeren sonst kaum zu treffen. */
-  private box(o: WorldObject): { x: number; y: number; w: number; h: number } | null {
+  /** Trefferflaeche in Kacheln, mindestens 2x2 (50 cm): duenne Tueren/Hahn waeren sonst kaum zu treffen.
+   *  Objekte im gedrehten Grundstueck: Rechteck in lokalen Kacheln (f = Frame-ID). */
+  private box(o: WorldObject): Box | null {
     if (o.ref.kind === 'corpse' || o.ref.kind === 'pet') {
       const b = this.entities.boundsOf(o.ref.id);
-      return b ? { x: (b.x - b.w / 2) / TILE_W, y: (b.y - b.h / 2) / TILE_W, w: b.w / TILE_W, h: b.h / TILE_W } : null;
+      return b ? { f: null, x: (b.x - b.w / 2) / TILE_W, y: (b.y - b.h / 2) / TILE_W, w: b.w / TILE_W, h: b.h / TILE_W, rot: b.rot } : null;
     }
     if (!o.rect) return null;
     const [x, y, w, h] = o.rect;
     const mw = Math.max(w, 2), mh = Math.max(h, 2);
-    return { x: x - (mw - w) / 2, y: y - (mh - h) / 2, w: mw, h: mh };
+    return { f: o.frame ?? null, x: x - (mw - w) / 2, y: y - (mh - h) / 2, w: mw, h: mh };
   }
 
-  /** Objekt unter der Weltposition (Weltpixel): Tiere/Leichen zuerst, dann das kleinste Rechteck. */
+  /** Objekt unter der Weltposition (Weltpixel): Tiere/Leichen zuerst, dann das kleinste Rechteck.
+   *  Zeiger wird je Frame per inverser Transformation in dessen lokale Kacheln zurueckgerechnet. */
   private objectAt(wx: number, wy: number): WorldObject | null {
     const id = this.entities.idAt(wx, wy);
     if (id) {
@@ -244,7 +289,9 @@ export class WorldScene extends Phaser.Scene {
     for (const o of this.objects) {
       if (o.ref.kind === 'corpse' || o.ref.kind === 'pet') continue;
       const b = this.box(o);
-      if (b && tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h && b.w * b.h < area) {
+      if (!b) continue;
+      const [px, py] = b.f === null ? [tx, ty] : this.grids.frames[b.f].toLocal(tx, ty);
+      if (px >= b.x && px < b.x + b.w && py >= b.y && py < b.y + b.h && b.w * b.h < area) {
         best = o;
         area = b.w * b.h;
       }
@@ -252,14 +299,27 @@ export class WorldScene extends Phaser.Scene {
     return best;
   }
 
+  /** Eckpunkte (Weltpixel) einer Trefferflaeche inkl. Rand, auch gedreht (Frame bzw. Entitaet). */
+  private corners(b: Box, pad: number): Phaser.Math.Vector2[] {
+    const x0 = b.x - pad, y0 = b.y - pad, x1 = b.x + b.w + pad, y1 = b.y + b.h + pad;
+    const pts: Array<[number, number]> = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    return pts.map(([x, y]) => {
+      if (b.rot) {
+        const cx = b.x + b.w / 2, cy = b.y + b.h / 2, c = Math.cos(b.rot), s = Math.sin(b.rot);
+        [x, y] = [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c];
+      }
+      const [wx, wy] = this.grids.toWorld(b.f, x, y);
+      return new Phaser.Math.Vector2(wx * TILE_W, wy * TILE_W);
+    });
+  }
+
   private drawHover(zoom: number): void {
     const g = this.hoverG.clear();
     const b = this.hover && this.box(this.hover);
     if (!b) return;
-    const pad = 0.15;
-    const x = (b.x - pad) * TILE_W, y = (b.y - pad) * TILE_W, w = (b.w + 2 * pad) * TILE_W, h = (b.h + 2 * pad) * TILE_W;
-    g.fillStyle(0xffd27a, 0.16).fillRoundedRect(x, y, w, h, 3);
-    g.lineStyle(1.5 / zoom, 0xffd27a, 0.9).strokeRoundedRect(x, y, w, h, 3);
+    const pts = this.corners(b, 0.15);
+    g.fillStyle(0xffd27a, 0.16).fillPoints(pts, true);
+    g.lineStyle(1.5 / zoom, 0xffd27a, 0.9).strokePoints(pts, true);
   }
 
   /** Zum Objekt laufen (normale Wegfindung + Sim-Kern-Sync), danach `done`. Ohne Kartenposition
@@ -269,10 +329,12 @@ export class WorldScene extends Phaser.Scene {
     const b = this.box(o);
     this.arrive = null;
     if (!b || !o.tile) return done();
-    const near = this.fx >= b.x - 2.5 && this.fx <= b.x + b.w + 2.5 && this.fy >= b.y - 2.5 && this.fy <= b.y + b.h + 2.5;
+    // Naehe im Raster der Trefferflaeche pruefen (Figur im selben Frame: lokal; Welt-Ziel: Weltposition)
+    const [nx, ny] = b.f === this.fFrame ? [this.fx, this.fy] : this.figWorld();
+    const near = (b.f === this.fFrame || b.f === null) && nx >= b.x - 2.5 && nx <= b.x + b.w + 2.5 && ny >= b.y - 2.5 && ny <= b.y + b.h + 2.5;
     if (near) return done();
     this.path = [];
-    this.walkTo(b.x + b.w / 2, b.y + b.h / 2);
+    this.walkTo(b.f, b.x + b.w / 2, b.y + b.h / 2);
     if (!this.path.length) return done(); // kein Weg gefunden (walkTo zeigt den Hinweis)
     this.arrive = done;
   }
@@ -299,38 +361,45 @@ export class WorldScene extends Phaser.Scene {
     if (!on) kb.resetKeys();
   }
 
-  /** Figur sofort auf die Kachel (Anker, obere linke der 2x2-Figur) setzen. */
-  teleport(tile: Tile): void {
+  /** Figur sofort auf die Kachel (Anker, obere linke der 2x2-Figur) im Raster `frame` (null = Welt) setzen. */
+  teleport(tile: Tile, frame: FrameId = null): void {
+    this.fFrame = frame;
+    this.hop = null;
     this.fx = tile[0] + 1;
     this.fy = tile[1] + 1;
     this.path = [];
     this.scripted = false;
     this.world.player = [tile[0], tile[1]];
-    this.curKey = this.keyAt(tile);
+    this.world.playerFrame = frame;
+    this.curKey = this.keyAt(frame, tile);
     this.syncKey = this.curKey;
     this.syncTile = [tile[0], tile[1]];
+    this.syncFrame = frame;
     const c = this.center();
     this.props.placeFigure(c.x, c.y, this.shown, false, 0);
     if (this.following) this.cameras.main.centerOn(c.x, c.y);
   }
 
   /** Vom Sim-Kern bewegte Figur (Freitext "geh in die Kueche"): mit der Wegfindung hinlaufen. */
-  walkToTile(tile: Tile): void {
+  walkToTile(tile: Tile, frame: FrameId = null): void {
+    this.finishHop();
     const here: Tile = [Math.round(this.fx - 1), Math.round(this.fy - 1)];
-    if (Math.hypot(tile[0] - here[0], tile[1] - here[1]) < 3) {
-      this.syncKey = this.curKey = this.keyAt(tile);
+    if (frame === this.fFrame && Math.hypot(tile[0] - here[0], tile[1] - here[1]) < 3) {
+      this.syncKey = this.curKey = this.keyAt(frame, tile);
       this.syncTile = [tile[0], tile[1]];
+      this.syncFrame = frame;
       return;
     }
+    const cur = this.grids.navOf(this.fFrame);
     let start: Tile | null = here;
-    if (!this.nav.clear[start[1] * this.nav.n + start[0]]) start = nearestClear(this.nav, start[0], start[1], 2);
-    const goal: Tile = nearestClear(this.nav, tile[0], tile[1], 2) ?? tile;
-    const path = start && findPath(this.nav, start, goal);
-    if (!path || path.length < 2) return this.teleport(tile);
-    this.syncKey = this.keyAt(tile); // der Server kennt das Ziel schon
+    if (!cur.clear[start[1] * cur.n + start[0]]) start = nearestClear(cur, start[0], start[1], 2);
+    const r = start && this.grids.route(this.fFrame, start, frame, tile[0], tile[1], 2);
+    if (!r || r.steps.length < 1) return this.teleport(tile, frame);
+    this.syncKey = this.keyAt(frame, tile); // der Server kennt das Ziel schon
     this.syncTile = [tile[0], tile[1]];
+    this.syncFrame = frame;
     this.scripted = true;
-    this.path = path.slice(1).map(([x, y]) => [x + 1, y + 1]);
+    this.path = r.steps;
     this.following = true;
   }
 
@@ -338,18 +407,20 @@ export class WorldScene extends Phaser.Scene {
     this.entities.sync(corpses, pets);
   }
 
-  /** Knoten-Schluessel einer Kachel (Raum, sonst "out"; Tuerkacheln ohne Raum behalten den bisherigen). */
-  private keyAt(tile: Tile): string {
-    const n = this.world.n;
-    const x = Math.min(n - 1, tile[0] + 1), y = Math.min(n - 1, tile[1] + 1);
-    const r = this.world.room[y * n + x];
+  /** Knoten-Schluessel einer Kachel im Raster `frame` (Raum, sonst "out"; Tuerkacheln ohne Raum behalten den bisherigen). */
+  private keyAt(frame: FrameId, tile: Tile): string {
+    const fr = frame === null ? null : this.world.frames[frame];
+    const w = fr ? fr.w : this.world.n, h = fr ? fr.h : this.world.n;
+    const room = fr ? fr.room : this.world.room, bld = fr ? fr.bld : this.world.bld;
+    const x = Math.min(w - 1, tile[0] + 1), y = Math.min(h - 1, tile[1] + 1);
+    const r = room[y * w + x];
     if (r >= 0) return `r${r}`;
-    return this.world.bld[y * n + x] >= 0 ? this.curKey : 'out';
+    return bld[y * w + x] >= 0 ? this.curKey : 'out';
   }
 
   private checkSync(moving: boolean): void {
-    if (!this.sync || this.syncBusy) return;
-    this.curKey = this.keyAt(this.world.player);
+    if (!this.sync || this.syncBusy || this.hop) return;
+    this.curKey = this.keyAt(this.fFrame, this.world.player);
     if (this.scripted) {
       if (this.path.length) return;
       this.scripted = false; // angekommen: Server kennt die Position bereits
@@ -357,24 +428,27 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const t = this.world.player;
-    const same = t[0] === this.syncTile[0] && t[1] === this.syncTile[1];
-    if (this.curKey === this.syncKey && (moving || same)) return;
+    const same = t[0] === this.syncTile[0] && t[1] === this.syncTile[1] && this.fFrame === this.syncFrame;
+    if (this.curKey === this.syncKey && this.fFrame === this.syncFrame && (moving || same)) return;
     const tile: Tile = [t[0], t[1]];
     const key = this.curKey;
+    const frame = this.fFrame;
     this.syncBusy = true;
-    this.sync(tile)
+    this.sync(tile, frame)
       .then((r) => {
         if (r.ok) {
           this.syncKey = key;
           this.syncTile = tile;
+          this.syncFrame = frame;
         } else {
-          this.teleport(r.tile); // Rollback auf die gueltige Server-Position
+          this.teleport(r.tile, r.frame); // Rollback auf die gueltige Server-Position
           this.showHint('Das geht nicht');
         }
       })
       .catch(() => {
         this.syncKey = key; // Server nicht erreichbar: nicht endlos neu versuchen
         this.syncTile = tile;
+        this.syncFrame = frame;
       })
       .finally(() => (this.syncBusy = false));
   }
@@ -386,40 +460,99 @@ export class WorldScene extends Phaser.Scene {
     this.hintTimer = window.setTimeout(() => (this.hint.style.display = 'none'), 1600);
   }
 
+  /** WASD-Portalwechsel: Frame <-> Welt nur ueber die exportierten Portal-Anker, mit Einrasten und Hysterese. */
+  private tryPortal(ux: number, uy: number): void {
+    if (this.portalLock > 0) return;
+    if (this.fFrame !== null) {
+      const fr = this.world.frames[this.fFrame];
+      for (const p of fr.portals) {
+        const [lc, wc] = this.grids.portalCenters(p);
+        if (Math.hypot(this.fx - lc[0], this.fy - lc[1]) > PORTAL_R) continue;
+        const [lx, ly] = fr.toWorld(lc[0], lc[1]);
+        const ox = wc[0] - lx, oy = wc[1] - ly, ol = Math.hypot(ox, oy) || 1;
+        if ((ux * ox + uy * oy) / ol < 0.3) continue; // nur wenn die Eingabe nach draussen zeigt
+        this.fFrame = null;
+        [this.fx, this.fy] = wc;
+        this.portalLock = PORTAL_LOCK_MS;
+        return;
+      }
+      return;
+    }
+    for (const fr of this.world.frames) {
+      for (const p of fr.portals) {
+        const [lc, wc] = this.grids.portalCenters(p);
+        if (Math.hypot(this.fx - wc[0], this.fy - wc[1]) > PORTAL_R) continue;
+        const [lx, ly] = fr.toWorld(lc[0], lc[1]);
+        const ox = lx - wc[0], oy = ly - wc[1], ol = Math.hypot(ox, oy) || 1;
+        if ((ux * ox + uy * oy) / ol < 0.3) continue; // nur wenn die Eingabe in den Frame zeigt
+        this.fFrame = fr.id;
+        [this.fx, this.fy] = lc;
+        this.portalLock = PORTAL_LOCK_MS;
+        return;
+      }
+    }
+  }
+
   /** Figur fortschreiben (zeitbasiert): WASD/Pfeile haben Vorrang vor dem Klick-Pfad. */
   private moveFigure(dt: number): void {
     const k = this.keys;
     const vx = (k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0);
     const vy = (k.S.isDown || k.DOWN.isDown ? 1 : 0) - (k.W.isDown || k.UP.isDown ? 1 : 0);
     const d = (((k.SHIFT.isDown ? RUN_MS : WALK_MS) / this.world.tileM) * Math.min(dt, 100)) / 1000; // Kacheln
+    this.portalLock = Math.max(0, this.portalLock - dt);
     let moved = false;
     if (vx || vy) {
+      this.finishHop();
       this.path = [];
       this.arrive = null;
       this.scripted = false;
       const l = Math.hypot(vx, vy);
-      const [nx, ny] = stepMove(this.nav, this.fx, this.fy, (vx / l) * d, (vy / l) * d);
+      const ux = vx / l, uy = vy / l; // Eingabe in Weltrichtung (Bildschirm)
+      // im gedrehten Grundstueck: Eingabevektor um -Winkel in den Frame drehen, dann die lokale Kollision
+      const [lx, ly] = this.fFrame === null ? [ux, uy] : this.world.frames[this.fFrame].dirToLocal(ux, uy);
+      const [nx, ny] = stepMove(this.grids.navOf(this.fFrame), this.fx, this.fy, lx * d, ly * d);
       moved = Math.hypot(nx - this.fx, ny - this.fy) > 1e-6;
       if (moved) {
         this.fx = nx;
         this.fy = ny;
       }
-      this.heading = Math.atan2(vx, -vy);
+      this.heading = Math.atan2(ux, -uy);
+      this.tryPortal(ux, uy);
     } else if (this.path.length) {
       let left = d * (this.scripted ? SCRIPT_MS / WALK_MS : 1);
       while (left > 0 && this.path.length) {
-        const [tx, ty] = this.path[0];
-        const dx = tx - this.fx, dy = ty - this.fy, dist = Math.hypot(dx, dy);
-        if (dist > 1e-6) this.heading = Math.atan2(dx, -dy);
-        if (dist <= left) {
-          this.fx = tx;
-          this.fy = ty;
-          left -= dist;
-          this.path.shift();
+        const s = this.path[0];
+        if (s.hop) {
+          // Frame-Wechsel: kurzer gerader Weg im Weltraum zwischen den beiden Portal-Ankern
+          const [tx, ty] = this.grids.toWorld(s.f, s.x, s.y);
+          const [cx, cy] = this.figWorld();
+          const dx = tx - cx, dy = ty - cy, dist = Math.hypot(dx, dy);
+          if (dist > 1e-6) this.heading = Math.atan2(dx, -dy);
+          if (dist <= left) {
+            this.fFrame = s.f;
+            this.fx = s.x;
+            this.fy = s.y;
+            this.hop = null;
+            left -= dist;
+            this.path.shift();
+          } else {
+            this.hop = { wx: cx + (dx / dist) * left, wy: cy + (dy / dist) * left };
+            left = 0;
+          }
         } else {
-          this.fx += (dx / dist) * left;
-          this.fy += (dy / dist) * left;
-          left = 0;
+          const dx = s.x - this.fx, dy = s.y - this.fy, dist = Math.hypot(dx, dy);
+          const rot = this.fFrame === null ? 0 : this.world.frames[this.fFrame].rad; // lokale -> Weltrichtung
+          if (dist > 1e-6) this.heading = Math.atan2(dx, -dy) + rot;
+          if (dist <= left) {
+            this.fx = s.x;
+            this.fy = s.y;
+            left -= dist;
+            this.path.shift();
+          } else {
+            this.fx += (dx / dist) * left;
+            this.fy += (dy / dist) * left;
+            left = 0;
+          }
         }
         moved = true;
       }
@@ -427,23 +560,30 @@ export class WorldScene extends Phaser.Scene {
     // Blickwinkel weich nachfuehren (kuerzester Weg)
     this.shown += Phaser.Math.Angle.Wrap(this.heading - this.shown) * (1 - Math.exp(-dt / 55));
     this.stepPhase = moved ? this.stepPhase + (dt / 1000) * STEP_HZ : 0;
-    this.props.placeFigure(this.fx * TILE_W, this.fy * TILE_W, this.shown, moved, this.stepPhase);
+    const c = this.center();
+    this.props.placeFigure(c.x, c.y, this.shown, moved, this.stepPhase);
     this.world.player = [Math.round(this.fx - 1), Math.round(this.fy - 1)];
+    this.world.playerFrame = this.fFrame;
     this.checkSync(moved);
   }
 
   private drawOverlays(zoom: number): void {
     const g = this.marker.clear();
-    const last = this.path.length ? this.path[this.path.length - 1] : null;
+    const wp = (s: Step): [number, number] => {
+      const [x, y] = this.grids.toWorld(s.f, s.x, s.y);
+      return [x * TILE_W, y * TILE_W];
+    };
+    const last = this.path.length ? wp(this.path[this.path.length - 1]) : null;
     if (last) {
       const r = Math.max(0.2 * WORLD_PPM, 5 / zoom);
-      g.lineStyle(2 / zoom, 0x00e5ff, 0.9).strokeCircle(last[0] * TILE_W, last[1] * TILE_W, r);
-      g.fillStyle(0x00e5ff, 0.6).fillCircle(last[0] * TILE_W, last[1] * TILE_W, r * 0.25);
+      g.lineStyle(2 / zoom, 0x00e5ff, 0.9).strokeCircle(last[0], last[1], r);
+      g.fillStyle(0x00e5ff, 0.6).fillCircle(last[0], last[1], r * 0.25);
     }
     const d = this.debugPath.clear();
     if (this.showPath && this.path.length) {
-      d.lineStyle(1.5 / zoom, 0xffe600, 0.9).beginPath().moveTo(this.fx * TILE_W, this.fy * TILE_W);
-      for (const [x, y] of this.path) d.lineTo(x * TILE_W, y * TILE_W);
+      const c = this.center();
+      d.lineStyle(1.5 / zoom, 0xffe600, 0.9).beginPath().moveTo(c.x, c.y);
+      for (const s of this.path) d.lineTo(...wp(s));
       d.strokePath();
     }
   }
@@ -452,11 +592,12 @@ export class WorldScene extends Phaser.Scene {
     const cam = this.cameras.main;
     this.moveFigure(dt);
     this.checkArrive();
-    this.entities.update(dt, this.fx, this.fy);
+    const fw = this.figWorld();
+    this.entities.update(dt, fw[0], fw[1]);
     if (this.following) {
       const k = 1 - Math.exp(-dt / 130);
-      cam.scrollX += (this.fx * TILE_W - (cam.scrollX + cam.width / 2)) * k;
-      cam.scrollY += (this.fy * TILE_W - (cam.scrollY + cam.height / 2)) * k;
+      cam.scrollX += (fw[0] * TILE_W - (cam.scrollX + cam.width / 2)) * k;
+      cam.scrollY += (fw[1] * TILE_W - (cam.scrollY + cam.height / 2)) * k;
     }
     this.visibleM += (this.targetM - this.visibleM) * (1 - Math.exp(-dt / 70));
     if (Math.abs(this.visibleM - this.targetM) < 0.01) this.visibleM = this.targetM;
@@ -481,11 +622,14 @@ export class WorldScene extends Phaser.Scene {
     const hovering = tx >= 0 && ty >= 0 && tx < n && ty < n;
 
     const inside = new Set<number>();
+    const under = this.grids.locate(wx / TILE_W, wy / TILE_W); // Zeiger in der Welt oder in einem gedrehten Grundstueck
     if (hovering) {
-      const b = this.world.bld[ty * n + tx];
+      const ufr = under.f === null ? null : this.world.frames[under.f];
+      const b = ufr ? ufr.bld[Math.floor(under.y) * ufr.w + Math.floor(under.x)] : this.world.bld[ty * n + tx];
       if (b >= 0) inside.add(b);
     }
-    const fb = this.world.bld[Math.floor(this.fy) * n + Math.floor(this.fx)];
+    const ffr = this.fFrame === null ? null : this.world.frames[this.fFrame];
+    const fb = ffr ? ffr.bld[Math.floor(this.fy) * ffr.w + Math.floor(this.fx)] : this.world.bld[Math.floor(this.fy) * n + Math.floor(this.fx)];
     if (fb >= 0) inside.add(fb);
     this.props.updateRoofs(dt, this.visibleM < ROOF_FADE_V, inside);
     this.props.updateRing(z);
@@ -505,7 +649,7 @@ export class WorldScene extends Phaser.Scene {
       this.tip.style.top = `${Math.max(4, Math.min(rect.top + p.y + 14, innerHeight - this.tip.offsetHeight - 8))}px`;
     } else if (hovering && p.active && (!playing || this.debugTip)) {
       const ent = this.entities.describeAt(wx, wy);
-      const txt = ent ?? this.world.describe(tx, ty);
+      const txt = ent ?? (under.f === null ? this.world.describe(tx, ty) : this.world.describe(Math.floor(under.x), Math.floor(under.y), under.f));
       if (txt !== this.lastTip) this.tip.textContent = this.lastTip = txt;
       this.tip.style.display = p.isDown ? 'none' : 'block';
       const rect = this.game.canvas.getBoundingClientRect();

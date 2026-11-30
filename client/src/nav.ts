@@ -16,7 +16,7 @@ const SQRT2 = Math.SQRT2;
 /** Struktur-Namen, die begehbar bleiben (wie nav.py). */
 const WALKABLE_STRUCT = new Set(['', 'door']);
 
-function b64(s: string): Uint8Array {
+export function b64(s: string): Uint8Array {
   const bin = atob(s);
   const a = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
@@ -24,31 +24,41 @@ function b64(s: string): Uint8Array {
 }
 
 export interface NavMap {
-  n: number;
+  n: number; // Breite (= Zeilenlaenge) des Rasters; Welt: n x n
+  h: number; // Hoehe (Zeilen); Frames sind nicht quadratisch
   walk: Uint8Array; // 1 = Kachel begehbar
   clear: Uint8Array; // 1 = Anker, an dem die 2x2-Figur komplett frei steht
 }
 
-/** Begehbarkeits-Karte (1 = begehbar) aus den Weltdaten. */
-export function walkMap(json: WorldJson): Uint8Array {
-  const n = json.width;
-  const struct = b64(json.struct);
-  const names = json.legend.struct;
+/** Begehbarkeits-Karte aus Struktur-Ebene (base64), Legende und blockierenden Objekten (gleiches Raster). */
+export function walkFrom(
+  structB64: string,
+  names: string[],
+  objects: ReadonlyArray<{ x: number; y: number; w: number; h: number; blocks: boolean }>,
+  n: number,
+  h: number,
+): Uint8Array {
+  const struct = b64(structB64);
   const ok = new Uint8Array(256);
   names.forEach((nm, i) => (ok[i] = WALKABLE_STRUCT.has(nm) ? 1 : 0));
-  const walk = new Uint8Array(n * n);
+  const walk = new Uint8Array(n * h);
   for (let i = 0; i < walk.length; i++) walk[i] = ok[struct[i]];
-  for (const o of json.objects) {
+  for (const o of objects) {
     if (!o.blocks) continue;
     for (let y = o.y; y < o.y + o.h; y++) walk.fill(0, y * n + o.x, y * n + o.x + o.w);
   }
   return walk;
 }
 
+/** Begehbarkeits-Karte (1 = begehbar) aus den Weltdaten (Objekte in Frames zaehlen hier nicht). */
+export function walkMap(json: WorldJson): Uint8Array {
+  return walkFrom(json.struct, json.legend.struct, json.objects.filter((o) => o.frame == null), json.width, json.width);
+}
+
 /** Anker-Karte: 1 wenn alle vier Kacheln der 2x2-Figur begehbar sind (Rand = 0). */
-export function clearance(walk: Uint8Array, n: number): Uint8Array {
-  const out = new Uint8Array(n * n);
-  for (let y = 0; y < n - 1; y++) {
+export function clearance(walk: Uint8Array, n: number, h: number = n): Uint8Array {
+  const out = new Uint8Array(n * h);
+  for (let y = 0; y < h - 1; y++) {
     for (let x = 0; x < n - 1; x++) {
       const i = y * n + x;
       out[i] = walk[i] & walk[i + 1] & walk[i + n] & walk[i + n + 1];
@@ -57,15 +67,18 @@ export function clearance(walk: Uint8Array, n: number): Uint8Array {
   return out;
 }
 
+export function navFromWalk(walk: Uint8Array, n: number, h: number): NavMap {
+  return { n, h, walk, clear: clearance(walk, n, h) };
+}
+
 export function buildNav(json: WorldJson): NavMap {
-  const walk = walkMap(json);
-  return { n: json.width, walk, clear: clearance(walk, json.width) };
+  return navFromWalk(walkMap(json), json.width, json.width);
 }
 
 /** Darf man von Anker (x,y) nach (x+dx,y+dy) (8er-Nachbar)? Kein Eckenschneiden. */
-function canStep(clear: Uint8Array, n: number, x: number, y: number, dx: number, dy: number): boolean {
+function canStep(clear: Uint8Array, n: number, h: number, x: number, y: number, dx: number, dy: number): boolean {
   const nx = x + dx, ny = y + dy;
-  if (nx < 0 || ny < 0 || nx >= n - 1 || ny >= n - 1 || !clear[ny * n + nx]) return false;
+  if (nx < 0 || ny < 0 || nx >= n - 1 || ny >= h - 1 || !clear[ny * n + nx]) return false;
   if (dx && dy && !(clear[y * n + nx] && clear[ny * n + x])) return false;
   return true;
 }
@@ -81,12 +94,12 @@ export function findPath(
   start: readonly [number, number],
   goal: readonly [number, number],
 ): Array<[number, number]> | null {
-  const { n, clear } = nav;
+  const { n, h, clear } = nav;
   const si = start[1] * n + start[0], gi = goal[1] * n + goal[0];
   if (!clear[si] || !clear[gi]) return null;
-  const g = new Float32Array(n * n).fill(Infinity);
-  const prev = new Int32Array(n * n).fill(-1);
-  const closed = new Uint8Array(n * n);
+  const g = new Float32Array(n * h).fill(Infinity);
+  const prev = new Int32Array(n * h).fill(-1);
+  const closed = new Uint8Array(n * h);
   // Binaerer Min-Heap aus (f, index)
   const hf: number[] = [], hi: number[] = [];
   const push = (f: number, i: number) => {
@@ -136,7 +149,7 @@ export function findPath(
     }
     const x = cur % n, y = Math.floor(cur / n);
     for (const [dx, dy] of NB8) {
-      if (!canStep(clear, n, x, y, dx, dy)) continue;
+      if (!canStep(clear, n, h, x, y, dx, dy)) continue;
       const j = (y + dy) * n + x + dx;
       const ng = g[cur] + (dx && dy ? SQRT2 : 1);
       if (ng < g[j]) {
@@ -151,10 +164,10 @@ export function findPath(
 
 /** Naechster freier Anker zu (ax,ay) im Umkreis r (Chebyshev), sonst null. */
 export function nearestClear(nav: NavMap, ax: number, ay: number, r: number): [number, number] | null {
-  const { n, clear } = nav;
+  const { n, h, clear } = nav;
   let best: [number, number] | null = null;
   let bd = Infinity;
-  for (let y = Math.max(0, ay - r); y <= Math.min(n - 2, ay + r); y++) {
+  for (let y = Math.max(0, ay - r); y <= Math.min(h - 2, ay + r); y++) {
     for (let x = Math.max(0, ax - r); x <= Math.min(n - 2, ax + r); x++) {
       if (!clear[y * n + x]) continue;
       const d = (x - ax) ** 2 + (y - ay) ** 2;
@@ -177,15 +190,15 @@ export function nearestReachable(
   maxDist = 12,
   margin = 120,
 ): [number, number] | null {
-  const { n, clear } = nav;
+  const { n, h, clear } = nav;
   const x0 = Math.max(0, Math.min(start[0], tx) - margin), x1 = Math.min(n - 2, Math.max(start[0], tx) + margin);
-  const y0 = Math.max(0, Math.min(start[1], ty) - margin), y1 = Math.min(n - 2, Math.max(start[1], ty) + margin);
-  const seen = new Uint8Array(n * n);
+  const y0 = Math.max(0, Math.min(start[1], ty) - margin), y1 = Math.min(h - 2, Math.max(start[1], ty) + margin);
+  const seen = new Uint8Array(n * h);
   const q: number[] = [start[1] * n + start[0]];
   seen[q[0]] = 1;
   let best = -1, bd = Infinity;
-  for (let h = 0; h < q.length; h++) {
-    const i = q[h];
+  for (let qi = 0; qi < q.length; qi++) {
+    const i = q[qi];
     const x = i % n, y = Math.floor(i / n);
     const d = (x - tx) ** 2 + (y - ty) ** 2;
     if (d < bd) { bd = d; best = i; if (d === 0) break; }
@@ -193,7 +206,7 @@ export function nearestReachable(
       const nx = x + dx, ny = y + dy;
       if (nx < x0 || nx > x1 || ny < y0 || ny > y1) continue;
       const j = ny * n + nx;
-      if (seen[j] || !canStep(clear, n, x, y, dx, dy)) continue;
+      if (seen[j] || !canStep(clear, n, h, x, y, dx, dy)) continue;
       seen[j] = 1;
       q.push(j);
     }
@@ -204,11 +217,11 @@ export function nearestReachable(
 
 /** Steht die Figur mit Mittelpunkt (cx,cy) (Kachel-Koordinaten, Gleitkomma) komplett auf begehbaren Kacheln? */
 export function boxFree(nav: NavMap, cx: number, cy: number): boolean {
-  const { n, walk } = nav;
+  const { n, h, walk } = nav;
   const e = 1e-6;
   const x0 = Math.floor(cx - 1 + e), x1 = Math.ceil(cx + 1 - e) - 1;
   const y0 = Math.floor(cy - 1 + e), y1 = Math.ceil(cy + 1 - e) - 1;
-  if (x0 < 0 || y0 < 0 || x1 >= n || y1 >= n) return false;
+  if (x0 < 0 || y0 < 0 || x1 >= n || y1 >= h) return false;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!walk[y * n + x]) return false;
   return true;
 }

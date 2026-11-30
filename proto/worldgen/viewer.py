@@ -41,20 +41,20 @@ function hex(c){return [parseInt(c.substr(1,2),16),parseInt(c.substr(3,2),16),pa
 const BLD=new Int16Array(N*N).fill(-1),ROOM=new Int16Array(N*N).fill(-1),OBJ=new Int32Array(N*N).fill(-1),PLOT=new Int16Array(N*N).fill(-1);
 function fillR(a,x,y,w,h,v){for(let j=y;j<y+h;j++)a.fill(v,j*N+x,j*N+x+w)}
 D.plots.forEach(p=>fillR(PLOT,p.x,p.y,p.w,p.h,p.id));
-D.buildings.forEach(b=>fillR(BLD,b.rect[0],b.rect[1],b.rect[2],b.rect[3],b.id));
-D.rooms.forEach(r=>r.rects.forEach(q=>fillR(ROOM,q[0],q[1],q[2],q[3],r.id)));
-D.objects.forEach(o=>fillR(OBJ,o.x,o.y,o.w,o.h,o.id));
+D.buildings.forEach(b=>b.frame==null&&fillR(BLD,b.rect[0],b.rect[1],b.rect[2],b.rect[3],b.id));
+D.rooms.forEach(r=>r.frame==null&&r.rects.forEach(q=>fillR(ROOM,q[0],q[1],q[2],q[3],r.id)));
+D.objects.forEach(o=>o.frame==null&&fillR(OBJ,o.x,o.y,o.w,o.h,o.id));
 function objColor(o){if(o.type==='remains')return OC.remains;if(o.type==='fuel_pump')return OC.fuel_pump;
 if(o.type==='car')return OC.car;return o.loot_tag?OC.container:OC.plain}
 const off=document.createElement('canvas');off.width=N;off.height=N;
 const octx=off.getContext('2d');const img=octx.createImageData(N,N);
-const gcol=gl.map(n=>hex(GC[n]||'#ff00ff')),scol=sl.map(n=>n?hex(SC[n]||'#ff00ff'):null);
+const gcol=gl.map(n=>hex(GC[n]||'#ff00ff')),scol=sl.map(n=>n&&n!=='frame'?hex(SC[n]||'#ff00ff'):null);
 const IND={electronics_factory:1,metal_works:1,car_repair:1,warehouse:1};
 for(let i=0;i<N*N;i++){
  let c=gcol[GR[i]];
  if(gl[GR[i]]==='floor'){const b=BLD[i];if(b>=0){const B=D.buildings[b];
   c=hex(B.start?'#f3e3a0':(B.type==='house'||B.type==='garage'?GC.floor:(IND[B.type]?INDFLOOR:SHOPFLOOR)))}}
- if(ST[i])c=scol[ST[i]];
+ if(ST[i]&&scol[ST[i]])c=scol[ST[i]];
  const o=OBJ[i];if(o>=0)c=hex(objColor(D.objects[o]));
  const k=i*4;img.data[k]=c[0];img.data[k+1]=c[1];img.data[k+2]=c[2];img.data[k+3]=255}
 octx.putImageData(img,0,0);

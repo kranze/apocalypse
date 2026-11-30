@@ -127,3 +127,7 @@ body.playing #game { top: var(--bar-h, 44px); right: 380px; }
   font: 13px system-ui, sans-serif; color: var(--ink); }
 .usebanner .btn { padding: 2px 8px; font-size: 12px; }
 @media (max-width: 760px) { .invpanel { bottom: calc(42vh + 8px); } .usebanner { left: 50%; } }
+
+/* Smartphone-Knopf (#75) */
+.statusbar .btn.phonebtn.on { border-color: var(--accent); background: #5a4424; }
+.statusbar .btn.phonebtn.dim { opacity: .6; }

@@ -6,6 +6,8 @@ die Halbwertszeit um COLD_FACTOR (= v1 SPOILAGE_WARM_FACTOR, app/sim/constants.p
 """
 from __future__ import annotations
 
+import os
+
 COLD_FACTOR = 2.5      # v1: SPOILAGE_WARM_FACTOR (Verderb ohne Kuehlung = Faktor 2,5 schneller)
 KCAL_PER_HUNGER = 2000.0 / 0.33   # v1: 0,33 Saettigung/Tag bei ~2000 kcal/Tag
 THIRST_PER_LITER = 0.55 / 2.45    # v1: THIRST_LOSS_PER_DAY 0,55 bei 35 ml/kg*70 kg = 2,45 l/Tag
@@ -33,7 +35,7 @@ ITEMS = {
     # Wasser
     "bottled_water": dict(mass=1.5, water=1.5, by="empty_bottle"),
     "tap_water_bottle": dict(mass=1.0, water=1.0, by="empty_bottle"),
-    "empty_bottle": dict(mass=0.05),
+    "empty_bottle": dict(mass=0.05, contain_liquid=1.0, vessel_l=1.0),
     # Medizin
     "bandages": dict(mass=0.05, heal=0.2),
     "painkillers": dict(mass=0.05, heal=0.05),
@@ -43,7 +45,7 @@ ITEMS = {
     "hammer": dict(mass=1.0, force=1.5),
     "screwdriver": dict(mass=0.2, force=1.0),
     "wrench": dict(mass=0.8, force=1.2),
-    "shovel": dict(mass=2.0, force=1.2),
+    "shovel": dict(mass=2.0, force=1.2, dig=0.7),
     "axe": dict(mass=2.0, force=2.5),
     "crowbar": dict(mass=2.0, force=3.0),
     "bolt_cutter": dict(mass=2.5, force=4.0),
@@ -83,6 +85,40 @@ ITEMS = {
 }
 DEFAULT_ITEM = dict(mass=0.3)
 
+# --- Objekt-Datenbank (#74): Konfigurations-Schalter "nur alt" (Bots/Regression, deterministisch):
+# True = Behaelter enthalten nur die festen Loot-Tabellen unten (wie vor #74). Ueberschreibbar je
+# Sim (``Sim(..., legacy_only=...)``) oder per Umgebung HOUSESIM_LEGACY_ONLY=1.
+LEGACY_ONLY = os.environ.get("HOUSESIM_LEGACY_ONLY", "") not in ("", "0", "false", "False")
+_DB_INFO = {}            # Cache: DB-Id -> abgeleitete Spielwerte
+
+
+def _db_info(name):
+    d = _DB_INFO.get(name)
+    if d is None:
+        from . import catalog as CAT
+        try:
+            d = CAT.game_info(name) or False
+        except (OSError, ValueError, KeyError):      # DB fehlt/defekt: nur Altkatalog
+            d = False
+        _DB_INFO[name] = d
+    return d
+
+
+def is_item(name):
+    """Bekannter Gegenstand: Altkatalog oder Objekt-DB (gueltig geladen)."""
+    return isinstance(name, str) and (name in ITEMS or bool(_db_info(name)))
+
+
+def verbs(name):
+    """Faehigkeiten (Verb -> Staerke 0..1) aus der Objekt-DB (Altgegenstaende: zugeordneter
+    DB-Eintrag)."""
+    from . import catalog as CAT
+    return CAT.verbs_of(name)
+
+
+def verb_strength(name, verb):
+    return verbs(name).get(verb, 0.0)
+
 
 def personal(name):
     """Persoenlicher Gegenstand (Handy, Schluesselbund, Geldbeutel, getragene Kleidung)."""
@@ -96,7 +132,11 @@ def carry_mass(name):
 
 
 def info(name):
-    d = dict(ITEMS.get(name, DEFAULT_ITEM))
+    d = ITEMS.get(name)
+    if d is None:
+        db = _db_info(name)          # Objekt-DB (#74): abgeleitete Spielwerte, sonst Standard
+        d = db if db else DEFAULT_ITEM
+    d = dict(d)
     d.setdefault("mass", 0.3)
     return d
 

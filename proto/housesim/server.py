@@ -27,6 +27,7 @@ from . import bodies as BODIES
 from . import interact as IA
 from . import climate as CLIM
 from . import items as IT
+from . import phone as PHONE
 from . import pets as PETS
 from . import profile as PROF
 from .intent import get_planner
@@ -140,6 +141,10 @@ class Layout:
         return min(tiles, key=lambda t: ((t[0] - c[0]) ** 2 + (t[1] - c[1]) ** 2, t[1], t[0])) \
             if tiles else c
 
+    def frame_of(self, node):
+        """Raster (Frame-ID | None = Welt), in dem die Kacheln dieses Knotens liegen (#76)."""
+        return self.w.nodes[node].frame
+
     def contains(self, node, tile):
         n = self.w.nodes[node]
         if not n.rects:
@@ -172,10 +177,12 @@ class Session:
         w = self.game.sim.world
         start = w.player_start
         if start and self.game.sim.pos in w.home_rooms and \
-                w.node_at_tile(*start) == self.game.sim.pos:
+                w.node_at_tile(*start, frame=w.player_start_frame) == self.game.sim.pos:
             self.tile = (int(start[0]), int(start[1]))
+            self.frame = w.player_start_frame
         else:
             self.tile = self.layout.anchor(self.game.sim.pos)
+            self.frame = self.layout.frame_of(self.game.sim.pos)    # None = Welt (#76)
         self.node = self.game.sim.pos
         self.idea_cache = {}                 # LLM-Ideen der letzten Anfrage (interact.ideas)
         self.lock = threading.Lock()
@@ -189,6 +196,7 @@ class Session:
         if self.sim.pos != self.node:
             self.node = self.sim.pos
             self.tile = self.layout.anchor(self.node, self._occupied(self.node))
+            self.frame = self.layout.frame_of(self.node)
 
     def _occupied(self, node):
         return {t for (_o, nd), t in self.layout.cache.items() if nd == node}
@@ -199,24 +207,24 @@ class Session:
         self._resync_tile()
         return {"narration": res.narration, "events": res.events, "state": self.state()}
 
-    def move(self, tile):
+    def move(self, tile, frame=None):
         sim, w = self.sim, self.sim.world
         if not sim.alive:
             return {"ok": False, "narration": "Du bist tot.", "events": [], "state": self.state()}
         tile = (int(tile[0]), int(tile[1]))
-        target = w.node_at_tile(*tile)
+        target = w.node_at_tile(*tile, frame=frame)
         if target == sim.pos:                     # gleicher Knoten: Laufen kostet keine Spielzeit
             if self.layout.contains(target, tile):
-                self.tile = tile
+                self.tile, self.frame = tile, frame
                 return {"ok": True, "narration": None, "events": [], "state": self.state()}
             return {"ok": False, "narration": None, "events": [], "state": self.state()}
         res = self.game.move_to(target)
         self.node = sim.pos
-        if res.ok:
-            self.tile = tile if self.layout.contains(target, tile) \
-                else self.layout.anchor(target, self._occupied(target))
+        if res.ok and self.layout.contains(target, tile):
+            self.tile, self.frame = tile, frame
         else:
             self.tile = self.layout.anchor(self.node, self._occupied(self.node))
+            self.frame = self.layout.frame_of(self.node)
         return {"ok": res.ok, "narration": res.narration or None, "events": res.events,
                 "state": self.state()}
 
@@ -232,6 +240,7 @@ class Session:
         if self.sim.pos != self.node:                  # Figur wurde vom Sim-Kern umgesetzt
             self.node = self.sim.pos
             occ = self._occupied(self.node)
+            self.frame = self.layout.frame_of(self.node)
             self.tile = self.layout.beside(self.node, tgt["tile"], occ) if tgt.get("tile")                 and tgt.get("node") == self.node else self.layout.anchor(self.node, occ)
         return {"ok": not res.rejected, "reason": None, "narration": res.narration,
                 "events": res.events, "state": self.state()}
@@ -272,7 +281,7 @@ class Session:
             "time": {"day": day, "clock": f"{m % 1440 // 60:02d}:{m % 60:02d}",
                      "minutes": round(sim.t, 1)},
             "player": {"node": sim.pos, "node_name": de_text(sim.world.nodes[sim.pos].name),
-                       "tile": list(self.tile), "alive": bool(sim.alive)},
+                       "tile": list(self.tile), "frame": self.frame, "alive": bool(sim.alive)},
             "status": {
                 "hunger": {"label": stage(sim.hunger, HUNGER), "value": round(sim.hunger, 2)},
                 "thirst": {"label": stage(sim.thirst, THIRST), "value": round(sim.thirst, 2)},
@@ -304,7 +313,8 @@ class Session:
             st = BODIES.body_stage(sim, oid)
             tile = self.layout.object_tile(oid, o["node"],
                                            near_bed=bool(m and m.relation == "partner"))
-            out.append({"id": oid, "tile": list(tile), "name": m.name if m else None,
+            out.append({"id": oid, "tile": list(tile), "frame": self.layout.frame_of(o["node"]),
+                        "name": m.name if m else None,
                         "stage": st, "stage_name": BODIES.stage_name(st), "visual": visual_of(st),
                         "covered": sim.obj_get(oid) == "zugedeckt"})
         return out
@@ -329,6 +339,7 @@ class Session:
                 else:
                     tile = self.layout.object_tile(pid, node)
                 ent["tile"] = list(tile)
+                ent["frame"] = self.frame if ent["following"] else self.layout.frame_of(node)
             else:
                 ent["heard"] = True
             out.append(ent)
@@ -352,6 +363,7 @@ class ActReq(BaseModel):
 
 class MoveReq(BaseModel):
     tile: list[int]
+    frame: int | None = None          # Raster der Kachel: None = Welt, sonst Frame-ID (#76)
 
 
 class RefReq(BaseModel):
@@ -366,6 +378,16 @@ class InteractReq(BaseModel):
 
 class DoReq(BaseModel):
     option_id: str
+
+
+class PhoneOpenReq(BaseModel):
+    app: str
+
+
+class PhoneActReq(BaseModel):
+    app: str | None = None
+    action: str
+    params: dict | None = None
 
 
 class PreviewReq(BaseModel):
@@ -451,8 +473,11 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
         size = s.sim.world.meta.get("size", 800)
         if not (0 <= x < size and 0 <= y < size):
             raise HTTPException(400, "Kachel liegt außerhalb der Karte")
+        grids = s.sim.world.grids
+        if req.frame is not None and (grids is None or req.frame not in grids.frames):
+            raise HTTPException(400, "unbekannter Frame")
         with s.lock:
-            return s.move((x, y))
+            return s.move((x, y), req.frame)
 
     @app.get("/api/objects")
     def objects():
@@ -484,6 +509,34 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
         with s.lock:
             return _ia(lambda: s.interact_do(req.option_id))
 
+    # -- Smartphone-Overlay (#75): Aufbereitung in phone.py, Handlungen = Sim-Kern-Aktionen
+    @app.get("/api/phone")
+    def phone_state():
+        s = need()
+        with s.lock:
+            return PHONE.view(s)
+
+    @app.post("/api/phone/open")
+    def phone_open(req: PhoneOpenReq):
+        s = need()
+        with s.lock:
+            try:
+                content = PHONE.content(s, req.app)
+            except PHONE.PhoneError as e:
+                raise HTTPException(400, str(e))
+            ph = PHONE.view(s)
+            return {"ok": ph["available"], "reason": ph["reason"], "minutes": 0.0, "narration": None,
+                    "events": [], "phone": ph, "state": s.state(), "content": content}
+
+    @app.post("/api/phone/action")
+    def phone_action(req: PhoneActReq):
+        s = need()
+        with s.lock:
+            try:
+                return PHONE.act(s, req.app, req.action, req.params)
+            except PHONE.PhoneError as e:
+                raise HTTPException(400, str(e))
+
     return app
 
 
@@ -508,7 +561,18 @@ def main(argv=None):
     ap.add_argument("--backend", choices=("stub", "claude"), default="stub")
     ap.add_argument("--narrate", choices=("template", "llm"), default="template")
     ap.add_argument("--log-dir", default=str(SESSIONS))
+    ap.add_argument("--rotate-start", type=float, default=0.0,
+                    help="Starthaus-Grundstueck um diesen Winkel drehen (Frame, #76); muss zur "
+                         "Karte des Clients passen (npm run worldgen -- --rotate-start N)")
+    ap.add_argument("--legacy-only", action="store_true",
+                    help="Behaelter nur mit den festen Loot-Tabellen (ohne Objekt-DB, #74)")
     a = ap.parse_args(argv)
+    if a.rotate_start:
+        from .sim import set_start_rotation
+        set_start_rotation(a.rotate_start)
+    if a.legacy_only:
+        from . import items as _IT
+        _IT.LEGACY_ONLY = True
     _check_client_map(a.seed)
     app = create_app(a.seed, a.backend, a.narrate, a.log_dir)
     uvicorn.run(app, host=a.host, port=a.port, log_level="info")

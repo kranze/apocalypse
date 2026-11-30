@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 
 from . import actions as ACT
 from . import execute as EX
+from . import catalog as CAT
 from . import items as IT
 from . import pets as PETS
 from .intent import Plan, Step, parse_plan, state_excerpt
@@ -34,7 +35,8 @@ KINDS = ("container", "door", "corpse", "pet", "tap", "item")
 CLASS_OF = {"corpse": "corpse", "pet": "pet", "door": "door", "tap": "hahn"}
 MAX_IDEAS, MAX_IDEA_STEPS = 5, 6
 ENUM_LABEL = {"garten": "in den Garten", "nebenan": "in den Nebenraum"}
-AFFORDANCE_DE = {"cover": "Decke, Jacke oder Laken", "force": "Werkzeug"}
+AFFORDANCE_DE = {"cover": "Decke, Jacke oder Laken", "force": "Werkzeug",
+                 "dig": "Schaufel oder Spaten", "contain_liquid": "leere Flasche oder Gefäß"}
 # Dinge, die eine Aktion verbessern, ohne Pflicht zu sein (steht in der Aktionsbeschreibung)
 EXTRA_USES = {"carry_corpse": ("work_gloves", "face_mask")}
 GROUP_ORDER = {"Aktion": 0, "Inhalt": 1, "Idee": 2}
@@ -135,7 +137,15 @@ def _tap_rect(sim, nid):
 
 
 def info(sess, ref):
-    """Ziel-Beschreibung ``{kind,id,name,node,rect,tile}`` oder InteractError."""
+    """Ziel-Beschreibung ``{kind,id,name,node,rect,tile,frame}`` oder InteractError. ``frame``:
+    Raster von rect/tile (None = Welt, sonst Frame-ID des gedrehten Grundstuecks, #76)."""
+    d = _info(sess, ref)
+    nid = d.get("node")
+    d["frame"] = sess.sim.world.nodes[nid].frame if nid in sess.sim.world.nodes else None
+    return d
+
+
+def _info(sess, ref):
     sim, w = sess.sim, sess.sim.world
     kind, rid = ref
     if kind == "container":
@@ -266,12 +276,18 @@ def _tool_hint(lk):
     return "crowbar" if LOCKS[lk]["difficulty"] <= 3.0 else "bolt_cutter"
 
 
+def pry_need(lk):
+    """Noetige Staerke der Faehigkeit ``pry`` fuer das Schloss (force = 3 x pry, #74)."""
+    return LOCKS[lk]["difficulty"] / CAT.PRY_PER_FORCE
+
+
 def _lock_reason(sim, lk):
     tool = _tool_for(sim, lk)
     name = de_text(LOCKS[lk]["name"])
     if tool:
         return f"{name} ist verschlossen – mit {de(tool)} lässt sie sich aufbrechen"
-    return f"{name} ist verschlossen – {de(_tool_hint(lk))} würde helfen"
+    return (f"{name} ist verschlossen – {de(_tool_hint(lk))} würde helfen "
+            f"(Hebelwerkzeug ab Stärke {pry_need(lk):.1f})")
 
 
 def _pre(sim, node):
@@ -359,6 +375,16 @@ def _action_cands(sess, kind, rid, node, name):
                         uses.append(c["item"])
                     else:
                         needs.append(de(c["item"]))
+                elif c.get("art") == "hat_affordance" and not any(
+                        p.get("affordance") == c["affordance"] for p in d.get("params", {}).values()):
+                    aff, mn = c["affordance"], float(c.get("min", 0.01))
+                    have = sorted(((-float(IT.info(s["item"]).get(aff) or 0), s["item"])
+                                   for s in sim.inv
+                                   if float(IT.info(s["item"]).get(aff) or 0) >= mn))
+                    if have:                      # Faehigkeit statt festem Gegenstand (#74)
+                        uses.append(have[0][1])
+                    else:
+                        needs.append(AFFORDANCE_DE.get(aff, aff))
             for it in EXTRA_USES.get(d["id"], ()):
                 if sim.count(it) and it not in uses:
                     uses.append(it)
@@ -475,7 +501,8 @@ def _door_cands(sess, did):
             c = Cand(f"door/{did}/force.tool", f"{name} mit Werkzeug aufbrechen",
                      [Step("force", target=lk, tool=hint)], "Aktion", needs=[de(hint)],
                      ref=("door", did), minutes=fm)
-            c.static = (False, f"Dafür fehlt ein Werkzeug – {de(hint)} würde helfen", fm)
+            c.static = (False, f"Dafür fehlt ein Werkzeug – {de(hint)} würde helfen "
+                               f"(Hebelwerkzeug ab Stärke {pry_need(lk):.1f})", fm)
             out.append(c)
         if L["bare"]:
             out.append(Cand(f"door/{did}/force.bare",

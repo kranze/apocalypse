@@ -596,6 +596,8 @@ class World:
         self.loose = []
         self.player_start = None
         self.start_building = None
+        self.frames = []                 # gedrehte Grundstuecke (frames.py); leer = wie bisher
+        self.player_start_frame = None
         self.meta = {}
 
     def add_object(self, otype, x, y, w, h, building=-1, room=-1, tag=None, contents=None,
@@ -1258,7 +1260,7 @@ def enc(arr):
 
 
 def export(world):
-    return {
+    data = {
         "seed": world.seed, "tile_m": TILE_M, "width": SIZE, "height": SIZE,
         "legend": {"ground": list(GROUND), "struct": list(STRUCT)},
         "encoding": "base64, ein Byte pro Kachel, zeilenweise (y*width+x), Code = Index in legend",
@@ -1269,9 +1271,15 @@ def export(world):
         "loose_items": sorted(world.loose, key=lambda e: (e["y"], e["x"])),
         "player_start": world.player_start, "start_building": world.start_building,
     }
+    if world.frames:        # nur bei gedrehtem Grundstueck; ohne Frames bleibt der Export unveraendert
+        from . import frames
+        data["legend"]["struct"] = frames.struct_names()
+        data["frames"] = [frames.export_frame(f) for f in world.frames]
+        data["player_start_frame"] = world.player_start_frame
+    return data
 
 
-def _attempt(seed, rng):
+def _attempt(seed, rng, rotate_deg=0.0):
     world = World(seed)
     world._rng = rng
     net = build_network(rng)
@@ -1301,6 +1309,14 @@ def _attempt(seed, rng):
     if not starts:
         return None
     start = rng.choice(starts)
+    if rotate_deg:
+        from . import frames
+        fit = [p for p in starts if frames.plan(p, rotate_deg, world.ground, SIZE,
+                                                 (G["sidewalk"], G["asphalt"])) is not None]
+        if not fit:
+            return None
+        if start not in fit:
+            start = fit[0]
     cx, cy = start["x"] + start["w"] / 2, start["y"] + start["h"] / 2
     others = sorted([p for p in res if p is not start],
                     key=lambda p: ((p["x"] + p["w"] / 2 - cx) ** 2 +
@@ -1311,12 +1327,20 @@ def _attempt(seed, rng):
         if z == "park":
             build_park(world, p, rng)
         elif z == "res":
-            build_residential(world, p, rng, p is start, remains.get(p["id"], 0))
+            if rotate_deg and p is start:
+                from . import frames
+                frames.build_start_frame(world, p, rng, remains.get(p["id"], 0), rotate_deg)
+            else:
+                build_residential(world, p, rng, p is start, remains.get(p["id"], 0))
         elif z == "com":
             build_shop_plot(world, p, rng)
         else:
             build_industrial_plot(world, p, rng)
     scatter_trees(world, rng)
+    if world.frames:
+        from . import frames
+        if not frames.finalize(world, SIZE, (G["sidewalk"], G["asphalt"])):
+            return None
     n_dead = sum(1 for r in world.roads if r["kind"] == "turning_circle")
     if n_dead < 1:
         return None
@@ -1329,10 +1353,12 @@ def _attempt(seed, rng):
     return world
 
 
-def generate(seed):
+def generate(seed, rotate_start_deg=0.0):
+    """rotate_start_deg: Starthaus-Grundstueck um diesen Winkel gedreht (eigener Frame, #76);
+    0 = Export byte-identisch wie vor #76."""
     rng = random.Random(seed)
     for _ in range(400):
-        world = _attempt(seed, rng)
+        world = _attempt(seed, rng, float(rotate_start_deg))
         if world is not None:
             return export(world)
     raise RuntimeError("Welt nicht erzeugbar")

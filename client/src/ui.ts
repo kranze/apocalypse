@@ -1,5 +1,5 @@
 // Spiel-Oberflaeche (HTML-Overlay): Erzaehl-Protokoll, Freitext-Eingabe, Statusleiste, Hinweise.
-import type { GameEvent, Labelled, State } from './api';
+import type { GameEvent, Labelled, Phone, State } from './api';
 import './ui.css';
 
 export interface UiHandlers {
@@ -7,6 +7,7 @@ export interface UiHandlers {
   onFocus(focused: boolean): void;
   onNewGame(): void;
   onInventory(): void;
+  onPhone(): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -24,6 +25,7 @@ export class GameUI {
   private send = el('button', 'btn primary', 'Los');
   private toasts = el('div', 'toasts');
   private waitEl: HTMLElement | null = null;
+  private phoneBtn = el('button', 'btn phonebtn', 'Handy (M)');
 
   constructor(private h: UiHandlers) {
     const side = el('div', 'side');
@@ -49,6 +51,7 @@ export class GameUI {
       if (e.key === 'Escape') this.input.blur();
     });
     side.append(form);
+    this.phoneBtn.addEventListener('click', () => this.h.onPhone());
     this.root.append(this.bar, this.toasts, side);
     document.body.append(this.root);
     // Statusleiste bricht um; Spielfläche und Hinweise folgen ihrer tatsächlichen Höhe
@@ -130,6 +133,14 @@ export class GameUI {
     } else if (document.body.classList.contains('playing')) this.input.focus();
   }
 
+  /** Handy-Knopf: Zaehler fuer Ungelesenes, gedimmt bei leerem Akku/ohne Handy. */
+  setPhone(p: Phone): void {
+    const n = p.available ? p.unread.messages + p.unread.social : 0;
+    this.phoneBtn.textContent = n ? `Handy (M) · ${n}` : 'Handy (M)';
+    this.phoneBtn.classList.toggle('dim', !p.available);
+    this.phoneBtn.title = p.available ? `Akku ${p.battery_pct} %` : (p.reason ?? '');
+  }
+
   setState(s: State): void {
     const st = s.status;
     const chip = (label: string, v: string, cls = '') => {
@@ -160,6 +171,6 @@ export class GameUI {
     ib.addEventListener('click', () => this.h.onInventory());
     const nb = el('button', 'btn', 'Neues Spiel');
     nb.addEventListener('click', () => this.h.onNewGame());
-    this.bar.replaceChildren(...nodes, grow, ib, nb);
+    this.bar.replaceChildren(...nodes, grow, this.phoneBtn, ib, nb);
   }
 }

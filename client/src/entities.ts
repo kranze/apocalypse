@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import type { AssetIndex } from './assets';
 import type { Corpse, Pet } from './api';
+import type { Grids } from './frames';
 import { WORLD_PPM } from './terrain';
 
 const T = 8; // Weltpixel pro Kachel
@@ -116,8 +117,15 @@ export class Entities {
   private corpses = new Map<string, CorpseView>();
   private pets = new Map<string, PetView>();
 
-  constructor(private scene: Phaser.Scene, private assets: AssetIndex) {
+  constructor(private scene: Phaser.Scene, private assets: AssetIndex, private grids: Grids) {
     makePlaceholders(scene);
+  }
+
+  /** Server-Kachel (Raster `frame`: null = Welt, sonst gedrehtes Grundstueck, #76) -> Weltpixel + Drehung der Darstellung. */
+  private place(tile: [number, number], frame: number | null | undefined): { x: number; y: number; rot: number } {
+    const f = frame ?? null;
+    const [wx, wy] = this.grids.toWorld(f, tile[0] + 0.5, tile[1] + 0.5);
+    return { x: wx * T, y: wy * T, rot: f === null ? 0 : this.grids.frames[f].rad };
   }
 
   /** Textur + Groesse (Meter): echtes Sprite aus dem Mapping, sonst Platzhalter. */
@@ -142,14 +150,14 @@ export class Entities {
       seenC.add(c.id);
       const l = this.look(this.corpseKey(c), 1.7, 0.6);
       let v = this.corpses.get(c.id);
-      const px = (c.tile[0] + 0.5) * T, py = (c.tile[1] + 0.5) * T;
+      const pl = this.place(c.tile, c.frame);
       if (!v) {
-        v = { img: this.scene.add.image(px, py, l.tex).setDepth(12), data: c, w: l.w };
+        v = { img: this.scene.add.image(pl.x, pl.y, l.tex).setDepth(12), data: c, w: l.w };
         this.corpses.set(c.id, v);
       }
       v.data = c;
       v.w = l.w;
-      v.img.setTexture(l.tex).setDisplaySize(l.w * WORLD_PPM, l.h * WORLD_PPM).setPosition(px, py);
+      v.img.setTexture(l.tex).setDisplaySize(l.w * WORLD_PPM, l.h * WORLD_PPM).setPosition(pl.x, pl.y).setRotation(pl.rot);
     }
     for (const [id, v] of this.corpses) if (!seenC.has(id)) (v.img.destroy(), this.corpses.delete(id));
 
@@ -160,10 +168,11 @@ export class Entities {
       const sp = SPECIES[p.species] ?? SPECIES.kleintier;
       const key = p.alive || p.species === 'kleintier' ? sp.key : 'corpse_fresh';
       const l = this.look(key, sp.m, sp.m);
-      const px = (p.tile[0] + 0.5) * T, py = (p.tile[1] + 0.5) * T;
+      const pl = this.place(p.tile, p.frame);
+      const px = pl.x, py = pl.y;
       let v = this.pets.get(p.id);
       if (!v) {
-        v = { img: this.scene.add.image(px, py, l.tex).setDepth(16), data: p, x: px, y: py, w: l.w };
+        v = { img: this.scene.add.image(px, py, l.tex).setDepth(16).setRotation(pl.rot), data: p, x: px, y: py, w: l.w };
         this.pets.set(p.id, v);
       }
       v.data = p;
@@ -172,6 +181,7 @@ export class Entities {
       if (!p.following) {
         v.x = px; // nicht folgend: genau dort, wo der Server es sagt
         v.y = py;
+        v.img.setRotation(pl.rot);
       }
     }
     for (const [id, v] of this.pets) if (!seenP.has(id)) (v.img.destroy(), this.pets.delete(id));
@@ -200,18 +210,25 @@ export class Entities {
       if (Math.hypot(wx - v.x, wy - v.y) < Math.max(v.w * WORLD_PPM * 0.6, 6)) return v.data.id;
     }
     for (const v of this.corpses.values()) {
-      const dx = Math.abs(wx - v.img.x), dy = Math.abs(wy - v.img.y);
-      if (dx < v.w * WORLD_PPM * 0.5 && dy < Math.max(v.img.displayHeight * 0.5, 6)) return v.data.id;
+      if (this.hitCorpse(v, wx, wy)) return v.data.id;
     }
     return null;
   }
 
+  /** Treffer auf eine (ggf. mit ihrem Grundstueck gedrehte) Leiche: Zeiger in die Sprite-Achsen zurueckdrehen. */
+  private hitCorpse(v: CorpseView, wx: number, wy: number): boolean {
+    const c = Math.cos(-v.img.rotation), s = Math.sin(-v.img.rotation);
+    const dx = wx - v.img.x, dy = wy - v.img.y;
+    const lx = Math.abs(dx * c - dy * s), ly = Math.abs(dx * s + dy * c);
+    return lx < v.w * WORLD_PPM * 0.5 && ly < Math.max(v.img.displayHeight * 0.5, 6);
+  }
+
   /** Bildposition (Weltpixel, Mitte) und Groesse der Darstellung fuer die Hervorhebung. */
-  boundsOf(id: string): { x: number; y: number; w: number; h: number } | null {
+  boundsOf(id: string): { x: number; y: number; w: number; h: number; rot: number } | null {
     const p = this.pets.get(id);
-    if (p) return { x: p.x, y: p.y, w: p.img.displayWidth, h: p.img.displayHeight };
+    if (p) return { x: p.x, y: p.y, w: p.img.displayWidth, h: p.img.displayHeight, rot: 0 };
     const c = this.corpses.get(id);
-    return c ? { x: c.img.x, y: c.img.y, w: c.img.displayWidth, h: c.img.displayHeight } : null;
+    return c ? { x: c.img.x, y: c.img.y, w: c.img.displayWidth, h: c.img.displayHeight, rot: c.img.rotation } : null;
   }
 
   /** Tooltip-Text fuer die Weltposition (Weltpixel) oder null. */
@@ -224,8 +241,7 @@ export class Entities {
     }
     for (const v of this.corpses.values()) {
       const c = v.data;
-      const dx = Math.abs(wx - v.img.x), dy = Math.abs(wy - v.img.y);
-      if (dx < v.w * WORLD_PPM * 0.5 && dy < Math.max(v.img.displayHeight * 0.5, 6)) {
+      if (this.hitCorpse(v, wx, wy)) {
         return `${c.name ? `Leiche: ${c.name}` : 'Unbekannte Leiche'}${c.covered ? ' (zugedeckt)' : ''}\n${c.stage_name}`;
       }
     }

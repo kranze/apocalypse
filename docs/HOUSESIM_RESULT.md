@@ -281,3 +281,18 @@ Zeit, Ende bei Tod/Rettung), Katzen sind am Fenster sichtbar. Füttern/Tränken 
 und `sim.known_members()` (begrabene Angehörige bleiben der Chronik bekannt). Details:
 ACTION_FRAMEWORK "Haustiere (#70)". Tests: `tests/test_pets_proto.py`. Bots unberührt (kein
 Profil = keine eigenen Tiere; Nachbartiere beeinflussen die Bot-Bilanz nicht).
+
+## Nachtrag: Objekt-Datenbank im Sim-Kern (Issue #74)
+
+Neues Modul `proto/housesim/catalog.py` liest `tools/objdb/runs/full/objects.json` (9.666 gültige,
+31 mit Grund ausgeschlossene Objekte; Pickle-Cache, ~0,1 s). Die 71 Altgegenstände behalten IDs und
+Spielwerte und sind per `LEGACY_MAP` DB-Einträgen zugeordnet (Fähigkeiten); alle anderen DB-Objekte
+sind neue Items mit abgeleiteten Werten (kcal/Wasser/Haltbarkeit, Heilwert, `force = 3 x pry`, `dig`,
+`cover`, Gefäß, Kapazität, Ladung/Füllstand als Zustand). Behälter werden zusätzlich zum Grundstock
+aus `found_in` gefüllt (deterministisch je Seed, Küche/Bad/Schlafzimmer/Keller/Werkzeugkasten/Läden/
+Apotheke; Höchstzahl Stapel und Nahrungs-/Wasser-/Heil-Obergrenzen halten die Balance: DB-Anteil im
+Starthaus ~ +1 Tag Essen). Brecheisen/Schaufel/Decke/Gefäß werden über Fähigkeiten statt fester
+Gegenstände geprüft. Schalter „nur alt“ (`HOUSESIM_LEGACY_ONLY=1`, `Sim(legacy_only=...)`,
+`--legacy-only`): Tests und Bots (`runner.run`) laufen damit unverändert, die Bot-Tabelle oben
+bleibt gültig; `--catalog` schaltet die DB für Bots zu (nicht ausgewertet). Details: ACTION_FRAMEWORK
+„Objekt-Datenbank im Sim-Kern (#74)“. Tests: `tests/test_catalog_proto.py`.

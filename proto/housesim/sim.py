@@ -17,6 +17,7 @@ from app.sim import constants as C
 from . import bodies as BODIES
 from . import pets as PETS
 from . import items as IT
+from . import catalog as CAT
 from .names import de, de_text
 from .world import LOCKS, SPEED_M_MIN, build
 
@@ -78,17 +79,31 @@ class Result:
 
 
 _WORLD_CACHE = {}
+_ROTATE_START_DEG = 0.0     # Starthaus-Grundstueck gedreht (Frame, #76); 0 = wie bisher
+
+
+def set_start_rotation(deg):
+    """Drehung des Starthaus-Grundstuecks fuer alle folgenden ``get_world``-Aufrufe (Prototyp)."""
+    global _ROTATE_START_DEG
+    _ROTATE_START_DEG = float(deg)
 
 
 def get_world(seed):
-    if seed not in _WORLD_CACHE:
-        _WORLD_CACHE[seed] = build(seed)
-    return _WORLD_CACHE[seed]
+    key = (seed, _ROTATE_START_DEG) if _ROTATE_START_DEG else seed
+    if key not in _WORLD_CACHE:
+        if _ROTATE_START_DEG:
+            from proto.worldgen import generate
+            _WORLD_CACHE[key] = build(seed, generate(seed, _ROTATE_START_DEG))
+        else:
+            _WORLD_CACHE[key] = build(seed)
+    return _WORLD_CACHE[key]
 
 
 class Sim:
-    def __init__(self, seed, world=None, profile=None):
+    def __init__(self, seed, world=None, profile=None, legacy_only=None):
         self.seed = seed
+        # Objekt-DB (#74): True = Behaelter nur mit den festen Loot-Tabellen (Bots/Regression)
+        self.legacy_only = IT.LEGACY_ONLY if legacy_only is None else bool(legacy_only)
         self.profile = profile            # Charakterprofil (#68) oder None = Altverhalten
         self.wohnort = profile.wohnort if profile else "kleinstadt"
         self.profile_pending = {}        # cid -> [(item, qty)] Start-Gegenstaende (#68)
@@ -552,6 +567,8 @@ class Sim:
             n = min(need, s["qty"])
             part = dict(s)
             part["qty"] = n
+            if "state" in part:
+                part["state"] = dict(part["state"])
             taken.append(part)
             s["qty"] -= n
             need -= n
@@ -615,10 +632,20 @@ class Sim:
         if self._looted(cid):
             out = []
             self.stats["looted_containers"] += 1
+        db = []
+        if not self.legacy_only and not self._looted(cid):   # Objekt-DB (#74) ergaenzt den Grundstock
+            db = CAT.contents_for(self.seed, self.world, cid)
         stacks = []
         for item, n in out:
             stacks.append(self._stack(item, n, 1.0, 0.0, c.fridge))
             self.ledger["source"][("lazy", item)] += n
+        for item, n, state in db:
+            st = self._stack(item, n, 1.0, 0.0, c.fridge)
+            if state:
+                st["state"] = state
+            stacks.append(st)
+            self.ledger["source"][("catalog", item)] += n
+            self.stats["catalog_items"] += n
         for item, n in self.declared_pending.pop(cid, []):     # Spielerwissen (#63)
             stacks.append(self._stack(item, n, 1.0, 0.0, c.fridge))
             self.ledger["source"][("player_declared", item)] += n
@@ -708,24 +735,40 @@ class Sim:
         self._advance(minutes, "search")
         return self._ok("take", args, minutes, mass=round(inf["mass"] * qty, 2))
 
+    def vessels(self):
+        """Gefaesse im Gepaeck fuers Wasserholen (#74): jeder Gegenstand mit Faehigkeit
+        ``contain_liquid`` (dicht, 0,9-2,5 l; abgeleitet aus der Objekt-DB). Leere Flaschen zuerst."""
+        out = Counter()
+        for s in self.inv:
+            if IT.info(s["item"]).get("contain_liquid", 0) >= CAT.VESSEL_MIN_STRENGTH:
+                out[s["item"]] += s["qty"]
+        return sorted(out.items(), key=lambda kv: (kv[0] != "empty_bottle", kv[0]))
+
     def _take_tap(self, qty):
         args = ("tap_water", qty, None)
         if not self.world.nodes[self.pos].tap:
             return self._fail("take", args, "hier ist kein Wasserhahn")
         if self.water_pressure() <= WATER_TAP_MIN:
             return self._fail("take", args, "Leitungswasser ist ausgefallen")
-        if self.count("empty_bottle") < qty:
+        use, need = [], qty
+        for it, n in self.vessels():
+            k = min(n, need)
+            if k > 0:
+                use.append((it, k))
+                need -= k
+        if need > 0:
             return self._fail("take", args, "dafuer fehlen leere Flaschen")
         inf = IT.info("tap_water_bottle")
-        if self.load() - IT.info("empty_bottle")["mass"] * qty + inf["mass"] * qty \
-                > self.capacity() + 1e-9:
+        freed = sum(IT.info(it)["mass"] * k for it, k in use)
+        if self.load() - freed + inf["mass"] * qty > self.capacity() + 1e-9:
             return self._fail("take", args, "zu schwer")
         minutes = 1.0 * qty
         self._advance(minutes, "work")
         if not self.alive:
             return self._ok("take", args, minutes, died=True)
-        self._take_from(self.inv, "empty_bottle", qty)
-        self.ledger["sink"][("converted", "empty_bottle")] += qty
+        for it, k in use:
+            self._take_from(self.inv, it, k)
+            self.ledger["sink"][("converted", it)] += k
         self._add_inv(self._stack("tap_water_bottle", qty))
         self.ledger["source"][("tap", "tap_water_bottle")] += qty
         self.stats["tap_filled"] += qty
@@ -1218,6 +1261,10 @@ class Sim:
         for s in self.inv:
             if s["qty"] < 1:
                 raise LedgerError("leerer Stack im Inventar")
+        for s in self.inv + self.personal + [x for l in self.floors.values() for x in l] +                 [x for l in self.contents.values() for x in l]:
+            for k, v in (s.get("state") or {}).items():
+                if not (-1e-9 <= v <= 1 + 1e-9):
+                    raise LedgerError(f"Zustand {k} von {s['item']} ausserhalb 0..1")
         if self.load() > self.capacity() + 1e-6:
             raise LedgerError(f"Traglast {self.load():.2f} > {self.capacity():.2f}")
         for v in (self.hunger, self.thirst, self.sleep_need, self.devices["phone"]["battery"]):
@@ -1267,7 +1314,7 @@ class Sim:
         if w.nodes[self.pos].tap and self.water_pressure() > WATER_TAP_MIN:
             out.append(dict(prim="consume", args=("tap_water", 1), minutes=1.0,
                             note="trinken (Leitungswasser, noch verfuegbar)"))
-            if self.count("empty_bottle"):
+            if self.vessels():
                 out.append(dict(prim="take", args=("tap_water", 1), minutes=1.0,
                                 note="leere Flasche am Hahn fuellen"))
         for it in sorted({s["item"] for s in self.inv}):

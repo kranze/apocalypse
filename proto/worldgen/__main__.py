@@ -11,10 +11,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Startgebiet-Generator (Prototyp)")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out", default="proto/worldgen/out")
+    ap.add_argument("--rotate-start", type=float, default=0.0,
+                    help="Starthaus-Grundstueck um diesen Winkel (Grad) drehen (eigener Frame, #76)")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    js = dumps(generate(a.seed))
+    js = dumps(generate(a.seed, a.rotate_start))
     jp = out / f"start_area_{a.seed}.json"
     hp = out / f"start_area_{a.seed}.html"
     with open(jp, "w", encoding="utf-8", newline="\n") as f:

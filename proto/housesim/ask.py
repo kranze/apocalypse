@@ -144,7 +144,7 @@ def _can_do(sim, target):
         here = "hier" if c.node == sim.pos else f"in {_name(sim, c.node)}"
         state = "schon durchsucht" if target in sim.contents else f"durchsuchen dauert etwa {mins} min"
         return [f"{de_text(c.name)} liegt {here}: {state}."]
-    if target and target in IT.ITEMS:
+    if target and IT.is_item(target):
         have = sim.count(target)
         seen = sum(s["qty"] for _, s in sim.visible_here() if s["item"] == target)
         return [f"{de(target)}: {have}x im Gepäck, {seen}x hier sichtbar."]

@@ -14,8 +14,9 @@
   },
   "bedingungen": [
     {
-      "art": "hat_item",
-      "item": "empty_bottle"
+      "art": "hat_affordance",
+      "affordance": "contain_liquid",
+      "min": 0.6
     },
     {
       "art": "objekt_im_raum",

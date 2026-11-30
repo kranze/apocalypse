@@ -1,6 +1,7 @@
 // Objekte (Sprites/Platzhalter + Silhouettenschatten), Spielfigur und Dachoverlays.
 import Phaser from 'phaser';
 import type { AssetIndex, AssetRef } from './assets';
+import type { FrameView } from './frameview';
 import { WORLD_PPM } from './terrain';
 import type { Building, Obj, World } from './world';
 
@@ -68,6 +69,7 @@ export class Props {
     private scene: Phaser.Scene,
     private world: World,
     private assets: AssetIndex,
+    private views: FrameView[] = [],
   ) {
     this.makeBaseTextures();
     this.addObjects();
@@ -131,6 +133,7 @@ export class Props {
     const sc = this.scene;
     const off = SHADOW_OFFSET_M * WORLD_PPM;
     for (const o of this.world.json.objects) {
+      const fv = o.frame != null ? this.views[o.frame] : null; // gedrehtes Grundstueck: Kinder liegen im Container
       const fw = o.w * T, fh = o.h * T;
       const cx = o.x * T + fw / 2, cy = o.y * T + fh / 2;
       const asset = this.assets.objectFor(o.type, o.id);
@@ -147,27 +150,44 @@ export class Props {
         const dw = nw * fit, dh = nh * fit; // Anzeigegroesse vor Drehung
         const sk = this.shadowKey(asset, img);
         const pad = SHADOW_BLUR_PX * 2;
-        sc.add
-          .image(cx + off, cy + off, sk)
+        const shd = sc.add
+          .image(cx, cy, sk)
           .setDisplaySize(dw * (1 + (2 * pad) / img.width), dh * (1 + (2 * pad) / img.height))
           .setAngle(rot ? 90 : 0)
           .setAlpha(SHADOW_ALPHA)
           .setDepth(5);
-        sc.add.image(cx, cy, asset.key).setDisplaySize(dw, dh).setAngle(rot ? 90 : 0).setDepth(10);
+        const im = sc.add.image(cx, cy, asset.key).setDisplaySize(dw, dh).setAngle(rot ? 90 : 0).setDepth(10);
+        if (fv) {
+          fv.place(shd, cx, cy, 'shadow');
+          shd.x += off; // Schattenversatz bleibt in Weltrichtung (nicht mitgedreht)
+          shd.y += off;
+          fv.place(im, cx, cy, 'prop');
+        } else {
+          shd.x += off;
+          shd.y += off;
+        }
       } else {
-        sc.add
-          .image(cx + off, cy + off, 'ph-shadow')
+        const shd = sc.add
+          .image(cx, cy, 'ph-shadow')
           .setDisplaySize(fw * 2, fh * 2) // Textur: Kern 24 von 48 px
           .setAlpha(SHADOW_ALPHA)
           .setDepth(5);
-        sc.add.image(cx, cy, 'ph').setDisplaySize(fw, fh).setTint(objColor(o)).setDepth(10);
+        const im = sc.add.image(cx, cy, 'ph').setDisplaySize(fw, fh).setTint(objColor(o)).setDepth(10);
+        if (fv) {
+          fv.place(shd, cx, cy, 'shadow');
+          fv.place(im, cx, cy, 'prop');
+        }
+        shd.x += off;
+        shd.y += off;
       }
     }
   }
 
   private addFigure(): void {
     const [px, py] = this.world.json.player_start;
-    const cx = (px + 1) * T, cy = (py + 1) * T; // Figur belegt 2x2 Kacheln = 0,5 m
+    const pf = this.world.json.player_start_frame;
+    const [wx, wy] = pf != null ? this.world.frames[pf].toWorld(px + 1, py + 1) : [px + 1, py + 1];
+    const cx = wx * T, cy = wy * T; // Figur belegt 2x2 Kacheln = 0,5 m
     const sc = this.scene;
     const mk = (a: AssetRef | null): FigFrame | null => {
       const img = a ? this.texImage(a) : null;
@@ -260,6 +280,8 @@ export class Props {
         .setOrigin(0, 0)
         .setDisplaySize(bw * T, bh * T)
         .setDepth(50);
+      const fv = b.frame != null ? this.views[b.frame] : null;
+      fv?.place(img, bx * T, by * T, 'roof');
       this.roofs.push({ b, img, alpha: 1 });
     }
   }

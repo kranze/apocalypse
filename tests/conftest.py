@@ -1,6 +1,7 @@
 """Gemeinsame Fixtures und Hilfsfunktionen für den Sim-Kern-Test."""
 from __future__ import annotations
 
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -11,6 +12,10 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+# Objekt-DB (#74): Regression/Bots laufen deterministisch NUR mit den festen Loot-Tabellen;
+# tests/test_catalog_proto.py schaltet je Sim mit legacy_only=False die DB-Inhalte ein.
+os.environ.setdefault("HOUSESIM_LEGACY_ONLY", "1")
 
 import app.config as config
 

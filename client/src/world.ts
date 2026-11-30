@@ -1,4 +1,5 @@
 // Datenmodell der proto.worldgen-Ausgabe (start_area_<seed>.json) und Raster-Lookups.
+import { FrameData } from './frames';
 
 export interface Building {
   id: number;
@@ -9,6 +10,8 @@ export interface Building {
   start?: boolean;
   front_door: [number, number, number, number];
   rooms: number[];
+  /** Frame-ID (gedrehtes Grundstueck, #76): rect/front_door/Tueren liegen dann in lokalen Kacheln; fehlt = Welt. */
+  frame?: number | null;
 }
 export interface Room {
   id: number;
@@ -16,6 +19,7 @@ export interface Room {
   name: string;
   type: string;
   rects: number[][];
+  frame?: number | null;
 }
 export interface Obj {
   id: number;
@@ -29,6 +33,7 @@ export interface Obj {
   blocks: boolean;
   loot_tag: string | null;
   contents: { item: string; count: number }[] | null;
+  frame?: number | null;
 }
 export interface Plot {
   id: number;
@@ -38,6 +43,27 @@ export interface Plot {
   y: number;
   w: number;
   h: number;
+}
+
+/** Portal (#76): Anker (obere linke Kachel der 2x2-Figur) im Frame <-> Anker in der Welt; vom Generator berechnet. */
+export interface PortalJson {
+  id: number;
+  frame: number;
+  local: [number, number];
+  world: [number, number];
+}
+/** Gedrehtes Grundstueck mit eigenem Raster. welt = origin + R(angle) * lokal (Kachel-Koordinaten). */
+export interface FrameJson {
+  id: number;
+  kind: string;
+  plot: number;
+  angle: number; // Grad, im Uhrzeigersinn (y nach unten)
+  origin: [number, number];
+  width: number;
+  height: number;
+  ground: string;
+  struct: string;
+  portals: PortalJson[];
 }
 
 export interface WorldJson {
@@ -53,7 +79,10 @@ export interface WorldJson {
   objects: Obj[];
   plots: Plot[];
   player_start: [number, number];
+  /** Frame der Startkachel (#76); fehlt/null = Welt. */
+  player_start_frame?: number | null;
   start_building: number;
+  frames?: FrameJson[];
 }
 
 function b64(s: string): Uint8Array {
@@ -76,13 +105,17 @@ export class World {
   readonly room: Int16Array;
   readonly obj: Int32Array;
   readonly plot: Int16Array;
-  /** Aktuelle Anker-Kachel der Spielfigur (obere linke von 2x2); der Client aktualisiert sie beim Laufen. */
+  /** Aktuelle Anker-Kachel der Spielfigur (obere linke von 2x2) im Raster `playerFrame`; der Client aktualisiert sie beim Laufen. */
   player: [number, number];
+  /** Raster der Figur: null = Welt, sonst Frame-ID (#76). */
+  playerFrame: number | null = null;
+  readonly frames: FrameData[];
 
   constructor(readonly json: WorldJson) {
     this.n = json.width;
     this.tileM = json.tile_m;
     this.player = [json.player_start[0], json.player_start[1]];
+    this.playerFrame = json.player_start_frame ?? null;
     this.ground = b64(json.ground);
     this.struct = b64(json.struct);
     const n = this.n;
@@ -91,25 +124,31 @@ export class World {
     this.obj = new Int32Array(n * n).fill(-1);
     this.plot = new Int16Array(n * n).fill(-1);
     json.plots.forEach((p) => fillR(this.plot, n, p.x, p.y, p.w, p.h, p.id));
-    json.buildings.forEach((b) => fillR(this.bld, n, b.rect[0], b.rect[1], b.rect[2], b.rect[3], b.id));
-    json.rooms.forEach((r) => r.rects.forEach((q) => fillR(this.room, n, q[0], q[1], q[2], q[3], r.id)));
-    json.objects.forEach((o) => fillR(this.obj, n, o.x, o.y, o.w, o.h, o.id));
+    // Gebaeude/Raeume/Objekte in Frames liegen in lokalen Kacheln (FrameData), nicht im Welt-Raster
+    json.buildings.forEach((b) => b.frame == null && fillR(this.bld, n, b.rect[0], b.rect[1], b.rect[2], b.rect[3], b.id));
+    json.rooms.forEach((r) => r.frame == null && r.rects.forEach((q) => fillR(this.room, n, q[0], q[1], q[2], q[3], r.id)));
+    json.objects.forEach((o) => o.frame == null && fillR(this.obj, n, o.x, o.y, o.w, o.h, o.id));
+    this.frames = (json.frames ?? []).map((f) => new FrameData(f, json));
   }
 
-  describe(x: number, y: number): string {
+  describe(x: number, y: number, frame: number | null = null): string {
     const j = this.json;
-    const i = y * this.n + x;
+    const fr = frame === null ? null : this.frames[frame];
+    const n = fr ? fr.w : this.n;
+    const i = y * n + x;
     const tm = this.tileM;
+    const ground = fr ? fr.ground : this.ground, struct = fr ? fr.struct : this.struct;
+    const bld = fr ? fr.bld : this.bld, room = fr ? fr.room : this.room, obj = fr ? fr.obj : this.obj;
     const L: string[] = [];
-    const g = j.legend.ground[this.ground[i]];
-    const sc = this.struct[i];
-    L.push(`Kachel (${x},${y}) = (${(x * tm).toFixed(1)} m, ${(y * tm).toFixed(1)} m)`);
+    const g = j.legend.ground[ground[i]];
+    const sc = struct[i];
+    L.push(`Kachel (${x},${y})${fr ? ` im Grundstueck ${fr.id} (${fr.angle} Grad)` : ''} = (${(x * tm).toFixed(1)} m, ${(y * tm).toFixed(1)} m)`);
     L.push(`Boden: ${g}${sc ? `  Struktur: ${j.legend.struct[sc]}` : ''}`);
-    const b = this.bld[i];
+    const b = bld[i];
     if (b >= 0) L.push(`Gebaeude: ${j.buildings[b].name}${j.buildings[b].start ? ' (Starthaus)' : ''}`);
-    const r = this.room[i];
+    const r = room[i];
     if (r >= 0) L.push(`Raum: ${j.rooms[r].name}`);
-    const o = this.obj[i];
+    const o = obj[i];
     if (o >= 0) {
       const O = j.objects[o];
       L.push(
@@ -117,7 +156,7 @@ export class World {
       );
     }
     const ps = this.player;
-    if (x >= ps[0] && x < ps[0] + 2 && y >= ps[1] && y < ps[1] + 2) L.push('Spielfigur');
+    if (frame === this.playerFrame && x >= ps[0] && x < ps[0] + 2 && y >= ps[1] && y < ps[1] + 2) L.push('Spielfigur');
     return L.join('\n');
   }
 }

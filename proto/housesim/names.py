@@ -94,8 +94,22 @@ SLEEPY = [(0.7, "wach"), (0.5, "leicht müde"), (0.3, "müde"), (0.15, "erschöp
 
 
 
+def _db_name(item):
+    """Anzeigename aus der Objekt-DB (#74) oder None."""
+    if not isinstance(item, str) or "_" not in item and len(item) < 3:
+        return None
+    try:
+        from . import catalog as CAT
+        return CAT.name_de(item)
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def de(item):
-    return de_text(DE_ITEM.get(item, item))
+    n = DE_ITEM.get(item)
+    if n is None:
+        n = _db_name(item) or item
+    return de_text(n)
 
 
 # ------------------------------------------------------------------ Keine internen IDs im Text (#63)
@@ -117,7 +131,7 @@ def scrub(text, world=None):
         tok = m.group(0)
         if tok.startswith("lock:"):
             tok = tok[5:]
-        if tok in DE_ITEM:
+        if tok in DE_ITEM or _db_name(tok):
             return de(tok)
         if tok in DE_OTYPE:
             return de_text(DE_OTYPE[tok])

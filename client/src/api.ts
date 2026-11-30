@@ -23,6 +23,7 @@ export interface Status {
 export interface Corpse {
   id: string;
   tile: Tile;
+  frame?: number | null; // Raster von tile: null/fehlt = Welt, sonst Frame-ID (gedrehtes Grundstueck, #76)
   name: string | null;
   stage: number;
   stage_name: string;
@@ -34,6 +35,7 @@ export interface Pet {
   species: 'hund' | 'katze' | 'kleintier' | string;
   name: string | null;
   tile?: Tile | null; // fehlt, solange das Tier nur gehoert wurde
+  frame?: number | null;
   alive: boolean;
   following: boolean;
   own: boolean;
@@ -52,7 +54,7 @@ export interface InvItem {
 export interface State {
   seed: number;
   time: { day: number; clock: string; minutes: number };
-  player: { node: string; node_name: string; tile: Tile; alive: boolean };
+  player: { node: string; node_name: string; tile: Tile; frame?: number | null; alive: boolean };
   status: Status;
   profile: { name: string; age: number; beruf: string; wohnort: string };
   corpses: Corpse[];
@@ -120,6 +122,7 @@ export interface WorldObject {
   node_name: string | null;
   rect: [number, number, number, number] | null; // x, y, w, h in Kacheln (null: keine Kartenposition, z. B. Keller)
   tile: Tile | null;
+  frame?: number | null; // Raster von rect/tile (#76)
   here: boolean;
   state?: string;
 }
@@ -161,6 +164,114 @@ export interface DoResp {
   state: State;
 }
 
+// ---- Smartphone-Overlay (#75): Server liefert Zustand und Inhalt, jede Handlung ist eine Sim-Kern-Aktion
+export type PhoneAppId = 'messages' | 'calls' | 'social' | 'news' | 'flashlight' | 'settings';
+export interface PhoneNetwork {
+  mobile: number;
+  internet: number;
+  wifi: boolean;
+  online: boolean;
+  bars: number; // 0..4
+  label: string;
+}
+export interface Phone {
+  available: boolean;
+  reason: string | null;
+  reason_code: 'dead' | 'no_phone' | 'battery_empty' | null;
+  battery_pct: number | null;
+  charging: boolean;
+  clock: string;
+  day: number;
+  flashlight: boolean;
+  network: PhoneNetwork | null;
+  apps: { id: PhoneAppId; name: string; badge?: number }[];
+  unread: { messages: number; social: number };
+  can_charge: boolean;
+  can_charge_reason: string | null;
+}
+export interface PhoneThread {
+  from: string;
+  kategorie: string;
+  messages: { id: string; wann: string; text: string }[];
+}
+export interface PhoneContact {
+  target: string;
+  name: string;
+  last_message?: { wann: string; text: string };
+}
+export interface PhoneCall {
+  idx: number;
+  clock: string;
+  day: number;
+  target: string;
+  name: string;
+  kind: string;
+  text: string;
+}
+export interface PhoneRequest {
+  id: string;
+  art: string;
+  frist: string;
+  stand: string;
+  sid: string;
+}
+export interface PhoneFeedItem {
+  id: string;
+  sid: string | null;
+  von: string;
+  kind: string;
+  kanal: string;
+  channel: string | null;
+  wann: string;
+  clock: string;
+  day: number;
+  text: string;
+  bitte?: PhoneRequest;
+}
+export interface PhoneContent {
+  // messages
+  threads?: PhoneThread[];
+  unread?: number;
+  // calls
+  contacts?: PhoneContact[];
+  calls?: PhoneCall[];
+  last_call?: PhoneCall | null;
+  // social
+  channels?: { id: string; name: string }[];
+  feed?: PhoneFeedItem[];
+  my_posts?: { idx: number; clock: string; day: number; text: string; channels: string[] }[];
+  my_answers?: { idx: number; clock: string; day: number; sid: string; an: string; kind: string; text: string }[];
+  profiles?: { name: string; text: string }[];
+  reply_targets?: { sid: string; name: string }[];
+  post_kinds?: string[];
+  max_text?: number;
+  online?: boolean;
+  // news
+  items?: { id: string; source: string; title: string; text: string; clock: string; day: number }[];
+  // settings / flashlight
+  battery_pct?: number;
+  hours_active?: number;
+  hours_standby?: number;
+  charge_per_hour_pct?: number;
+  can_charge?: boolean;
+  can_charge_reason?: string | null;
+  charge_options?: number[];
+  network?: PhoneNetwork;
+  on?: boolean;
+  note?: string;
+}
+export interface PhoneResp {
+  ok: boolean;
+  reason: string | null;
+  minutes: number;
+  battery_delta_pct?: number;
+  narration: string | null;
+  events: GameEvent[];
+  phone: Phone;
+  state: State;
+  content: PhoneContent | null;
+}
+
 export interface Api {
   mock: boolean;
   options(): Promise<{ questions: Question[] }>;
@@ -168,11 +279,14 @@ export interface Api {
   newGame(seed: number, answers: Answers | null): Promise<NewResp>;
   state(): Promise<State>;
   act(text: string): Promise<ActResp>;
-  move(tile: Tile): Promise<MoveResp>;
+  move(tile: Tile, frame?: number | null): Promise<MoveResp>;
   objects(): Promise<{ objects: WorldObject[] }>;
   interactOptions(ref: Ref, withItem?: string | null): Promise<OptionsResp>;
   interactIdeas(ref: Ref, withItem?: string | null): Promise<IdeasResp>;
   interactDo(optionId: string): Promise<DoResp>;
+  phone(): Promise<Phone>;
+  phoneOpen(app: PhoneAppId): Promise<PhoneResp>;
+  phoneAct(app: PhoneAppId, action: string, params?: Record<string, unknown>): Promise<PhoneResp>;
 }
 
 export class ApiError extends Error {
@@ -218,9 +332,12 @@ export const realApi: Api = {
   newGame: (seed, answers) => req('/new', { seed, answers }),
   state: () => req('/state'),
   act: (text) => req('/act', { text }),
-  move: (tile) => req('/move', { tile }),
+  move: (tile, frame) => req('/move', { tile, frame: frame ?? null }),
   objects: () => req('/objects'),
   interactOptions: (ref, withItem) => req('/interact/options', { ref, with_item: withItem ?? null }),
   interactIdeas: (ref, withItem) => req('/interact/ideas', { ref, with_item: withItem ?? null }, 180000),
   interactDo: (optionId) => req('/interact/do', { option_id: optionId }),
+  phone: () => req('/phone'),
+  phoneOpen: (app) => req('/phone/open', { app }),
+  phoneAct: (app, action, params) => req('/phone/action', { app, action, params: params ?? {} }),
 };

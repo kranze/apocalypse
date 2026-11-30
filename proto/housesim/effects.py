@@ -44,7 +44,7 @@ OBJ_CLASSES = {
     "window": ("offen", "zu", "verhangen"),
     "pet": (),                       # Tiere (#70): Zustand nur durch den Sim-Kern, nie per set_state
 }
-TOOL_AFFORDANCES = ("force", "stove", "cover")
+TOOL_AFFORDANCES = ("force", "stove", "cover", "contain_liquid", "dig")
 CONSERVED = ("kcal", "water", "heal", "force", "cap", "stove", "gas")   # Summe Out <= In
 ID_RE = re.compile(r"^[A-Za-z0-9_:|.\-]{1,48}$")
 
@@ -100,7 +100,7 @@ class Effect:
             if not isinstance(v, bool):
                 return "true/false erwartet"
         elif t == "item":
-            if v not in IT.ITEMS and not (v == "tap_water" and spec.get("tap")):
+            if not IT.is_item(v) and not (v == "tap_water" and spec.get("tap")):
                 return f"unbekannter Gegenstand {v!r} (nur Katalog)"
         elif t == "str":
             if not isinstance(v, str) or not ID_RE.match(v):

@@ -19,7 +19,9 @@ def replay(path):
     start = next(r for r in recs if r.get("kind") == "start")
     from .profile import Profile
     prof = Profile.from_dict(start["profile"]) if start.get("profile") else None
-    sim = Sim(start["seed"], get_world(start["seed"]), prof)
+    # aeltere Logs kennen die Objekt-DB (#74) nicht: dann nur feste Loot-Tabellen
+    sim = Sim(start["seed"], get_world(start["seed"]), prof,
+              legacy_only=not start.get("catalog", False))
     for r in recs:
         if r.get("kind") != "turn" or r.get("status") in ("cancelled", "clarify") \
                 or not r.get("plan"):

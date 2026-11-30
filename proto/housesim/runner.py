@@ -8,8 +8,9 @@ from .bots import STRATEGIES
 from .sim import DAY, Sim, get_world
 
 
-def run(strategy, seed):
-    sim = Sim(seed, get_world(seed))
+def run(strategy, seed, legacy_only=True):
+    """Bots laufen standardmaessig NUR mit den festen Loot-Tabellen (#74, deterministisch)."""
+    sim = Sim(seed, get_world(seed), legacy_only=legacy_only)
     STRATEGIES[strategy](sim)
     if sim.alive and sim.t < sim.max_t:       # Bot ist fertig: Rest der Woche verstreicht
         while not sim.done:
@@ -60,9 +61,9 @@ def explain(sim, r):
     return "; ".join(bits) or "-"
 
 
-def run_all(seeds, strategies=None):
+def run_all(seeds, strategies=None, legacy_only=True):
     strategies = strategies or list(STRATEGIES)
-    return {s: [run(s, seed) for seed in seeds] for s in strategies}
+    return {s: [run(s, seed, legacy_only) for seed in seeds] for s in strategies}
 
 
 def dominance(res):

@@ -57,3 +57,7 @@ Objekte (Behälter, Türen, Leichen, Tiere, Wasserhahn) sind anklickbar: Hover h
 den Optionen des Sim-Kerns (`src/interact.ts`, Server: `docs/CLIENT_API.md` „Interaktion“). Inventar: Taste I bzw. Knopf in
 der Statusleiste; Gegenstand anklicken = „Benutzen mit …“. Für Tests parallel zum Spiel:
 `API_TARGET=http://127.0.0.1:8161 VITE_PORT=5174 npm run dev` (Launch-Einträge `sim-server-test`, `client-test`).
+
+## Smartphone-Overlay (#75)
+Taste M bzw. Knopf „Handy (M)“: `src/phone.ts` + `src/phone.css`, Server `proto/housesim/phone.py` (`/api/phone*`, Vertrag:
+`docs/CLIENT_API.md`). Jede Handlung ist eine Sim-Kern-Aktion (Zeit + Akku); der Client zeigt nur an. `?mock=1` liefert Scheindaten.

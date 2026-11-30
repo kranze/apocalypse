@@ -21,7 +21,9 @@ import random
 
 from app.sim import constants as C
 
+from . import catalog as CAT
 from . import climate as CLIM
+from . import items as IT
 
 DAY = float(C.MINUTES_PER_DAY)
 
@@ -438,8 +440,15 @@ def carry(sim, oid, to):
     return sim._ok("carry", args, minutes, target=target, stage=body_stage(sim, oid), **contact)
 
 
+def best_dig(sim):
+    """Staerke des besten Grabwerkzeugs im Gepaeck (Faehigkeit ``dig``, #74); 0 = keins."""
+    return max([float(IT.info(s["item"]).get("dig") or 0.0) for s in sim.inv] or [0.0])
+
+
 def bury_minutes(sim):
-    return max(BURY_MIN_RANGE[0], min(BURY_MIN_RANGE[1], BURY_BASE_MIN / strength(sim)))
+    d = best_dig(sim)
+    f = max(0.7, min(1.5, CAT.DIG_REF / d)) if d > 0 else 1.0     # Spaten schneller als Kelle
+    return max(BURY_MIN_RANGE[0], min(BURY_MIN_RANGE[1], BURY_BASE_MIN * f / strength(sim)))
 
 
 def bury(sim, oid):
@@ -452,8 +461,9 @@ def bury(sim, oid):
         return sim._fail("bury", args, f"{oid} ist hier nicht")
     if sim.pos != GARDEN:
         return sim._fail("bury", args, "begraben kannst du nur im Garten (erst hinaustragen)")
-    if not any(s["item"] == "shovel" for s in sim.inv):
-        return sim._fail("bury", args, "dafuer brauchst du eine Schaufel")
+    if best_dig(sim) < CAT.DIG_MIN:
+        return sim._fail("bury", args, "dafuer brauchst du eine Schaufel (oder ein anderes "
+                                       "Grabwerkzeug)")
     ensure_state(sim)
     minutes = bury_minutes(sim)
     sim._advance(minutes, "work")

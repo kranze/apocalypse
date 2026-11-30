@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { realApi, type Api, type GameEvent, type State } from './api';
 import { Interact } from './interact';
+import { PhoneOverlay } from './phone';
 import { loadAssetIndex, type AssetIndex } from './assets';
 import { Creation } from './creation';
 import { makeMock } from './mock';
@@ -80,6 +81,7 @@ async function main(): Promise<void> {
     scene.setEntities(st.corpses, st.pets);
     interact.setInventory(st.inventory);
     void loadObjects();
+    void loadPhone();
   };
   // Klickbare Objekte (#73): Liste nach jeder Zustandsaenderung neu holen (Leichen entdeckt, Behaelter geoeffnet ...)
   let objSeq = 0;
@@ -93,12 +95,28 @@ async function main(): Promise<void> {
     }
   };
 
+  // Handy (#75): Zustand (Akku, Netz, Ungelesenes) nach jeder Zustandsaenderung neu holen
+  let phSeq = 0;
+  const loadPhone = async () => {
+    const mine = ++phSeq;
+    try {
+      const p = await api.phone();
+      if (mine !== phSeq) return;
+      ui.setPhone(p);
+      phone.setPhone(p);
+    } catch {
+      /* ohne Handy-Zustand bleibt der Knopf wie er ist */
+    }
+  };
+
   const ui = new GameUI({
-    onFocus: (f) => scene.setKeyboard(!f),
+    onFocus: (f) => scene.setKeyboard(!f && !phone.isOpen()),
     onInventory: () => interact.togglePanel(),
+    onPhone: () => phone.toggle(),
     onNewGame: () => {
       ui.hide();
       interact.reset();
+      phone.reset();
       scene.setObjects([]);
       hud.style.display = '';
       void creation.open();
@@ -113,7 +131,7 @@ async function main(): Promise<void> {
           ui.narrate(r.narration);
           show(r.events);
           refresh(r.state);
-          scene.walkToTile(r.state.player.tile); // vom Sim-Kern bewegt: mit Wegfindung hinlaufen
+          scene.walkToTile(r.state.player.tile, r.state.player.frame ?? null); // vom Sim-Kern bewegt: mit Wegfindung hinlaufen
         } catch (e) {
           ui.busy(false);
           ui.system(`Fehler: ${(e as Error).message}`);
@@ -137,7 +155,7 @@ async function main(): Promise<void> {
             else ui.system(r.narration);
             show(r.events);
             refresh(r.state);
-            scene.walkToTile(r.state.player.tile); // vom Sim-Kern bewegt: mit Wegfindung hinlaufen
+            scene.walkToTile(r.state.player.tile, r.state.player.frame ?? null); // vom Sim-Kern bewegt: mit Wegfindung hinlaufen
           } catch (e) {
             ui.busy(false);
             ui.system(`Fehler: ${(e as Error).message}`);
@@ -146,6 +164,26 @@ async function main(): Promise<void> {
       },
       prefill: (text) => ui.prefill(text),
       useMode: (label) => scene.setUseMode(label),
+    },
+    ui.root,
+  );
+  const phone = new PhoneOverlay(
+    {
+      api,
+      // Jede Handy-Handlung ist ein Sim-Kern-Zug: Zug-Warteschlange, Erzaehlung ins Protokoll, Zustand neu
+      act: (app, action, params) =>
+        queue(async () => {
+          const r = await api.phoneAct(app, action, params);
+          if (r.narration) {
+            if (r.ok) ui.narrate(r.narration);
+            else ui.system(r.narration);
+          }
+          show(r.events);
+          refresh(r.state);
+          return r;
+        }),
+      setKeyboard: (on) => scene.setKeyboard(on),
+      onToggle: () => undefined,
     },
     ui.root,
   );
@@ -160,19 +198,19 @@ async function main(): Promise<void> {
     ui.clear();
     ui.show();
     hud.style.display = 'none';
-    scene.teleport(st.player.tile);
+    scene.teleport(st.player.tile, st.player.frame ?? null);
     refresh(st);
     if (narration) ui.narrate(narration);
     else st.log_tail.forEach((l) => ui.system(l));
     ui.focusInput();
   };
-  scene.enableSync((tile) =>
+  scene.enableSync((tile, frame) =>
     queue(async () => {
-      const r = await api.move(tile);
+      const r = await api.move(tile, frame);
       if (r.narration) ui.narrate(r.narration);
       show(r.events);
       refresh(r.state);
-      return { ok: r.ok, tile: r.state.player.tile };
+      return { ok: r.ok, tile: r.state.player.tile, frame: r.state.player.frame ?? null };
     }),
   );
   const creation = new Creation(api, async (answers) => {

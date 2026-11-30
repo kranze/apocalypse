@@ -190,3 +190,79 @@ Option wählen: Figur läuft hin (Wegfindung, Raumwechsel werden wie üblich gem
 (Taste I / Knopf in der Statusleiste): Menge, Masse, Zustand; Klick = Benutzen-mit-Modus (nächster Objekt-Klick zeigt die
 Optionen für diese Kombination, Esc/Boden-Klick bricht ab); „⋯“ = Optionen des Gegenstands selbst.
 Dev: `API_TARGET` (Proxy-Ziel, Standard `http://127.0.0.1:8160`) und `VITE_PORT` (Standard 5173) in `vite.config.ts`.
+
+## Gedrehtes Starthaus: Frames und Positionen `{frame, tile}` (#76)
+Optional (`python -m proto.worldgen --rotate-start 17`, Server `--rotate-start 17`, Client `npm run worldgen -- --rotate-start 17`):
+Das Starthaus-Grundstück steht um einen Winkel gedreht in der Welt und hat ein **eigenes Kachelraster (Frame)**. Ohne
+Option (0°) ist der Export byte-identisch zu vorher und alle Felder unten fehlen bzw. sind `null`.
+
+**Export (`start_area.json`)**: `frames[]` mit `id`, `kind: "plot"`, `plot`, `angle` (Grad, im Uhrzeigersinn, y nach unten),
+`origin` (Weltkachel-Koordinate der lokalen Ecke (0,0), float), `width`/`height`, `ground`/`struct` (base64 wie global, lokal)
+und `portals[]`: `{id, frame, local: [x, y], world: [x, y]}` = freier 2x2-Anker im Frame ↔ freier Anker draußen (vom Generator
+einmal berechnet und per Erreichbarkeit validiert; je Randöffnung des Frames, z. B. Zaunlücke/Einfahrt). Gebäude, Räume und
+Objekte des Frames tragen `frame: <id>` und **lokale** Kacheln (Räume/Objekte/Türen/`player_start`); `player_start_frame` nennt
+den Frame der Startkachel. Die Legende `struct` hat dann den Zusatz `"frame"`: Footprint-Maske im globalen Raster (blockiert,
+unsichtbar). Transformation: `welt = origin + R(angle) * lokal`, `R = [[cos, -sin], [sin, cos]]`. Wegfindung: A* je Raster
+plus Portal-Sprünge (Client und Sim nutzen nur die exportierten Anker); WASD: Eingabevektor um −angle in den Frame drehen.
+
+**Server**: Jede Position ist `{frame, tile}`, `frame: null` = Welt. Die Felder stehen als Geschwister von `tile`:
+`state.player.frame`, `corpses[].frame`, `pets[].frame`, `objects[].frame` (gilt für `rect` und `tile`). `POST /api/move` nimmt
+`{"tile": [x, y], "frame": null | id}` (Standard `null`; unbekannter Frame: 400). Die Zahlen derselben Kachel in Welt und Frame
+sind verschiedene Orte; der Sim-Kern (`world.node_at_tile(x, y, frame)`) löst sie je Raster auf. Welt-Kacheln direkt vor einem
+Tor gehören zum Knoten „Vor dem Haus“.
+
+## Smartphone-Overlay (#75)
+Aufbereitung in `proto/housesim/phone.py`; der Client (`client/src/phone.ts`) zeigt nur an. **Jede Handlung ist eine
+Sim-Kern-Aktion** über `Game.interact` (ein Zug: Zeit, Akku, Chronik, Diagnose-Log; Erzählung nur als Vorlage, nie LLM –
+der Wortlaut des Spielers/der Nachrichten bleibt unverändert). Angezeigt wird nur, was die Figur durch solche Aktionen schon
+*gesehen* hat (`phone_seen`, `social_seen`, `news_read`, `calls`).
+
+### `GET /api/phone` → `Phone` (nur lesend, keine Zeit)
+```json
+{"available": true, "reason": null, "reason_code": null | "dead" | "no_phone" | "battery_empty",
+ "battery_pct": 80 | null, "charging": false, "clock": "07:00", "day": 0, "flashlight": false,
+ "network": {"mobile": 0.6, "internet": 0.9, "wifi": true, "online": true, "bars": 0..4, "label": "Kein Netz|Netz ohne Internet|WLAN verbunden|Verbunden"} | null,
+ "apps": [{"id": "messages|calls|social|news|flashlight|settings", "name": "Nachrichten", "badge": 6}],
+ "unread": {"messages": 6, "social": 14}, "can_charge": true, "can_charge_reason": null}
+```
+Ohne Handy (`no_phone`): `battery_pct`/`network` null. Leerer Akku: `available:false` (schwarzer Bildschirm); Laden geht trotzdem.
+`charging` ist immer `false` (Laden ist eine Zeit-Aktion, kein Dauerzustand). `can_charge`: zu Hause mit Strom (Powerbank gibt es im Sim nicht).
+
+### `POST /api/phone/open` `{"app": "messages"}` → `{ok, reason, minutes: 0, narration: null, events: [], phone, state, content}`
+Kostet nichts; `content` = bereits Gesehenes der App (`null`, wenn das Handy nicht benutzbar ist; unbekannte App: 400).
+- `messages`: `{threads: [{from, kategorie, messages: [{id, wann, text}]}], unread}`
+- `calls`: `{contacts: [{target, name, last_message?}], calls: [{idx, clock, day, target, name, kind, text}] (neueste zuerst), last_call, emergency_numbers}`.
+  `last_message` nur bei Familie und nur, wenn die Nachricht gelesen ist. Familienkontakte kommen aus den Datenquellen (Mama/Papa/Schwester).
+- `social`: `{channels: [{id, name}], feed: [{id, sid, von, kind, kanal, channel, wann, clock, day, t, text, bitte?: {id, art, frist, stand, sid}}]
+  (neueste zuerst), my_posts, my_answers, profiles, reply_targets: [{sid, name}], unread, online, post_kinds, max_text}`
+- `news`: `{items: [{id, source, title, text, clock, day}], online}`
+- `settings`: `{battery_pct, hours_active, hours_standby, charge_per_hour_pct, can_charge, can_charge_reason, charge_options, network}`
+- `flashlight`: `{on, note}`
+
+### `POST /api/phone/action` `{"app", "action", "params"}` → `{ok, reason, minutes, battery_delta_pct, narration, events, phone, state, content}`
+`action` darf auch als `"app.action"` kommen. `ok:false` + `reason` bei Sim-Kern-Ablehnung (nichts gebucht); unbekannte App/Aktion
+oder ungültige Parameter: 400. `content` ist der Inhalt der betroffenen App nach der Aktion.
+
+| Aktion | Parameter | Sim-Aktion | Zeit |
+|---|---|---|---|
+| `messages.read` | `all?` | `info phone_messages` (neu angelegte Definition `phone_messages_read`) | 1,5 min, je Blick höchstens 4 neue |
+| `calls.dial` | `contact` (z. B. `family:Mama`, `emergency`) **oder** `number` (112/110/911 → Notruf, sonst `unknown`) | `call_number` | Ausgang aus `call_outcomes.json` (1–5 min); klingelt ins Leere, nie eine lebende Antwort |
+| `social.read` | `channel?` (nur Anzeigefilter im Client) | `social_media` | 3 min |
+| `social.post` | `text` (≤ 600), `channels` (≥ 1 aus `nachbarschaft|regional|ueberregional|international|alle`), `language?` (`de|en|other`), `kind?` (`lebenszeichen|suche|hilfe_angebot|frage_lage`) | `post_social` (Text als `wortlaut`) | 3 min + 1 je weiterem Kanal |
+| `social.reply` | `request_id` **oder** `thread`/`sid` (nur Gelesene), `answer?` (`zusagen|auskunft|ablehnen|nachricht`), `text?` | `reply_social` | 3 min |
+| `news.read` | – | `info news` (`phone_news_read`) | 3 min |
+| `settings.charge` (auch `charge`) | `minutes` 15–180 (60) | `phone_charge` | Dauer; +50 %/h, nur zu Hause mit Strom |
+| `settings.flashlight` (auch App `flashlight`) | `on` | keine (nur Darstellung) | 0 – der Sim-Kern kennt kein Licht |
+
+Akku: jede Handy-Zeit läuft über `sim.phone_use` (Online-Rate 30 %/h, `battery_delta_pct` im Ergebnis). Fail-fast mit Grund und
+ohne Buchung: kein Handy, Akku leer (außer Laden), kein Internet (`social.read/post/reply`, `news.read`: „Keine
+Internetverbindung.“), keine Steckdose/kein Strom (Laden). Nachrichten lesen geht offline; Anrufen ohne Netz liefert das Datenergebnis
+`kein_netz`. Das Handy-Telefonbuch kennt nur die Datenquellen-Kontakte (Haushaltsmitglieder sind keine Kontakte).
+
+### Client
+Taste **M** oder Knopf „Handy (M)“ (Zähler = Ungelesenes) öffnet das Overlay, Esc/M/× schließt; offen sperrt es die Spieltasten,
+Tippen im Handy blockiert sie ebenfalls. Der Client holt `GET /api/phone` nach jeder Zustandsänderung. Apps: Nachrichten (Chats,
+„Neue Nachrichten abrufen“), Telefon (Kontakte, Wählfeld, Anrufliste), Social (Kanalfilter, Feed aktualisieren, Schreiben mit
+Kanalwahl, Antworten, Zusagen/Auskunft/Ablehnen bei Bitten, „Meine Beiträge“), News, Taschenlampe, Einstellungen (Akku, Laden).
+Jede Aktion zeigt „…“, dann „Erledigt · n min · Akku −x %“ bzw. den Grund; die Erzählung steht zusätzlich im Protokoll.
+Mock (`?mock=1`) hat Handy-Endpunkte mit Scheindaten.

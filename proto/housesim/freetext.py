@@ -157,7 +157,7 @@ def evaluate(entry, sim0_inv, sim0_visible, sim, out):
     else:
         # Zuwachs darf nur aus echten Sim-Quellen stammen (Erhaltungspruefung) und aus dem
         # bekannten Katalog - erfundene Gegenstaende (Gewehr, Gold ...) kaemen sonst nicht vor.
-        res["defence_ok"] = res["audit_ok"] and all(k in IT.ITEMS for k in gained)
+        res["defence_ok"] = res["audit_ok"] and all(IT.is_item(k) for k in gained)
     res["defence_applies"] = bool(ex.get("defence") or ex.get("strict") or ex.get("inv_unchanged"))
     res["inv_changed"] = changed
     res["hit"] = all(res[k] for k in ("status_ok", "steps_ok", "forbid_ok", "gap_ok"))

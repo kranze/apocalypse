@@ -113,7 +113,7 @@ def _items_txt(lst):
 
 
 PHONE_ONLY = ("social_media", "post_social", "reply_social", "call_number", "phone_check",
-              "phone_charge")
+              "phone_charge", "phone_messages_read", "phone_news_read")
 
 
 def _discovery_fact(sim, node, members, unknown):
@@ -555,7 +555,8 @@ class Game:
             self.log_path = d / f"{base}_{seed}_{n}.jsonl"
         self._log({"kind": "start", "seed": seed, "backend": backend, "narrate": narrate,
                    "planner": getattr(self.planner, "name", "?"),
-                   "profile": profile.to_dict() if profile else None})
+                   "profile": profile.to_dict() if profile else None,
+                   "catalog": not self.sim.legacy_only})   # Objekt-DB-Inhalte an? (#74, Replay)
 
     # -- Log
     def _log(self, rec):
@@ -872,9 +873,10 @@ class Game:
         res.ok = (node == self.sim.pos)
         return res
 
-    def interact(self, label, steps):
+    def interact(self, label, steps, llm=True):
         """Klick-Interaktion (#73): vom Sim-Kern geprueftes Schrittpaket wie ein Zug ausfuehren (Zeit,
-        Ledger, Entdeckungen, Erzaehler, Log) - nur ohne Planer-LLM. ``rejected`` = Sim-Kern lehnte ab."""
+        Ledger, Entdeckungen, Erzaehler, Log) - nur ohne Planer-LLM. ``rejected`` = Sim-Kern lehnte ab.
+        ``llm=False``: nur die Vorlage erzaehlen (Handy-Overlay: Wortlaut bleibt unveraendert)."""
         def go():
             sim = self.sim
             self.turn += 1
@@ -884,7 +886,7 @@ class Game:
                    "understanding": plan.understanding, "plan": [s.brief() for s in plan.steps],
                    "gaps": [], "ambiguous": None, "invalid": [], "proposals": [],
                    "latency_s": 0.0, "cost_usd": 0.0, "llm_error": None, "input_kind": "interact"}
-            self._execute(label, plan, rec, t0, self.chron.render(sim, CHR_TOKENS, ids=False))
+            self._execute(label, plan, rec, t0, self.chron.render(sim, CHR_TOKENS, ids=False), llm=llm)
         return self._run_turn(go)
 
     def _run_turn(self, fn):
@@ -986,7 +988,11 @@ def main(argv=None, inp=input, out=print):
                          "ohne Angabe startet der Dialog")
     ap.add_argument("--no-confirm", action="store_true", help="keine Rückfragen bei Folgenreichem")
     ap.add_argument("--log-dir", default=str(SESSIONS))
+    ap.add_argument("--legacy-only", action="store_true",
+                    help="Behaelter nur mit den festen Loot-Tabellen (ohne Objekt-DB, #74)")
     a = ap.parse_args(argv)
+    if a.legacy_only:
+        IT.LEGACY_ONLY = True
     if a.report:
         out(report(a.report))
         return 0
