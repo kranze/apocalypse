@@ -1,0 +1,1624 @@
+{
+ "items": [
+  {
+   "name_de": "Wasserkocher",
+   "parent": "kitchen_appliance"
+  },
+  {
+   "name_de": "Kaffeemaschine",
+   "parent": "kitchen_appliance"
+  },
+  {
+   "name_de": "Toaster",
+   "parent": "kitchen_appliance"
+  },
+  {
+   "name_de": "Stabmixer",
+   "parent": "kitchen_appliance"
+  },
+  {
+   "name_de": "Handrührgerät",
+   "parent": "kitchen_appliance"
+  },
+  {
+   "name_de": "Küchenwaage",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Mikrowelle",
+   "parent": "kitchen_appliance"
+  },
+  {
+   "name_de": "Kühlschrank",
+   "parent": "kitchen_appliance"
+  },
+  {
+   "name_de": "Gefrierschrank",
+   "parent": "kitchen_appliance"
+  },
+  {
+   "name_de": "Dunstabzugshaube",
+   "parent": "kitchen_appliance"
+  },
+  {
+   "name_de": "Kochtopf",
+   "parent": "cookware"
+  },
+  {
+   "name_de": "Bratpfanne",
+   "parent": "cookware"
+  },
+  {
+   "name_de": "Backblech",
+   "parent": "cookware"
+  },
+  {
+   "name_de": "Auflaufform",
+   "parent": "cookware"
+  },
+  {
+   "name_de": "Wasserbadtopf",
+   "parent": "cookware"
+  },
+  {
+   "name_de": "Schnellkochtopf",
+   "parent": "cookware"
+  },
+  {
+   "name_de": "Milchtopf",
+   "parent": "cookware"
+  },
+  {
+   "name_de": "Kastenbackform",
+   "parent": "cookware"
+  },
+  {
+   "name_de": "Springform",
+   "parent": "cookware"
+  },
+  {
+   "name_de": "Wok",
+   "parent": "cookware"
+  },
+  {
+   "name_de": "Kochmesser",
+   "parent": "kitchen_utensil"
+  },
+  {
+   "name_de": "Schneidebrett",
+   "parent": "kitchen_utensil"
+  },
+  {
+   "name_de": "Kochlöffel",
+   "parent": "kitchen_utensil"
+  },
+  {
+   "name_de": "Pfannenwender",
+   "parent": "kitchen_utensil"
+  },
+  {
+   "name_de": "Schneebesen",
+   "parent": "kitchen_utensil"
+  },
+  {
+   "name_de": "Sparschäler",
+   "parent": "kitchen_utensil"
+  },
+  {
+   "name_de": "Dosenöffner",
+   "parent": "kitchen_utensil"
+  },
+  {
+   "name_de": "Korkenzieher",
+   "parent": "kitchen_utensil"
+  },
+  {
+   "name_de": "Küchensieb",
+   "parent": "kitchen_utensil"
+  },
+  {
+   "name_de": "Messbecher",
+   "parent": "kitchen_utensil"
+  },
+  {
+   "name_de": "Essteller",
+   "parent": "tableware"
+  },
+  {
+   "name_de": "Suppenteller",
+   "parent": "tableware"
+  },
+  {
+   "name_de": "Frühstücksschale",
+   "parent": "tableware"
+  },
+  {
+   "name_de": "Kaffeetasse",
+   "parent": "tableware"
+  },
+  {
+   "name_de": "Trinkglas",
+   "parent": "tableware"
+  },
+  {
+   "name_de": "Weinglas",
+   "parent": "tableware"
+  },
+  {
+   "name_de": "Esslöffel",
+   "parent": "tableware"
+  },
+  {
+   "name_de": "Teelöffel",
+   "parent": "tableware"
+  },
+  {
+   "name_de": "Kuchengabel",
+   "parent": "tableware"
+  },
+  {
+   "name_de": "Servierplatte",
+   "parent": "tableware"
+  },
+  {
+   "name_de": "Dose Tomaten",
+   "parent": "food_canned"
+  },
+  {
+   "name_de": "Dose Mais",
+   "parent": "food_canned"
+  },
+  {
+   "name_de": "Dose Erbsen",
+   "parent": "food_canned"
+  },
+  {
+   "name_de": "Dose Kidneybohnen",
+   "parent": "food_canned"
+  },
+  {
+   "name_de": "Dose Linsensuppe",
+   "parent": "food_canned"
+  },
+  {
+   "name_de": "Dose Thunfisch",
+   "parent": "food_canned"
+  },
+  {
+   "name_de": "Dose Pfirsiche",
+   "parent": "food_canned"
+  },
+  {
+   "name_de": "Dose Sauerkraut",
+   "parent": "food_canned"
+  },
+  {
+   "name_de": "Dose Kokosmilch",
+   "parent": "food_canned"
+  },
+  {
+   "name_de": "Dose Ravioli",
+   "parent": "food_canned"
+  },
+  {
+   "name_de": "Weizenmehl",
+   "parent": "food_dry"
+  },
+  {
+   "name_de": "Langkornreis",
+   "parent": "food_dry"
+  },
+  {
+   "name_de": "Spaghetti",
+   "parent": "food_dry"
+  },
+  {
+   "name_de": "Haferflocken",
+   "parent": "food_dry"
+  },
+  {
+   "name_de": "Linsen",
+   "parent": "food_dry"
+  },
+  {
+   "name_de": "Zucker",
+   "parent": "food_dry"
+  },
+  {
+   "name_de": "Salz",
+   "parent": "food_dry"
+  },
+  {
+   "name_de": "Paniermehl",
+   "parent": "food_dry"
+  },
+  {
+   "name_de": "Grieß",
+   "parent": "food_dry"
+  },
+  {
+   "name_de": "Trockenhefe",
+   "parent": "food_dry"
+  },
+  {
+   "name_de": "Milch",
+   "parent": "food_fresh"
+  },
+  {
+   "name_de": "Butter",
+   "parent": "food_fresh"
+  },
+  {
+   "name_de": "Eier",
+   "parent": "food_fresh"
+  },
+  {
+   "name_de": "Joghurt",
+   "parent": "food_fresh"
+  },
+  {
+   "name_de": "Gouda",
+   "parent": "food_fresh"
+  },
+  {
+   "name_de": "Hähnchenbrust",
+   "parent": "food_fresh"
+  },
+  {
+   "name_de": "Hackfleisch",
+   "parent": "food_fresh"
+  },
+  {
+   "name_de": "Karotten",
+   "parent": "food_fresh"
+  },
+  {
+   "name_de": "Äpfel",
+   "parent": "food_fresh"
+  },
+  {
+   "name_de": "Salat",
+   "parent": "food_fresh"
+  },
+  {
+   "name_de": "Tiefkühlerbsen",
+   "parent": "food_frozen"
+  },
+  {
+   "name_de": "Tiefkühlspinat",
+   "parent": "food_frozen"
+  },
+  {
+   "name_de": "Tiefkühlpizza",
+   "parent": "food_frozen"
+  },
+  {
+   "name_de": "Fischstäbchen",
+   "parent": "food_frozen"
+  },
+  {
+   "name_de": "Vanilleeis",
+   "parent": "food_frozen"
+  },
+  {
+   "name_de": "Tiefkühlpommes",
+   "parent": "food_frozen"
+  },
+  {
+   "name_de": "Tiefkühlbeeren",
+   "parent": "food_frozen"
+  },
+  {
+   "name_de": "Gemüsemischung tiefgekühlt",
+   "parent": "food_frozen"
+  },
+  {
+   "name_de": "Lachsfilet tiefgekühlt",
+   "parent": "food_frozen"
+  },
+  {
+   "name_de": "Blätterteig tiefgekühlt",
+   "parent": "food_frozen"
+  },
+  {
+   "name_de": "Trinkwasser",
+   "parent": "beverage"
+  },
+  {
+   "name_de": "Apfelsaft",
+   "parent": "beverage"
+  },
+  {
+   "name_de": "Orangensaft",
+   "parent": "beverage"
+  },
+  {
+   "name_de": "Kaffee",
+   "parent": "beverage"
+  },
+  {
+   "name_de": "Schwarzer Tee",
+   "parent": "beverage"
+  },
+  {
+   "name_de": "Kakao",
+   "parent": "beverage"
+  },
+  {
+   "name_de": "Mineralwasser",
+   "parent": "beverage"
+  },
+  {
+   "name_de": "Haferdrink",
+   "parent": "beverage"
+  },
+  {
+   "name_de": "Limonade",
+   "parent": "beverage"
+  },
+  {
+   "name_de": "Brühe",
+   "parent": "beverage"
+  },
+  {
+   "name_de": "Säuglingsmilchnahrung",
+   "parent": "baby_food"
+  },
+  {
+   "name_de": "Getreidebrei für Babys",
+   "parent": "baby_food"
+  },
+  {
+   "name_de": "Fruchtbrei für Babys",
+   "parent": "baby_food"
+  },
+  {
+   "name_de": "Gemüsebrei für Babys",
+   "parent": "baby_food"
+  },
+  {
+   "name_de": "Babygläschen mit Fleisch",
+   "parent": "baby_food"
+  },
+  {
+   "name_de": "Quetschbeutel mit Obstpüree",
+   "parent": "baby_food"
+  },
+  {
+   "name_de": "Folgemilch",
+   "parent": "baby_food"
+  },
+  {
+   "name_de": "Reiswaffeln für Babys",
+   "parent": "baby_food"
+  },
+  {
+   "name_de": "Babytee",
+   "parent": "baby_food"
+  },
+  {
+   "name_de": "Beikostöl",
+   "parent": "baby_food"
+  },
+  {
+   "name_de": "Vollwaschmittel",
+   "parent": "cleaning_agent"
+  },
+  {
+   "name_de": "Geschirrspülmittel",
+   "parent": "cleaning_agent"
+  },
+  {
+   "name_de": "Maschinengeschirrspülmittel",
+   "parent": "cleaning_agent"
+  },
+  {
+   "name_de": "Allzweckreiniger",
+   "parent": "cleaning_agent"
+  },
+  {
+   "name_de": "Badreiniger",
+   "parent": "cleaning_agent"
+  },
+  {
+   "name_de": "Glasreiniger",
+   "parent": "cleaning_agent"
+  },
+  {
+   "name_de": "Entkalker",
+   "parent": "cleaning_agent"
+  },
+  {
+   "name_de": "Scheuermilch",
+   "parent": "cleaning_agent"
+  },
+  {
+   "name_de": "Fleckentferner",
+   "parent": "cleaning_agent"
+  },
+  {
+   "name_de": "Rohrreiniger",
+   "parent": "cleaning_agent"
+  },
+  {
+   "name_de": "Besen",
+   "parent": "cleaning_tool"
+  },
+  {
+   "name_de": "Kehrschaufel",
+   "parent": "cleaning_tool"
+  },
+  {
+   "name_de": "Wischeimer",
+   "parent": "cleaning_tool"
+  },
+  {
+   "name_de": "Bodenwischer",
+   "parent": "cleaning_tool"
+  },
+  {
+   "name_de": "Schwamm",
+   "parent": "cleaning_tool"
+  },
+  {
+   "name_de": "Putztuch",
+   "parent": "cleaning_tool"
+  },
+  {
+   "name_de": "Staubwedel",
+   "parent": "cleaning_tool"
+  },
+  {
+   "name_de": "Toilettenbürste",
+   "parent": "cleaning_tool"
+  },
+  {
+   "name_de": "Fensterabzieher",
+   "parent": "cleaning_tool"
+  },
+  {
+   "name_de": "Handfeger",
+   "parent": "cleaning_tool"
+  },
+  {
+   "name_de": "Badetuch",
+   "parent": "household_textile"
+  },
+  {
+   "name_de": "Geschirrtuch",
+   "parent": "household_textile"
+  },
+  {
+   "name_de": "Bettlaken",
+   "parent": "household_textile"
+  },
+  {
+   "name_de": "Bettdecke",
+   "parent": "household_textile"
+  },
+  {
+   "name_de": "Kopfkissen",
+   "parent": "household_textile"
+  },
+  {
+   "name_de": "Wolldecke",
+   "parent": "household_textile"
+  },
+  {
+   "name_de": "Duschvorhang",
+   "parent": "household_textile"
+  },
+  {
+   "name_de": "Tischdecke",
+   "parent": "household_textile"
+  },
+  {
+   "name_de": "Waschlappen",
+   "parent": "household_textile"
+  },
+  {
+   "name_de": "Matratzenschoner",
+   "parent": "household_textile"
+  },
+  {
+   "name_de": "Waschmaschine",
+   "parent": "household_appliance"
+  },
+  {
+   "name_de": "Wäschetrockner",
+   "parent": "household_appliance"
+  },
+  {
+   "name_de": "Staubsauger",
+   "parent": "household_appliance"
+  },
+  {
+   "name_de": "Bügeleisen",
+   "parent": "household_appliance"
+  },
+  {
+   "name_de": "Nähmaschine",
+   "parent": "household_appliance"
+  },
+  {
+   "name_de": "Ventilator",
+   "parent": "household_appliance"
+  },
+  {
+   "name_de": "Luftentfeuchter",
+   "parent": "household_appliance"
+  },
+  {
+   "name_de": "Klimagerät",
+   "parent": "household_appliance"
+  },
+  {
+   "name_de": "Elektrischer Luftreiniger",
+   "parent": "household_appliance"
+  },
+  {
+   "name_de": "Elektrischer Heizlüfter",
+   "parent": "heating_device"
+  },
+  {
+   "name_de": "Aufbewahrungsbox",
+   "parent": "storage_container"
+  },
+  {
+   "name_de": "Vorratsdose",
+   "parent": "storage_container"
+  },
+  {
+   "name_de": "Wäschekorb",
+   "parent": "storage_container"
+  },
+  {
+   "name_de": "Getränkekiste",
+   "parent": "storage_container"
+  },
+  {
+   "name_de": "Regenwassertonne",
+   "parent": "water_supply"
+  },
+  {
+   "name_de": "Wasserkanister",
+   "parent": "storage_container"
+  },
+  {
+   "name_de": "Thermoskanne",
+   "parent": "storage_container"
+  },
+  {
+   "name_de": "Brotdose",
+   "parent": "storage_container"
+  },
+  {
+   "name_de": "Einmachglas",
+   "parent": "storage_container"
+  },
+  {
+   "name_de": "Werkzeugkiste",
+   "parent": "storage_container"
+  },
+  {
+   "name_de": "Zahnbürste",
+   "parent": "hygiene_product"
+  },
+  {
+   "name_de": "Zahnpasta",
+   "parent": "hygiene_product"
+  },
+  {
+   "name_de": "Seife",
+   "parent": "hygiene_product"
+  },
+  {
+   "name_de": "Shampoo",
+   "parent": "hygiene_product"
+  },
+  {
+   "name_de": "Duschgel",
+   "parent": "hygiene_product"
+  },
+  {
+   "name_de": "Deodorant",
+   "parent": "hygiene_product"
+  },
+  {
+   "name_de": "Rasierapparat",
+   "parent": "hygiene_product"
+  },
+  {
+   "name_de": "Toilettenpapier",
+   "parent": "hygiene_product"
+  },
+  {
+   "name_de": "Wattestäbchen",
+   "parent": "hygiene_product"
+  },
+  {
+   "name_de": "Sonnencreme",
+   "parent": "hygiene_product"
+  },
+  {
+   "name_de": "Schmerztabletten",
+   "parent": "medicine"
+  },
+  {
+   "name_de": "Fiebersaft",
+   "parent": "medicine"
+  },
+  {
+   "name_de": "Allergietabletten",
+   "parent": "medicine"
+  },
+  {
+   "name_de": "Hustensaft",
+   "parent": "medicine"
+  },
+  {
+   "name_de": "Nasenspray",
+   "parent": "medicine"
+  },
+  {
+   "name_de": "Wundsalbe",
+   "parent": "medicine"
+  },
+  {
+   "name_de": "Durchfallmittel",
+   "parent": "medicine"
+  },
+  {
+   "name_de": "Augentropfen",
+   "parent": "medicine"
+  },
+  {
+   "name_de": "Antazidum",
+   "parent": "medicine"
+  },
+  {
+   "name_de": "Pflasterstrips",
+   "parent": "medical_supply"
+  },
+  {
+   "name_de": "Verbandmull",
+   "parent": "medical_supply"
+  },
+  {
+   "name_de": "Mullbinde",
+   "parent": "medical_supply"
+  },
+  {
+   "name_de": "Elastische Binde",
+   "parent": "medical_supply"
+  },
+  {
+   "name_de": "Sterile Kompressen",
+   "parent": "medical_supply"
+  },
+  {
+   "name_de": "Dreieckstuch",
+   "parent": "medical_supply"
+  },
+  {
+   "name_de": "Einmalhandschuhe",
+   "parent": "medical_supply"
+  },
+  {
+   "name_de": "Fieberthermometer",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Wärmflasche",
+   "parent": "medical_supply"
+  },
+  {
+   "name_de": "Krücke",
+   "parent": "medical_supply"
+  },
+  {
+   "name_de": "Schraubendreher",
+   "parent": "hand_tool"
+  },
+  {
+   "name_de": "Hammer",
+   "parent": "hand_tool"
+  },
+  {
+   "name_de": "Kombizange",
+   "parent": "hand_tool"
+  },
+  {
+   "name_de": "Rollgabelschlüssel",
+   "parent": "hand_tool"
+  },
+  {
+   "name_de": "Handsäge",
+   "parent": "hand_tool"
+  },
+  {
+   "name_de": "Cuttermesser",
+   "parent": "hand_tool"
+  },
+  {
+   "name_de": "Schraubzwinge",
+   "parent": "hand_tool"
+  },
+  {
+   "name_de": "Stechbeitel",
+   "parent": "hand_tool"
+  },
+  {
+   "name_de": "Feile",
+   "parent": "hand_tool"
+  },
+  {
+   "name_de": "Gabelschlüssel",
+   "parent": "hand_tool"
+  },
+  {
+   "name_de": "Akkuschrauber",
+   "parent": "power_tool"
+  },
+  {
+   "name_de": "Bohrmaschine",
+   "parent": "power_tool"
+  },
+  {
+   "name_de": "Winkelschleifer",
+   "parent": "power_tool"
+  },
+  {
+   "name_de": "Stichsäge",
+   "parent": "power_tool"
+  },
+  {
+   "name_de": "Kreissäge",
+   "parent": "power_tool"
+  },
+  {
+   "name_de": "Schwingschleifer",
+   "parent": "power_tool"
+  },
+  {
+   "name_de": "Heißklebepistole",
+   "parent": "power_tool"
+  },
+  {
+   "name_de": "Multifunktionswerkzeug",
+   "parent": "power_tool"
+  },
+  {
+   "name_de": "Hochdruckreiniger",
+   "parent": "power_tool"
+  },
+  {
+   "name_de": "Ladegerät für Elektrowerkzeugakku",
+   "parent": "charger"
+  },
+  {
+   "name_de": "Maßband",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Wasserwaage",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Zollstock",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Winkelmesser",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Schieblehre",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Multimeter",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Prüfschraubendreher",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Druckmessgerät",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Küchenthermometer",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Laserentfernungsmesser",
+   "parent": "measuring_tool"
+  },
+  {
+   "name_de": "Schraubendreherbit",
+   "parent": "tool_accessory"
+  },
+  {
+   "name_de": "Holzbohrer",
+   "parent": "tool_accessory"
+  },
+  {
+   "name_de": "Metallbohrer",
+   "parent": "tool_accessory"
+  },
+  {
+   "name_de": "Stichsägeblatt",
+   "parent": "tool_accessory"
+  },
+  {
+   "name_de": "Trennscheibe",
+   "parent": "tool_accessory"
+  },
+  {
+   "name_de": "Schleifpapier",
+   "parent": "tool_accessory"
+  },
+  {
+   "name_de": "Sägeblatt für Handsäge",
+   "parent": "tool_accessory"
+  },
+  {
+   "name_de": "Fräser",
+   "parent": "tool_accessory"
+  },
+  {
+   "name_de": "Schleifband",
+   "parent": "tool_accessory"
+  },
+  {
+   "name_de": "Bohrfutter",
+   "parent": "tool_accessory"
+  },
+  {
+   "name_de": "Holzschraube",
+   "parent": "fastener"
+  },
+  {
+   "name_de": "Maschinenschraube",
+   "parent": "fastener"
+  },
+  {
+   "name_de": "Nagel",
+   "parent": "fastener"
+  },
+  {
+   "name_de": "Dübel",
+   "parent": "fastener"
+  },
+  {
+   "name_de": "Mutter",
+   "parent": "fastener"
+  },
+  {
+   "name_de": "Unterlegscheibe",
+   "parent": "fastener"
+  },
+  {
+   "name_de": "Kabelbinder",
+   "parent": "fastener"
+  },
+  {
+   "name_de": "Tackerklammer",
+   "parent": "fastener"
+  },
+  {
+   "name_de": "Blindniet",
+   "parent": "fastener"
+  },
+  {
+   "name_de": "Scharnier",
+   "parent": "fastener"
+  },
+  {
+   "name_de": "Bauholz",
+   "parent": "building_material"
+  },
+  {
+   "name_de": "Gipskartonplatte",
+   "parent": "building_material"
+  },
+  {
+   "name_de": "Zementsack",
+   "parent": "building_material"
+  },
+  {
+   "name_de": "Mauerziegel",
+   "parent": "building_material"
+  },
+  {
+   "name_de": "Dämmplatte",
+   "parent": "building_material"
+  },
+  {
+   "name_de": "Dachpappe",
+   "parent": "building_material"
+  },
+  {
+   "name_de": "Abdeckfolie",
+   "parent": "building_material"
+  },
+  {
+   "name_de": "Fliesenkleber",
+   "parent": "building_material"
+  },
+  {
+   "name_de": "Fugenspachtel",
+   "parent": "building_material"
+  },
+  {
+   "name_de": "Silikondichtmasse",
+   "parent": "building_material"
+  },
+  {
+   "name_de": "Wasserrohr",
+   "parent": "plumbing_part"
+  },
+  {
+   "name_de": "Gartenschlauch",
+   "parent": "plumbing_part"
+  },
+  {
+   "name_de": "Absperrventil",
+   "parent": "plumbing_part"
+  },
+  {
+   "name_de": "Wasserhahn",
+   "parent": "plumbing_part"
+  },
+  {
+   "name_de": "Siphon",
+   "parent": "plumbing_part"
+  },
+  {
+   "name_de": "Schlauchschelle",
+   "parent": "plumbing_part"
+  },
+  {
+   "name_de": "Dichtung",
+   "parent": "plumbing_part"
+  },
+  {
+   "name_de": "Rohrbogen",
+   "parent": "plumbing_part"
+  },
+  {
+   "name_de": "Duschkopf",
+   "parent": "plumbing_part"
+  },
+  {
+   "name_de": "Schwimmerventil",
+   "parent": "plumbing_part"
+  },
+  {
+   "name_de": "Lichtschalter",
+   "parent": "electrical_part"
+  },
+  {
+   "name_de": "Steckdose",
+   "parent": "electrical_part"
+  },
+  {
+   "name_de": "Leitungsschutzschalter",
+   "parent": "electrical_part"
+  },
+  {
+   "name_de": "Installationsleitung",
+   "parent": "electrical_part"
+  },
+  {
+   "name_de": "Abzweigdose",
+   "parent": "electrical_part"
+  },
+  {
+   "name_de": "Verteilerdose",
+   "parent": "electrical_part"
+  },
+  {
+   "name_de": "Zeitschaltuhr",
+   "parent": "electrical_part"
+  },
+  {
+   "name_de": "Klingeltaster",
+   "parent": "electrical_part"
+  },
+  {
+   "name_de": "Schuko-Stecker",
+   "parent": "electrical_part"
+  },
+  {
+   "name_de": "Fehlerstromschutzschalter",
+   "parent": "electrical_part"
+  },
+  {
+   "name_de": "Spaten",
+   "parent": "garden_tool"
+  },
+  {
+   "name_de": "Rechen",
+   "parent": "garden_tool"
+  },
+  {
+   "name_de": "Gartenschere",
+   "parent": "garden_tool"
+  },
+  {
+   "name_de": "Astschere",
+   "parent": "garden_tool"
+  },
+  {
+   "name_de": "Rasenmäher",
+   "parent": "garden_tool"
+  },
+  {
+   "name_de": "Schubkarre",
+   "parent": "garden_tool"
+  },
+  {
+   "name_de": "Laubrechen",
+   "parent": "garden_tool"
+  },
+  {
+   "name_de": "Unkrautstecher",
+   "parent": "garden_tool"
+  },
+  {
+   "name_de": "Heckenschere",
+   "parent": "garden_tool"
+  },
+  {
+   "name_de": "Handgrubber",
+   "parent": "garden_tool"
+  },
+  {
+   "name_de": "Blumenerde",
+   "parent": "garden_supply"
+  },
+  {
+   "name_de": "Rasendünger",
+   "parent": "garden_supply"
+  },
+  {
+   "name_de": "Gießkanne",
+   "parent": "garden_supply"
+  },
+  {
+   "name_de": "Pflanzkübel",
+   "parent": "garden_supply"
+  },
+  {
+   "name_de": "Kompost",
+   "parent": "garden_supply"
+  },
+  {
+   "name_de": "Rindenmulch",
+   "parent": "garden_supply"
+  },
+  {
+   "name_de": "Pflanzerde",
+   "parent": "garden_supply"
+  },
+  {
+   "name_de": "Torfersatz",
+   "parent": "garden_supply"
+  },
+  {
+   "name_de": "Pflanzenschutznetz",
+   "parent": "garden_supply"
+  },
+  {
+   "name_de": "Gartenhandsprüher",
+   "parent": "garden_supply"
+  },
+  {
+   "name_de": "Tomatensaatgut",
+   "parent": "plant_seed"
+  },
+  {
+   "name_de": "Möhrensaatgut",
+   "parent": "plant_seed"
+  },
+  {
+   "name_de": "Radieschensaatgut",
+   "parent": "plant_seed"
+  },
+  {
+   "name_de": "Sonnenblumensaatgut",
+   "parent": "plant_seed"
+  },
+  {
+   "name_de": "Rasensamen",
+   "parent": "plant_seed"
+  },
+  {
+   "name_de": "Basilikumsamen",
+   "parent": "plant_seed"
+  },
+  {
+   "name_de": "Kartoffelknolle zum Pflanzen",
+   "parent": "plant_seed"
+  },
+  {
+   "name_de": "Erdbeerpflanze",
+   "parent": "plant_seed"
+  },
+  {
+   "name_de": "Tulpenzwiebel",
+   "parent": "plant_seed"
+  },
+  {
+   "name_de": "Kürbissaatgut",
+   "parent": "plant_seed"
+  },
+  {
+   "name_de": "Solarmodul",
+   "parent": "energy_source"
+  },
+  {
+   "name_de": "Benzingenerator",
+   "parent": "energy_source"
+  },
+  {
+   "name_de": "Windgenerator",
+   "parent": "energy_source"
+  },
+  {
+   "name_de": "Notstromaggregat",
+   "parent": "energy_source"
+  },
+  {
+   "name_de": "Balkonkraftwerk",
+   "parent": "energy_source"
+  },
+  {
+   "name_de": "Powerbank",
+   "parent": "energy_storage"
+  },
+  {
+   "name_de": "Heimspeicherbatterie",
+   "parent": "energy_storage"
+  },
+  {
+   "name_de": "USV-Anlage",
+   "parent": "energy_storage"
+  },
+  {
+   "name_de": "Wechselrichter",
+   "parent": "energy_converter"
+  },
+  {
+   "name_de": "Netzteil",
+   "parent": "energy_converter"
+  },
+  {
+   "name_de": "Spannungswandler",
+   "parent": "energy_converter"
+  },
+  {
+   "name_de": "Autobatterieladegerät",
+   "parent": "charger"
+  },
+  {
+   "name_de": "Wallbox",
+   "parent": "charger"
+  },
+  {
+   "name_de": "USB-Ladegerät",
+   "parent": "charger"
+  },
+  {
+   "name_de": "Verlängerungskabel",
+   "parent": "cable"
+  },
+  {
+   "name_de": "Mehrfachsteckdose",
+   "parent": "cable"
+  },
+  {
+   "name_de": "Netzwerkkabel",
+   "parent": "cable"
+  },
+  {
+   "name_de": "Antennenkabel",
+   "parent": "cable"
+  },
+  {
+   "name_de": "USB-Kabel",
+   "parent": "cable"
+  },
+  {
+   "name_de": "Adapterstecker",
+   "parent": "cable"
+  },
+  {
+   "name_de": "AA-Batterie",
+   "parent": "battery_cell"
+  },
+  {
+   "name_de": "AAA-Batterie",
+   "parent": "battery_cell"
+  },
+  {
+   "name_de": "Knopfzelle",
+   "parent": "battery_cell"
+  },
+  {
+   "name_de": "Starterbatterie",
+   "parent": "battery_cell"
+  },
+  {
+   "name_de": "Werkzeugakku",
+   "parent": "battery_cell"
+  },
+  {
+   "name_de": "Holzscheit",
+   "parent": "fuel"
+  },
+  {
+   "name_de": "Flüssiggas",
+   "parent": "fuel"
+  },
+  {
+   "name_de": "Heizöl",
+   "parent": "fuel"
+  },
+  {
+   "name_de": "Holzpellets",
+   "parent": "fuel"
+  },
+  {
+   "name_de": "Grillkohle",
+   "parent": "fuel"
+  },
+  {
+   "name_de": "Benzinkanister",
+   "parent": "fuel_container"
+  },
+  {
+   "name_de": "Gasflasche",
+   "parent": "fuel_container"
+  },
+  {
+   "name_de": "Ölkanne",
+   "parent": "fuel_container"
+  },
+  {
+   "name_de": "Taschenlampe",
+   "parent": "lighting"
+  },
+  {
+   "name_de": "Schreibtischlampe",
+   "parent": "lighting"
+  },
+  {
+   "name_de": "Deckenleuchte",
+   "parent": "lighting"
+  },
+  {
+   "name_de": "Stirnlampe",
+   "parent": "lighting"
+  },
+  {
+   "name_de": "Kerze",
+   "parent": "lighting"
+  },
+  {
+   "name_de": "Rauchmelder",
+   "parent": "safety_equipment"
+  },
+  {
+   "name_de": "Feuerlöscher",
+   "parent": "safety_equipment"
+  },
+  {
+   "name_de": "Erste-Hilfe-Kasten",
+   "parent": "safety_equipment"
+  },
+  {
+   "name_de": "Feuerlöschdecke",
+   "parent": "safety_equipment"
+  },
+  {
+   "name_de": "Kohlenmonoxidmelder",
+   "parent": "safety_equipment"
+  },
+  {
+   "name_de": "Mobiltelefon",
+   "parent": "communication_device"
+  },
+  {
+   "name_de": "Schnurlostelefon",
+   "parent": "communication_device"
+  },
+  {
+   "name_de": "UKW-Radio",
+   "parent": "communication_device"
+  },
+  {
+   "name_de": "Funkgerät",
+   "parent": "communication_device"
+  },
+  {
+   "name_de": "WLAN-Router",
+   "parent": "computer_device"
+  },
+  {
+   "name_de": "Laptop",
+   "parent": "computer_device"
+  },
+  {
+   "name_de": "Tabletcomputer",
+   "parent": "computer_device"
+  },
+  {
+   "name_de": "Drucker",
+   "parent": "computer_device"
+  },
+  {
+   "name_de": "Fernseher",
+   "parent": "entertainment_device"
+  },
+  {
+   "name_de": "Spielkonsole",
+   "parent": "entertainment_device"
+  },
+  {
+   "name_de": "Lautsprecher",
+   "parent": "entertainment_device"
+  },
+  {
+   "name_de": "Platinenmodul",
+   "parent": "electronic_component"
+  },
+  {
+   "name_de": "Bewegungsmelder",
+   "parent": "electronic_component"
+  },
+  {
+   "name_de": "Temperatursensor",
+   "parent": "electronic_component"
+  },
+  {
+   "name_de": "Relais",
+   "parent": "electronic_component"
+  },
+  {
+   "name_de": "Auto",
+   "parent": "vehicle"
+  },
+  {
+   "name_de": "Fahrrad",
+   "parent": "vehicle"
+  },
+  {
+   "name_de": "Fahrradanhänger",
+   "parent": "vehicle"
+  },
+  {
+   "name_de": "Gartentraktor",
+   "parent": "vehicle"
+  },
+  {
+   "name_de": "Autoreifen",
+   "parent": "vehicle_part"
+  },
+  {
+   "name_de": "Scheibenwischer",
+   "parent": "vehicle_part"
+  },
+  {
+   "name_de": "Ölfilter",
+   "parent": "vehicle_part"
+  },
+  {
+   "name_de": "Fahrradschlauch",
+   "parent": "bicycle_part"
+  },
+  {
+   "name_de": "Fahrradkette",
+   "parent": "bicycle_part"
+  },
+  {
+   "name_de": "Fahrradbremsbelag",
+   "parent": "bicycle_part"
+  },
+  {
+   "name_de": "Esszimmerstuhl",
+   "parent": "furniture_seating"
+  },
+  {
+   "name_de": "Sofa",
+   "parent": "furniture_seating"
+  },
+  {
+   "name_de": "Bürostuhl",
+   "parent": "furniture_seating"
+  },
+  {
+   "name_de": "Kleiderschrank",
+   "parent": "furniture_storage"
+  },
+  {
+   "name_de": "Bücherregal",
+   "parent": "furniture_storage"
+  },
+  {
+   "name_de": "Kommode",
+   "parent": "furniture_storage"
+  },
+  {
+   "name_de": "Esstisch",
+   "parent": "furniture_table"
+  },
+  {
+   "name_de": "Schreibtisch",
+   "parent": "furniture_table"
+  },
+  {
+   "name_de": "Bettgestell",
+   "parent": "bed"
+  },
+  {
+   "name_de": "Matratze",
+   "parent": "bed"
+  },
+  {
+   "name_de": "Hose",
+   "parent": "clothing"
+  },
+  {
+   "name_de": "Pullover",
+   "parent": "clothing"
+  },
+  {
+   "name_de": "Regenjacke",
+   "parent": "clothing"
+  },
+  {
+   "name_de": "Socken",
+   "parent": "clothing"
+  },
+  {
+   "name_de": "Arbeitshandschuhe",
+   "parent": "protective_gear"
+  },
+  {
+   "name_de": "Schutzbrille",
+   "parent": "protective_gear"
+  },
+  {
+   "name_de": "Atemschutzmaske",
+   "parent": "protective_gear"
+  },
+  {
+   "name_de": "Sicherheitsschuhe",
+   "parent": "footwear"
+  },
+  {
+   "name_de": "Gummistiefel",
+   "parent": "footwear"
+  },
+  {
+   "name_de": "Turnschuhe",
+   "parent": "footwear"
+  },
+  {
+   "name_de": "Kugelschreiber",
+   "parent": "office_supply"
+  },
+  {
+   "name_de": "Notizbuch",
+   "parent": "office_supply"
+  },
+  {
+   "name_de": "Druckerpapier",
+   "parent": "office_supply"
+  },
+  {
+   "name_de": "Briefumschlag",
+   "parent": "office_supply"
+  },
+  {
+   "name_de": "Schere",
+   "parent": "office_supply"
+  },
+  {
+   "name_de": "Klebeband",
+   "parent": "office_supply"
+  },
+  {
+   "name_de": "Betriebsanleitung",
+   "parent": "document_media"
+  },
+  {
+   "name_de": "Straßenkarte",
+   "parent": "document_media"
+  },
+  {
+   "name_de": "Roman",
+   "parent": "document_media"
+  },
+  {
+   "name_de": "Zelt",
+   "parent": "camping_gear"
+  },
+  {
+   "name_de": "Schlafsack",
+   "parent": "camping_gear"
+  },
+  {
+   "name_de": "Wanderrucksack",
+   "parent": "camping_gear"
+  },
+  {
+   "name_de": "Campingkocher",
+   "parent": "heating_device"
+  },
+  {
+   "name_de": "Isomatte",
+   "parent": "camping_gear"
+  },
+  {
+   "name_de": "Wasserfilter",
+   "parent": "water_supply"
+  },
+  {
+   "name_de": "Regenfass",
+   "parent": "water_supply"
+  },
+  {
+   "name_de": "Trinkwasserfilterkanne",
+   "parent": "water_supply"
+  },
+  {
+   "name_de": "Fußball",
+   "parent": "sports_gear"
+  },
+  {
+   "name_de": "Hantel",
+   "parent": "sports_gear"
+  },
+  {
+   "name_de": "Springseil",
+   "parent": "sports_gear"
+  },
+  {
+   "name_de": "Brettspiel",
+   "parent": "toy"
+  },
+  {
+   "name_de": "Bauklotz",
+   "parent": "toy"
+  },
+  {
+   "name_de": "Stofftier",
+   "parent": "toy"
+  },
+  {
+   "name_de": "Gitarre",
+   "parent": "musical_instrument"
+  },
+  {
+   "name_de": "Keyboardinstrument",
+   "parent": "musical_instrument"
+  },
+  {
+   "name_de": "Hundefutter",
+   "parent": "pet_supply"
+  },
+  {
+   "name_de": "Katzenstreu",
+   "parent": "pet_supply"
+  },
+  {
+   "name_de": "Futternapf",
+   "parent": "pet_supply"
+  }
+ ]
+}

@@ -39,3 +39,13 @@ client/dist/
 client/public/data/
 client/public/sprites/
 client/public/sprites-dev/
+
+# lokale FLUX-Umgebung und Modell-Cache
+tools/flux/.venv/
+tools/flux/hf_cache/
+tools/flux/out/
+tools/flux/install.log
+# Objekt-DB: Zwischenstaende der Laeufe (fortsetzbar, nicht versioniert)
+tools/objdb/runs/full/lists/
+tools/objdb/runs/full/batches/
+tools/objdb/runs/pilot_300_b*.json

@@ -1,0 +1,408 @@
+
+=== runs/pilot_300.json: 405 Objekte, 405 eindeutige IDs
+electric_kettle            kitchen_applianc conta 0.22x0.16x0.25    1.1kg cons 2200W 0Wh 230V      home_kitchen:0.8,supermarket:2               
+coffee_maker               kitchen_applianc conta 0.25x0.30x0.35    3.5kg cons 1000W 0Wh 230V +coffee_filter,ground_coffee home_kitchen:0.7,supermarket:3               
+toaster                    kitchen_applianc conta 0.28x0.18x0.20    1.4kg cons 850W 0Wh 230V       home_kitchen:0.55,supermarket:2              
+immersion_blender          kitchen_applianc conta 0.07x0.07x0.40    0.8kg cons 600W 0Wh 230V       home_kitchen:0.4,supermarket:1               
+hand_mixer                 kitchen_applianc conta 0.20x0.10x0.18    1.2kg cons 300W 0Wh 230V       home_kitchen:0.45,supermarket:1              
+kitchen_scale              measuring_tool   conta 0.20x0.16x0.03    0.5kg cons 1W 2Wh 3V           home_kitchen:0.6,supermarket:1               
+microwave_oven             kitchen_applianc conta 0.46x0.36x0.29   12.0kg cons 1200W 0Wh 230V      home_kitchen:0.45,supermarket:1              
+refrigerator               kitchen_applianc place 0.60x0.65x1.80   65.0kg cons 120W 0Wh 230V       home_kitchen:1,electronics_shop:4            
+freezer                    kitchen_applianc place 0.60x0.65x1.45   55.0kg cons 150W 0Wh 230V       home_kitchen:0.35,home_cellar:0.2            
+range_hood                 kitchen_applianc fixed 0.90x0.50x0.25   12.0kg cons 180W 0Wh 230V +range_hood_filter home_kitchen:0.65,electronics_shop:3         
+cooking_pot                cookware         conta 0.24x0.24x0.14    1.1kg -                        home_kitchen:3,supermarket:8                 
+frying_pan                 cookware         conta 0.28x0.28x0.09    1.2kg -                        home_kitchen:2.5,supermarket:10              
+baking_tray                cookware         conta 0.45x0.37x0.03    1.2kg -                        home_kitchen:1.5,supermarket:10              
+casserole_dish             cookware         conta 0.32x0.22x0.07    1.6kg -                        home_kitchen:1,supermarket:5                 
+double_boiler_pot          cookware         conta 0.20x0.20x0.22    1.5kg -                        home_kitchen:0.15,supermarket:2              
+pressure_cooker            cookware         conta 0.26x0.26x0.25    3.2kg - +pressure_cooker_seal  home_kitchen:0.2,supermarket:3               
+milk_saucepan              cookware         conta 0.16x0.16x0.13    0.6kg -                        home_kitchen:0.25,supermarket:4              
+loaf_pan                   cookware         conta 0.28x0.11x0.07    0.5kg -                        home_kitchen:0.35,supermarket:5              
+springform_pan             cookware         conta 0.26x0.26x0.07    0.6kg -                        home_kitchen:0.5,supermarket:5               
+wok                        cookware         conta 0.32x0.32x0.12    1.5kg -                        home_kitchen:0.2,supermarket:4               
+chef_knife                 kitchen_utensil  conta 0.05x0.02x0.33    0.2kg -                        home_kitchen:3,supermarket:12                
+cutting_board              kitchen_utensil  conta 0.35x0.25x0.02    0.7kg -                        home_kitchen:2,supermarket:8                 
+wooden_spoon               kitchen_utensil  conta 0.04x0.01x0.30    0.1kg -                        home_kitchen:4,supermarket:15                
+spatula                    kitchen_utensil  conta 0.08x0.02x0.32    0.1kg -                        home_kitchen:2,supermarket:12                
+whisk                      kitchen_utensil  conta 0.07x0.07x0.28    0.1kg -                        home_kitchen:2,supermarket:10                
+vegetable_peeler           kitchen_utensil  conta 0.03x0.02x0.15    0.1kg -                        home_kitchen:1,supermarket:10                
+can_opener                 kitchen_utensil  conta 0.06x0.05x0.18    0.2kg -                        home_kitchen:1,supermarket:8                 
+corkscrew                  kitchen_utensil  conta 0.06x0.03x0.12    0.1kg -                        home_kitchen:0.8,supermarket:6               
+kitchen_sieve              kitchen_utensil  conta 0.22x0.22x0.10    0.2kg -                        home_kitchen:1,supermarket:8                 
+measuring_cup              kitchen_utensil  conta 0.14x0.12x0.16    0.1kg -                        home_kitchen:1,supermarket:8                 
+dinner_plate               tableware        conta 0.26x0.26x0.03    0.6kg -                        home_kitchen:8,supermarket:120               
+soup_plate                 tableware        conta 0.23x0.23x0.04    0.5kg -                        home_kitchen:4,supermarket:90                
+breakfast_bowl             tableware        conta 0.14x0.14x0.07    0.3kg -                        home_kitchen:4,supermarket:80                
+coffee_mug                 tableware        conta 0.09x0.12x0.09    0.3kg -                        home_kitchen:6,supermarket:100               
+drinking_glass             tableware        conta 0.08x0.08x0.14    0.2kg -                        home_kitchen:8,supermarket:120               
+wine_glass                 tableware        conta 0.08x0.08x0.21    0.2kg -                        home_kitchen:4,supermarket:60                
+tablespoon                 tableware        conta 0.04x0.19x0.01    0.0kg -                        home_kitchen:10,supermarket:100              
+teaspoon                   tableware        conta 0.03x0.14x0.01    0.0kg -                        home_kitchen:12,supermarket:100              
+cake_fork                  tableware        conta 0.03x0.14x0.01    0.0kg -                        home_kitchen:8,supermarket:80                
+serving_platter            tableware        conta 0.32x0.24x0.03    0.8kg -                        home_kitchen:2,supermarket:50                
+canned_tomatoes            food_canned      conta 0.07x0.07x0.11    0.4kg -                        home_kitchen:2,supermarket:60                
+canned_corn                food_canned      conta 0.07x0.07x0.11    0.3kg -                        home_kitchen:1,supermarket:55                
+canned_peas                food_canned      conta 0.07x0.07x0.11    0.3kg -                        home_kitchen:1,supermarket:45                
+canned_kidney_beans        food_canned      conta 0.07x0.07x0.11    0.4kg -                        home_kitchen:1,supermarket:45                
+canned_lentil_soup         food_canned      conta 0.09x0.09x0.12    0.8kg -                        home_kitchen:1,supermarket:40                
+canned_tuna                food_canned      conta 0.07x0.07x0.04    0.2kg -                        home_kitchen:1,supermarket:45                
+canned_peaches             food_canned      conta 0.09x0.09x0.12    0.8kg -                        home_kitchen:0.5,supermarket:35              
+canned_sauerkraut          food_canned      conta 0.09x0.09x0.12    0.8kg -                        home_kitchen:0.5,supermarket:30              
+canned_coconut_milk        food_canned      conta 0.07x0.07x0.11    0.4kg -                        home_kitchen:0.4,supermarket:30              
+canned_ravioli             food_canned      conta 0.10x0.10x0.12    0.8kg -                        home_kitchen:0.5,supermarket:60              
+wheat_flour                food_dry         conta 0.18x0.08x0.28    1.0kg -                        home_kitchen:1,supermarket:50                
+long_grain_rice            food_dry         conta 0.16x0.06x0.24    1.0kg -                        home_kitchen:1,supermarket:45                
+spaghetti                  food_dry         conta 0.08x0.05x0.27    0.5kg -                        home_kitchen:2,supermarket:60                
+rolled_oats                food_dry         conta 0.14x0.08x0.22    0.5kg -                        home_kitchen:1,supermarket:40                
+dried_lentils              food_dry         conta 0.14x0.06x0.22    0.5kg -                        home_kitchen:1,supermarket:35                
+sugar                      food_dry         conta 0.16x0.06x0.23    1.0kg -                        home_kitchen:1,supermarket:50                
+salt                       food_dry         conta 0.06x0.04x0.15    0.5kg -                        home_kitchen:1,supermarket:45                
+breadcrumbs                food_dry         conta 0.13x0.06x0.20    0.4kg -                        home_kitchen:0.5,supermarket:30              
+semolina                   food_dry         conta 0.14x0.06x0.22    0.5kg -                        home_kitchen:0.5,supermarket:25              
+dry_yeast                  food_dry         conta 0.08x0.03x0.12    0.0kg -                        home_kitchen:0.5,supermarket:35              
+milk                       food_fresh       conta 0.07x0.07x0.24    1.0kg -                        home_kitchen:1.2,supermarket:35              
+butter                     food_fresh       conta 0.12x0.06x0.04    0.2kg -                        home_kitchen:0.8,supermarket:24              
+eggs                       food_fresh       conta 0.15x0.10x0.07    0.4kg -                        home_kitchen:1.5,supermarket:28              
+yogurt                     food_fresh       conta 0.09x0.09x0.08    0.1kg -                        home_kitchen:2,supermarket:60                
+gouda_cheese               food_fresh       conta 0.12x0.08x0.04    0.2kg -                        home_kitchen:1,supermarket:32                
+chicken_breast             food_fresh       conta 0.18x0.14x0.04    0.4kg -                        home_kitchen:0.3,supermarket:18              
+minced_meat                food_fresh       conta 0.18x0.14x0.04    0.5kg -                        home_kitchen:0.3,supermarket:16              
+carrots                    food_fresh       conta 0.20x0.15x0.08    1.0kg -                        home_kitchen:0.7,supermarket:22              
+apples                     food_fresh       conta 0.22x0.16x0.10    1.0kg -                        home_kitchen:1.2,supermarket:25              
+lettuce                    food_fresh       conta 0.22x0.22x0.18    0.3kg -                        home_kitchen:0.3,supermarket:20              
+frozen_peas                food_frozen      conta 0.18x0.06x0.25    0.8kg -                        home_kitchen:0.8,supermarket:20              
+frozen_spinach             food_frozen      conta 0.18x0.06x0.25    0.8kg -                        home_kitchen:0.5,supermarket:18              
+frozen_pizza               food_frozen      conta 0.30x0.30x0.04    0.4kg -                        home_kitchen:1.5,supermarket:40              
+fish_fingers               food_frozen      conta 0.20x0.06x0.25    0.5kg -                        home_kitchen:0.7,supermarket:25              
+vanilla_ice_cream          food_frozen      conta 0.16x0.10x0.12    0.5kg -                        home_kitchen:0.4,supermarket:15              
+frozen_fries               food_frozen      conta 0.20x0.07x0.27    0.8kg -                        home_kitchen:0.7,supermarket:24              
+frozen_berries             food_frozen      conta 0.18x0.06x0.25    0.3kg -                        home_kitchen:0.4,supermarket:14              
+frozen_vegetable_mix       food_frozen      conta 0.18x0.06x0.25    0.8kg -                        home_kitchen:0.6,supermarket:20              
+frozen_salmon_fillet       food_frozen      conta 0.18x0.12x0.04    0.2kg -                        home_kitchen:0.3,supermarket:16              
+frozen_puff_pastry         food_frozen      conta 0.16x0.05x0.24    0.5kg -                        home_kitchen:0.4,supermarket:14              
+drinking_water             beverage         conta 0.07x0.07x0.24    1.0kg -                        home_kitchen:2,supermarket:120               
+apple_juice                beverage         conta 0.07x0.07x0.24    1.0kg -                        home_kitchen:0.6,supermarket:40              
+orange_juice               beverage         conta 0.07x0.07x0.24    1.0kg -                        home_kitchen:0.6,supermarket:35              
+coffee                     beverage         conta 0.12x0.07x0.20    0.5kg -                        home_kitchen:1,supermarket:35                
+black_tea                  beverage         conta 0.12x0.07x0.08    0.1kg -                        home_kitchen:0.8,supermarket:28              
+cocoa_powder               beverage         conta 0.12x0.07x0.20    0.5kg -                        home_kitchen:0.5,supermarket:24              
+mineral_water              beverage         conta 0.08x0.08x0.32    1.6kg -                        home_kitchen:4,supermarket:180               
+oat_drink                  beverage         conta 0.07x0.07x0.24    1.0kg -                        home_kitchen:0.5,supermarket:24              
+lemonade                   beverage         conta 0.07x0.07x0.24    1.0kg -                        home_kitchen:1,supermarket:60                
+broth                      beverage         conta 0.07x0.07x0.24    1.0kg -                        home_kitchen:0.7,supermarket:28              
+infant_formula             baby_food        conta 0.12x0.12x0.15    0.8kg -                        home_kitchen:0.15,supermarket:35             
+baby_cereal_porridge       baby_food        conta 0.12x0.08x0.16    0.5kg -                        home_kitchen:0.3,supermarket:25              
+baby_fruit_puree_jar       baby_food        conta 0.07x0.07x0.09    0.2kg -                        home_kitchen:3,supermarket:70                
+baby_vegetable_puree_jar   baby_food        conta 0.07x0.07x0.09    0.2kg -                        home_kitchen:3,supermarket:75                
+baby_meat_puree_jar        baby_food        conta 0.07x0.07x0.09    0.2kg -                        home_kitchen:2,supermarket:50                
+baby_fruit_puree_pouch     baby_food        conta 0.09x0.03x0.14    0.1kg -                        home_kitchen:2,supermarket:45                
+follow_on_formula          baby_food        conta 0.12x0.12x0.15    0.8kg -                        home_kitchen:0.25,supermarket:25             
+baby_rice_cakes            baby_food        conta 0.12x0.05x0.18    0.1kg -                        home_kitchen:0.4,supermarket:30              
+baby_tea                   baby_food        conta 0.10x0.06x0.14    0.1kg -                        home_kitchen:0.2,supermarket:18              
+complementary_food_oil     baby_food        conta 0.06x0.06x0.16    0.2kg -                        home_kitchen:0.15,supermarket:10             
+heavy_duty_laundry_deterge cleaning_agent   conta 0.20x0.12x0.30    2.5kg -                        home_bathroom:0.7,supermarket:45             
+hand_dishwashing_liquid    cleaning_agent   conta 0.08x0.05x0.22    0.6kg -                        home_kitchen:1.2,supermarket:40              
+machine_dishwasher_deterge cleaning_agent   conta 0.12x0.07x0.20    0.6kg -                        home_kitchen:0.6,supermarket:35              
+all_purpose_cleaner        cleaning_agent   conta 0.09x0.06x0.25    0.8kg -                        home_kitchen:0.6,home_bathroom:0.4           
+bathroom_cleaner           cleaning_agent   conta 0.09x0.06x0.25    0.8kg -                        home_bathroom:0.7,supermarket:25             
+glass_cleaner              cleaning_agent   conta 0.09x0.06x0.25    0.7kg -                        home_bathroom:0.3,home_kitchen:0.2           
+descaler                   cleaning_agent   conta 0.08x0.05x0.20    0.6kg -                        home_kitchen:0.3,home_bathroom:0.2           
+scouring_milk              cleaning_agent   conta 0.08x0.05x0.22    0.6kg -                        home_kitchen:0.3,home_bathroom:0.3           
+stain_remover              cleaning_agent   conta 0.08x0.05x0.20    0.5kg -                        home_bathroom:0.3,supermarket:18             
+drain_cleaner              cleaning_agent   conta 0.08x0.05x0.22    0.6kg -                        home_bathroom:0.2,supermarket:12             
+broom                      cleaning_tool    conta 0.30x0.08x1.30    0.6kg -                        home_garage:0.4,home_garden:0.4              container, aber gross/schwer
+dustpan                    cleaning_tool    conta 0.25x0.25x0.08    0.2kg -                        home_kitchen:0.5,home_garage:0.3             
+mop_bucket                 cleaning_tool    conta 0.32x0.28x0.30    0.8kg -                        home_bathroom:0.7,supermarket:8              
+floor_mop                  cleaning_tool    conta 0.35x0.10x1.30    0.7kg -                        home_bathroom:0.6,supermarket:7              container, aber gross/schwer
+cleaning_sponge            cleaning_tool    conta 0.11x0.07x0.04    0.0kg -                        home_kitchen:4,supermarket:100               
+cleaning_cloth             cleaning_tool    conta 0.35x0.35x0.00    0.1kg -                        home_kitchen:5,home_bathroom:3               
+duster                     cleaning_tool    conta 0.18x0.08x0.55    0.1kg -                        home_living:0.25,supermarket:5               
+toilet_brush               cleaning_tool    conta 0.13x0.13x0.40    0.3kg -                        home_bathroom:1,supermarket:8                
+window_squeegee            cleaning_tool    conta 0.30x0.04x0.20    0.2kg -                        home_bathroom:0.3,supermarket:5              
+hand_broom                 cleaning_tool    conta 0.15x0.08x0.30    0.2kg -                        home_kitchen:0.4,home_garage:0.3             
+bath_towel                 household_textil conta 0.70x0.02x1.40    0.6kg -                        home_bathroom:3,supermarket:20               container, aber gross/schwer
+dish_towel                 household_textil conta 0.50x0.01x0.70    0.1kg -                        home_kitchen:5,supermarket:15                
+bed_sheet                  household_textil conta 1.40x0.01x2.00    0.7kg -                        home_bedroom:3                               container, aber gross/schwer
+duvet                      household_textil conta 1.35x0.20x2.00    2.0kg -                        home_bedroom:2                               container, aber gross/schwer
+pillow                     household_textil conta 0.80x0.15x0.80    1.0kg -                        home_bedroom:3                               
+wool_blanket               household_textil conta 1.40x0.04x2.00    1.8kg -                        home_living:1,home_bedroom:0.5               container, aber gross/schwer
+shower_curtain             household_textil conta 1.80x0.01x2.00    0.5kg -                        home_bathroom:0.8,supermarket:8              container, aber gross/schwer
+tablecloth                 household_textil conta 1.40x0.01x2.00    0.5kg -                        home_kitchen:1,home_living:0.5               container, aber gross/schwer
+washcloth                  household_textil conta 0.16x0.01x0.22    0.1kg -                        home_bathroom:6,supermarket:20               
+mattress_protector         household_textil conta 1.40x0.01x2.00    0.8kg -                        home_bedroom:1                               container, aber gross/schwer
+washing_machine            household_applia place 0.60x0.60x0.85   70.0kg cons 2200W 0Wh 230V      home_bathroom:0.7,home_cellar:0.2            
+clothes_dryer              household_applia place 0.60x0.65x0.85   50.0kg cons 2500W 0Wh 230V      home_bathroom:0.35,home_cellar:0.15          
+vacuum_cleaner             household_applia conta 0.30x0.35x1.10    5.5kg cons 700W 0Wh 230V       home_living:1.2,supermarket:12               container, aber gross/schwer
+clothes_iron               household_applia conta 0.13x0.30x0.16    1.3kg cons 2200W 0Wh 230V      home_bedroom:0.7,supermarket:10              
+sewing_machine             household_applia place 0.40x0.20x0.30    7.5kg cons 100W 0Wh 230V +sewing_thread,sewing_needle home_bedroom:0.15,home_garage:0.1            
+fan                        household_applia place 0.40x0.30x0.80    3.5kg cons 50W 0Wh 230V        home_living:0.7,supermarket:8                
+dehumidifier               household_applia place 0.35x0.25x0.55   12.0kg cons 300W 0Wh 230V       home_cellar:0.25,home_bathroom:0.1           
+air_conditioner            household_applia place 0.45x0.35x0.80   30.0kg cons 1000W 0Wh 230V      home_living:0.08,home_bedroom:0.04           
+air_purifier               household_applia place 0.30x0.30x0.60    6.0kg cons 50W 0Wh 230V +air_filter home_living:0.05,electronics_shop:5          
+electric_fan_heater        heating_device   conta 0.25x0.20x0.30    2.0kg cons 2000W 0Wh 230V      home_bedroom:0.2,home_cellar:0.1             
+storage_box                storage_containe conta 0.40x0.30x0.25    0.8kg -                        home_bedroom:4,home_cellar:5                 
+food_storage_canister      storage_containe conta 0.15x0.15x0.20    0.2kg -                        home_kitchen:8,supermarket:30                
+laundry_basket             storage_containe place 0.45x0.35x0.55    1.2kg -                        home_bathroom:1,home_bedroom:0.5             
+beverage_crate             storage_containe conta 0.40x0.30x0.28    2.0kg -                        home_kitchen:1,home_cellar:2                 
+rain_barrel                water_supply     place 0.70x0.70x1.00    8.0kg -                        home_garden:0.35                             
+water_jerrycan             storage_containe conta 0.30x0.20x0.40    1.0kg -                        home_cellar:1,home_garage:0.5                
+vacuum_flask               storage_containe conta 0.10x0.10x0.30    0.6kg -                        home_kitchen:1,supermarket:20                
+lunch_box                  storage_containe conta 0.18x0.13x0.07    0.2kg -                        home_kitchen:2,home_kids_room:1              
+preserving_jar             storage_containe conta 0.10x0.10x0.18    0.3kg -                        home_kitchen:8,home_cellar:10                
+toolbox                    storage_containe conta 0.45x0.25x0.25    2.0kg -                        home_garage:1.5,home_cellar:0.5              
+toothbrush                 hygiene_product  conta 0.02x0.02x0.19    0.0kg -                        home_bathroom:2,supermarket:30               
+toothpaste                 hygiene_product  conta 0.05x0.04x0.17    0.1kg -                        home_bathroom:2,supermarket:40               
+bar_soap                   hygiene_product  conta 0.08x0.05x0.03    0.1kg -                        home_bathroom:2,supermarket:35               
+shampoo                    hygiene_product  conta 0.07x0.05x0.21    0.4kg -                        home_bathroom:2,supermarket:30               
+shower_gel                 hygiene_product  conta 0.07x0.05x0.21    0.4kg -                        home_bathroom:2,supermarket:30               
+deodorant                  hygiene_product  conta 0.05x0.05x0.15    0.1kg -                        home_bathroom:1,supermarket:25               
+electric_shaver            hygiene_product  conta 0.06x0.05x0.16    0.2kg cons 5W 3Wh 4V           home_bathroom:0.7,supermarket:5              
+toilet_paper               hygiene_product  conta 0.11x0.11x0.10    0.1kg -                        home_bathroom:8,supermarket:400              
+cotton_swabs               hygiene_product  conta 0.08x0.08x0.09    0.0kg -                        home_bathroom:1,supermarket:20               
+sunscreen                  hygiene_product  conta 0.06x0.04x0.15    0.2kg -                        home_bathroom:0.5,supermarket:20             
+pain_relief_tablets        medicine         conta 0.06x0.02x0.09    0.0kg -                        home_bathroom:0.4,pharmacy:50                
+fever_syrup                medicine         conta 0.06x0.06x0.13    0.2kg -                        home_bathroom:0.2,pharmacy:12                
+allergy_tablets            medicine         conta 0.06x0.02x0.09    0.0kg -                        home_bathroom:0.25,pharmacy:35               
+cough_syrup                medicine         conta 0.06x0.06x0.13    0.2kg -                        home_bathroom:0.15,pharmacy:10               
+nasal_spray                medicine         conta 0.04x0.04x0.12    0.1kg -                        home_bathroom:0.3,pharmacy:25                
+wound_ointment             medicine         conta 0.04x0.03x0.11    0.0kg -                        home_bathroom:0.3,pharmacy:18                
+diarrhea_medicine          medicine         conta 0.06x0.02x0.09    0.0kg -                        home_bathroom:0.1,pharmacy:20                
+eye_drops                  medicine         conta 0.04x0.04x0.09    0.0kg -                        home_bathroom:0.15,pharmacy:20               
+antacid_tablets            medicine         conta 0.06x0.02x0.09    0.0kg -                        home_bathroom:0.1,pharmacy:18                
+adhesive_bandages          medical_supply   conta 0.08x0.02x0.12    0.0kg -                        home_bathroom:1,pharmacy:30                  
+medical_gauze              medical_supply   conta 0.08x0.08x0.12    0.1kg -                        home_bathroom:0.4,pharmacy:20                
+gauze_bandage              medical_supply   conta 0.08x0.08x0.10    0.0kg -                        home_bathroom:0.4,pharmacy:20                
+elastic_bandage            medical_supply   conta 0.10x0.10x0.08    0.1kg -                        home_bathroom:0.3,pharmacy:16                
+sterile_gauze_pads         medical_supply   conta 0.10x0.10x0.03    0.0kg -                        home_bathroom:0.5,pharmacy:30                
+triangular_bandage         medical_supply   conta 0.15x0.10x0.02    0.1kg -                        home_bathroom:0.1,pharmacy:8                 
+disposable_gloves          medical_supply   conta 0.12x0.03x0.02    0.0kg -                        home_bathroom:2,pharmacy:100                 
+fever_thermometer          measuring_tool   conta 0.02x0.02x0.14    0.0kg cons 0W 0Wh 2V           home_bathroom:0.6,pharmacy:10                
+hot_water_bottle           medical_supply   conta 0.20x0.04x0.32    0.3kg -                        home_bedroom:0.5,home_bathroom:0.2           
+crutch                     medical_supply   place 0.15x0.10x1.00    0.7kg -                        home_bedroom:0.05,pharmacy:6                 
+screwdriver                hand_tool        conta 0.03x0.03x0.22    0.1kg -                        home_garage:3,home_cellar:1                  
+hammer                     hand_tool        conta 0.03x0.11x0.30    0.6kg -                        home_garage:1.2,hardware:35                  
+combination_pliers         hand_tool        conta 0.06x0.02x0.20    0.2kg -                        home_garage:0.8,hardware:30                  
+adjustable_wrench          hand_tool        conta 0.04x0.02x0.25    0.3kg -                        home_garage:0.5,hardware:20                  
+hand_saw                   hand_tool        conta 0.12x0.03x0.45    0.4kg -                        home_garage:0.5,hardware:18                  
+utility_knife              hand_tool        conta 0.03x0.02x0.16    0.1kg - +utility_knife_blade   home_garage:0.7,hardware:40                  
+screw_clamp                hand_tool        conta 0.12x0.03x0.30    0.6kg -                        home_garage:1.5,hardware:20                  
+wood_chisel                hand_tool        conta 0.03x0.02x0.25    0.2kg -                        home_garage:0.4,hardware:15                  
+file_tool                  hand_tool        conta 0.03x0.03x0.25    0.2kg -                        home_garage:0.6,hardware:20                  
+open_end_wrench            hand_tool        conta 0.04x0.01x0.22    0.2kg -                        home_garage:1,hardware:35                    
+cordless_drill_driver      power_tool       conta 0.08x0.22x0.23    1.5kg cons 300W 54Wh 18V +drill_driver_bit home_garage:0.7,hardware:25                  
+electric_drill             power_tool       conta 0.08x0.28x0.22    1.8kg cons 700W 0Wh 230V +drill_bit home_garage:0.35,hardware:18                 
+angle_grinder              power_tool       conta 0.11x0.35x0.12    2.2kg cons 900W 0Wh 230V +cutting_disc home_garage:0.25,hardware:15                 
+jigsaw                     power_tool       conta 0.08x0.24x0.22    1.8kg cons 600W 0Wh 230V +jigsaw_blade home_garage:0.3,hardware:15                  
+circular_saw               power_tool       place 0.28x0.35x0.25    4.5kg cons 1400W 0Wh 230V +circular_saw_blade home_garage:0.1,hardware:8                   
+orbital_sander             power_tool       conta 0.12x0.25x0.15    1.6kg cons 250W 0Wh 230V +sanding_sheet home_garage:0.2,hardware:12                  
+hot_glue_gun               power_tool       conta 0.05x0.20x0.16    0.2kg cons 100W 0Wh 230V +hot_glue_stick home_garage:0.25,hardware:20                 
+oscillating_multitool      power_tool       conta 0.07x0.28x0.10    1.3kg cons 300W 0Wh 230V +multitool_blade home_garage:0.15,hardware:10                 
+pressure_washer            power_tool       place 0.35x0.40x0.90   15.0kg cons 2000W 0Wh 230V      home_garage:0.2,hardware:8                   
+power_tool_battery_charger charger          conta 0.12x0.10x0.07    0.5kg char 80W 0Wh 230V        home_garage:0.5,hardware:25                  
+measuring_tape             measuring_tool   conta 0.08x0.04x0.08    0.2kg -                        home_garage:0.8,hardware:30                  
+spirit_level               measuring_tool   conta 0.05x0.03x0.60    0.5kg -                        home_garage:0.4,hardware:15                  
+folding_rule               measuring_tool   conta 0.03x0.02x0.24    0.1kg -                        home_garage:1,hardware:20                    
+protractor                 measuring_tool   conta 0.12x0.02x0.12    0.1kg -                        home_office:0.15,hardware:8                  
+caliper                    measuring_tool   conta 0.08x0.02x0.25    0.2kg -                        home_garage:0.15,hardware:10                 
+multimeter                 measuring_tool   conta 0.09x0.04x0.18    0.3kg cons 0W 2Wh 9V           home_garage:0.2,hardware:12                  
+voltage_tester_screwdriver measuring_tool   conta 0.03x0.02x0.18    0.0kg -                        home_garage:0.2,hardware:15                  
+pressure_gauge             measuring_tool   conta 0.10x0.05x0.18    0.3kg -                        home_garage:0.2,hardware:10                  
+kitchen_thermometer        measuring_tool   conta 0.03x0.02x0.15    0.0kg cons 0W 0Wh 2V           home_kitchen:0.3,supermarket:5               
+laser_distance_meter       measuring_tool   conta 0.05x0.03x0.12    0.1kg cons 0W 3Wh 3V           home_garage:0.1,hardware:8                   
+screwdriver_bit            tool_accessory   conta 0.01x0.01x0.05    0.0kg -                        home_garage:8,hardware:200                   
+wood_drill_bit             tool_accessory   conta 0.01x0.01x0.12    0.0kg -                        home_garage:4,hardware:40                    
+metal_drill_bit            tool_accessory   conta 0.01x0.01x0.10    0.0kg -                        home_garage:3,hardware:40                    
+jigsaw_blade               tool_accessory   conta 0.01x0.01x0.13    0.0kg -                        home_garage:3,hardware:30                    
+cutting_disc               tool_accessory   conta 0.13x0.13x0.00    0.1kg -                        home_garage:4,hardware:50                    
+sandpaper_sheet            tool_accessory   conta 0.23x0.28x0.00    0.0kg -                        home_garage:10,hardware:60                   
+hand_saw_blade             tool_accessory   conta 0.03x0.01x0.55    0.1kg -                        home_garage:1,hardware:20                    
+router_bit                 tool_accessory   conta 0.02x0.02x0.06    0.0kg -                        home_garage:2,hardware:15                    
+sanding_belt               tool_accessory   conta 0.07x0.00x0.53    0.0kg -                        home_garage:2,hardware:20                    
+drill_chuck                tool_accessory   conta 0.05x0.05x0.08    0.2kg -                        home_garage:0.4,hardware:8                   
+wood_screw                 fastener         conta 0.00x0.00x0.05    0.0kg -                        home_garage:100,hardware:2000                
+machine_screw              fastener         conta 0.01x0.01x0.03    0.0kg -                        home_garage:50,hardware:1500                 
+nail                       fastener         conta 0.00x0.00x0.07    0.0kg -                        home_garage:100,hardware:1500                
+wall_plug                  fastener         conta 0.01x0.01x0.06    0.0kg -                        home_garage:40,hardware:1000                 
+nut                        fastener         conta 0.01x0.01x0.01    0.0kg -                        home_garage:50,hardware:1200                 
+washer                     fastener         conta 0.02x0.02x0.00    0.0kg -                        home_garage:50,hardware:1000                 
+cable_tie                  fastener         conta 0.00x0.00x0.20    0.0kg -                        home_garage:25,hardware:500                  
+staple                     fastener         conta 0.01x0.01x0.01    0.0kg -                        home_garage:100,hardware:600                 
+blind_rivet                fastener         conta 0.01x0.01x0.03    0.0kg -                        home_garage:15,hardware:300                  
+hinge                      fastener         conta 0.04x0.01x0.06    0.1kg -                        home_garage:4,hardware:100                   
+construction_timber        building_materia place 0.10x0.05x2.00    5.0kg -                        home_garage:8,hardware:200                   
+plasterboard               building_materia place 1.20x0.01x2.00   18.0kg -                        home_garage:1,hardware:50                    
+cement_bag                 building_materia place 0.40x0.12x0.10   25.0kg -                        home_garage:0.5,hardware:100                 
+masonry_brick              building_materia place 0.24x0.12x0.07    2.5kg -                        home_garage:10,hardware:500                  
+insulation_board           building_materia place 0.60x0.08x1.00    2.0kg -                        home_garage:2,hardware:50                    
+roofing_felt               building_materia place 1.00x0.15x0.15   10.0kg -                        home_garage:0.5,hardware:20                  
+covering_film              building_materia conta 0.30x0.10x0.10    1.0kg -                        home_garage:2,hardware:30                    
+tile_adhesive              building_materia place 0.35x0.12x0.55   25.0kg -                        home_garage:0.2,hardware:40                  
+joint_filler               building_materia place 0.30x0.10x0.45   15.0kg -                        home_garage:0.3,hardware:30                  
+silicone_sealant           building_materia conta 0.05x0.05x0.22    0.3kg -                        home_garage:1,hardware:100                   
+water_pipe                 plumbing_part    place 0.03x0.03x2.00    1.5kg -                        home_garage:2,hardware:100                   
+garden_hose                plumbing_part    conta 0.35x0.35x0.15    4.0kg -                        home_garden:0.7,hardware:8                   
+shutoff_valve              plumbing_part    fixed 0.06x0.06x0.08    0.1kg -                        home_kitchen:2,home_bathroom:3               
+water_tap                  plumbing_part    fixed 0.06x0.20x0.25    1.1kg -                        home_kitchen:1.5,home_bathroom:2             
+sink_trap                  plumbing_part    fixed 0.12x0.30x0.25    0.5kg -                        home_kitchen:1.2,home_bathroom:1.5           
+hose_clamp                 plumbing_part    conta 0.04x0.04x0.01    0.0kg -                        home_garage:6,hardware:100                   
+plumbing_gasket            plumbing_part    conta 0.04x0.04x0.01    0.0kg -                        home_garage:8,hardware:120                   
+pipe_elbow                 plumbing_part    conta 0.06x0.06x0.06    0.1kg -                        home_garage:3,hardware:40                    
+shower_head                plumbing_part    fixed 0.09x0.08x0.25    0.3kg -                        home_bathroom:1.2,hardware:8                 
+float_valve                plumbing_part    fixed 0.12x0.10x0.18    0.2kg -                        home_bathroom:1,hardware:6                   
+light_switch               electrical_part  fixed 0.08x0.04x0.08    0.1kg cons 0W 0Wh 230V         home_kitchen:3,home_bedroom:2                
+wall_socket                electrical_part  fixed 0.08x0.04x0.08    0.1kg cons 3680W 0Wh 230V      home_kitchen:8,home_office:6                 
+circuit_breaker            electrical_part  fixed 0.02x0.08x0.09    0.1kg cons 0W 0Wh 230V         home_cellar:16,hardware:40                   
+electrical_installation_ca electrical_part  conta 0.01x0.01x1.00    0.2kg cons 0W 0Wh 230V         home_cellar:3,hardware:60                    
+junction_box               electrical_part  fixed 0.08x0.08x0.04    0.1kg cons 0W 0Wh 230V         home_cellar:5,hardware:25                    
+distribution_box           electrical_part  fixed 0.10x0.10x0.05    0.1kg cons 0W 0Wh 230V         home_cellar:3,hardware:20                    
+timer_switch               electrical_part  conta 0.06x0.08x0.10    0.1kg cons 1W 0Wh 230V         home_kitchen:0.4,hardware:12                 
+doorbell_button            electrical_part  fixed 0.05x0.03x0.08    0.1kg cons 1W 0Wh 12V          home_living:0.9,hardware:10                  
+schuko_plug                electrical_part  conta 0.05x0.05x0.07    0.1kg cons 3680W 0Wh 230V      home_garage:2,hardware:40                    
+residual_current_device    electrical_part  fixed 0.04x0.08x0.09    0.2kg cons 0W 0Wh 230V         home_cellar:1.5,hardware:18                  
+spade                      garden_tool      conta 0.20x0.08x1.10    1.8kg -                        home_garden:1.2,hardware:15                  container, aber gross/schwer
+garden_rake                garden_tool      conta 0.45x0.08x1.60    1.2kg -                        home_garden:0.8,hardware:10                  container, aber gross/schwer
+pruning_shears             garden_tool      conta 0.08x0.03x0.22    0.2kg -                        home_garden:1,hardware:12                    
+loppers                    garden_tool      conta 0.35x0.05x0.75    1.2kg -                        home_garden:0.6,hardware:8                   
+lawn_mower                 garden_tool      place 0.55x1.20x1.00   25.0kg cons 1400W 0Wh 230V      home_garden:0.35,hardware:5                  
+wheelbarrow                garden_tool      place 0.65x1.40x0.65   12.0kg -                        home_garden:0.4,hardware:8                   
+leaf_rake                  garden_tool      conta 0.55x0.06x1.70    0.7kg -                        home_garden:0.6,hardware:10                  container, aber gross/schwer
+weeding_tool               garden_tool      conta 0.05x0.04x0.35    0.2kg -                        home_garden:0.5,hardware:7                   
+hedge_trimmer              garden_tool      conta 0.20x0.20x1.00    3.5kg cons 500W 0Wh 230V       home_garden:0.2,hardware:5                   
+hand_cultivator            garden_tool      conta 0.12x0.08x0.30    0.3kg -                        home_garden:0.7,hardware:10                  
+potting_soil               garden_supply    conta 0.35x0.12x0.55   15.0kg -                        home_garden:1.5,hardware:30                  
+lawn_fertilizer            garden_supply    conta 0.28x0.10x0.42    5.0kg -                        home_garden:0.6,hardware:15                  
+watering_can               garden_supply    conta 0.18x0.55x0.32    0.7kg -                        home_garden:0.8,hardware:8                   
+planting_container         garden_supply    place 0.40x0.40x0.38    3.0kg -                        home_garden:3,hardware:10                    
+compost                    garden_supply    conta 0.30x0.20x0.45   10.0kg -                        home_garden:0.3,farm:5                       
+bark_mulch                 garden_supply    conta 0.40x0.15x0.70   15.0kg -                        home_garden:0.4,hardware:10                  
+potting_soil_2             garden_supply    conta 0.38x0.12x0.65   20.0kg -                        home_garden:1.5,hardware:25                  
+peat_alternative           garden_supply    conta 0.38x0.12x0.65   15.0kg -                        home_garden:0.15,hardware:8                  
+plant_protection_net       garden_supply    conta 0.25x0.08x0.35    0.6kg -                        home_garden:0.3,hardware:6                   
+garden_hand_sprayer        garden_supply    conta 0.18x0.18x0.32    0.5kg -                        home_garden:0.35,hardware:8                  
+tomato_seeds               plant_seed       conta 0.08x0.01x0.12    0.0kg -                        home_garden:0.3,hardware:15                  
+carrot_seeds               plant_seed       conta 0.08x0.01x0.12    0.0kg -                        home_garden:0.25,hardware:12                 
+radish_seeds               plant_seed       conta 0.08x0.01x0.12    0.0kg -                        home_garden:0.2,hardware:10                  
+sunflower_seeds            plant_seed       conta 0.08x0.01x0.12    0.0kg -                        home_garden:0.25,hardware:8                  
+lawn_grass_seed            plant_seed       conta 0.15x0.04x0.22    1.0kg -                        home_garden:0.2,hardware:12                  
+basil_seeds                plant_seed       conta 0.08x0.01x0.12    0.0kg -                        home_garden:0.2,hardware:8                   
+seed_potato                plant_seed       conta 0.08x0.08x0.07    0.1kg -                        home_cellar:5,farm:500                       
+strawberry_plant           plant_seed       conta 0.25x0.25x0.25    0.4kg -                        home_garden:4,flower_shop:30                 
+tulip_bulb                 plant_seed       conta 0.04x0.04x0.05    0.0kg -                        home_garden:8,flower_shop:200                
+pumpkin_seeds              plant_seed       conta 0.08x0.01x0.12    0.0kg -                        home_garden:0.15,hardware:8                  
+solar_panel                energy_source    fixed 1.13x0.04x1.72   21.0kg sour 430W 0Wh 40V        home_roof:3,hardware:5                       
+gasoline_generator         energy_source    place 0.55x0.45x0.48   35.0kg sour 2500W 0Wh 230V gasoli 3.6l 1.1/h +engine_oil home_garage:0.03,hardware:8                  
+wind_generator             energy_source    place 1.20x1.20x4.00   45.0kg sour 500W 0Wh 24V        home_garden:0.01,hardware:1                  
+backup_generator           energy_source    place 0.70x0.55x0.58   65.0kg sour 5000W 0Wh 230V diesel 15l 1.5/h +engine_oil home_garage:0.02,farm:0.3                    
+balcony_solar_system       energy_source    place 1.75x0.06x1.13   24.0kg sour 800W 0Wh 230V       home_garden:0.03,home_roof:0.04              
+power_bank                 energy_storage   conta 0.07x0.03x0.14    0.3kg stor 18W 37Wh 4V         home_bedroom:0.5,home_office:0.6             
+home_battery               energy_storage   fixed 0.60x0.25x1.10  100.0kg stor 5000W 10000Wh 400V  home_garage:0.08,home_cellar:0.04            
+ups_unit                   energy_storage   conta 0.15x0.35x0.22    8.0kg stor 900W 150Wh 12V      home_office:0.12,office:2                    
+inverter                   energy_converter fixed 0.45x0.18x0.55   12.0kg conv 5000W 0Wh 400V      home_garage:0.1,home_cellar:0.04             
+power_supply               energy_converter conta 0.06x0.04x0.03    0.2kg conv 65W 0Wh 230V        home_office:2,home_living:1                  
+voltage_converter          energy_converter conta 0.12x0.10x0.06    0.7kg conv 300W 0Wh 12V        home_garage:0.15,home_cellar:0.08            
+car_battery_charger        charger          conta 0.20x0.10x0.06    0.9kg char 120W 0Wh 230V       home_garage:0.25,hardware:4                  
+electric_vehicle_wallbox   charger          fixed 0.30x0.15x0.50    8.0kg char 11000W 0Wh 400V     home_garage:0.12                             
+usb_wall_charger           charger          conta 0.04x0.03x0.07    0.1kg char 20W 0Wh 230V        home_bedroom:0.7,home_living:0.5             
+extension_cable            cable            conta 0.25x0.25x0.08    1.5kg cons 3680W 0Wh 230V      home_garage:1.2,hardware:15                  
+power_strip                cable            conta 0.35x0.06x0.04    0.3kg cons 3680W 0Wh 230V      home_office:1.1,home_living:1.4              
+ethernet_cable             cable            conta 0.20x0.20x0.04    0.2kg -                        home_office:2,electronics_shop:15            
+antenna_cable              cable            conta 0.18x0.18x0.04    0.2kg -                        home_living:1.2,hardware:8                   
+usb_cable                  cable            conta 0.15x0.15x0.03    0.1kg cons 60W 0Wh 5V          home_bedroom:2,electronics_shop:20           
+plug_adapter               cable            conta 0.05x0.04x0.07    0.1kg cons 2300W 0Wh 230V      home_garage:0.3,hardware:8                   
+aa_battery                 battery_cell     conta 0.01x0.01x0.05    0.0kg stor 0W 3Wh 2V           home_kitchen:8,supermarket:150               
+aaa_battery                battery_cell     conta 0.01x0.01x0.04    0.0kg stor 0W 2Wh 2V           home_kitchen:6,supermarket:120               
+coin_cell_battery          battery_cell     conta 0.02x0.02x0.00    0.0kg stor 0W 1Wh 3V           home_bedroom:1,supermarket:20                
+starter_battery            battery_cell     conta 0.24x0.18x0.19   16.0kg stor 0W 720Wh 12V        home_garage:0.7,car_repair:12                
+power_tool_battery         battery_cell     conta 0.12x0.08x0.07    0.7kg stor 0W 72Wh 18V         home_garage:1.2,hardware:20                  
+firewood_log               fuel             conta 0.08x0.08x0.33    1.5kg - wood 1.5kg 0/h         home_garden:35,home_cellar:20                
+liquefied_petroleum_gas    fuel             conta 0.03x0.03x0.05    0.5kg - propan 0.45kg 0/h      home_garage:0.2,hardware:30                  
+heating_oil                fuel             conta 0.05x0.05x0.08    0.8kg - heatin 1l 0/h          home_cellar:0.35,farm:0.2                    
+wood_pellets               fuel             conta 0.01x0.01x0.02    0.0kg - pellet 0.02kg 0/h      home_cellar:250,farm:1000                    
+charcoal                   fuel             conta 0.04x0.04x0.03    0.1kg - charco 0.05kg 0/h      home_garage:10,supermarket:200               
+fuel_can                   fuel_container   conta 0.35x0.18x0.30    1.2kg -                        home_garage:0.35,hardware:8                  
+gas_cylinder               fuel_container   place 0.30x0.30x0.58    5.5kg -                        home_garage:0.3,hardware:25                  
+oil_can                    storage_containe conta 0.12x0.08x0.20    0.2kg -                        home_garage:0.6,hardware:10                  
+flashlight                 lighting         conta 0.04x0.04x0.18    0.2kg cons 3W 0Wh 3V +aa_battery home_cellar:0.6,home_garage:0.7              
+desk_lamp                  lighting         conta 0.18x0.18x0.45    1.2kg cons 8W 0Wh 230V         home_office:1.1,home_bedroom:0.6             
+ceiling_light              lighting         fixed 0.35x0.35x0.12    1.1kg cons 15W 0Wh 230V        home_kitchen:1.2,home_living:1.5             
+headlamp                   lighting         conta 0.07x0.05x0.04    0.1kg cons 2W 0Wh 3V +aaa_battery home_garage:0.25,hardware:12                 
+candle                     lighting         conta 0.04x0.04x0.15    0.1kg - ethano 0.12kg 0/h      home_living:12,supermarket:100               
+smoke_detector             safety_equipment fixed 0.10x0.10x0.04    0.1kg cons 0W 0Wh 9V +smoke_detector_battery home_bedroom:1.5,home_living:1.2             
+fire_extinguisher          safety_equipment conta 0.16x0.16x0.55    6.5kg - +extinguisher_charge   home_garage:0.25,hardware:8                  
+first_aid_kit              medical_supply   conta 0.28x0.20x0.09    1.2kg - +first_aid_supplies    home_bathroom:0.8,home_garage:0.3            
+fire_blanket               safety_equipment conta 0.18x0.08x0.30    1.1kg -                        home_kitchen:0.2,home_garage:0.05            
+carbon_monoxide_alarm      safety_equipment place 0.12x0.04x0.12    0.2kg cons 0W 2Wh 3V           home_bedroom:0.3,home_living:0.15            placed, aber kleiner als eine Rasterzelle
+mobile_phone               communication_de conta 0.07x0.01x0.15    0.2kg cons 8W 15Wh 4V          home_living:1.8,home_bedroom:1.2             
+cordless_phone             communication_de conta 0.06x0.03x0.17    0.2kg cons 3W 2Wh 4V           home_living:0.35,home_office:0.15            
+fm_radio                   communication_de conta 0.22x0.07x0.13    0.7kg cons 3W 0Wh 3V +aa_battery home_living:0.3,home_bedroom:0.15            
+two_way_radio              communication_de conta 0.06x0.04x0.18    0.3kg cons 5W 8Wh 7V           home_garage:0.08,hardware:5                  
+wifi_router                computer_device  conta 0.22x0.16x0.05    0.5kg cons 10W 0Wh 12V         home_office:0.8,home_living:0.35             
+laptop                     computer_device  conta 0.33x0.23x0.03    1.8kg cons 65W 55Wh 11V        home_office:0.8,home_bedroom:0.3             
+tablet_computer            computer_device  conta 0.18x0.01x0.26    0.6kg cons 15W 30Wh 4V         home_living:0.35,home_kids_room:0.4          
+printer                    computer_device  place 0.42x0.35x0.20    5.5kg cons 400W 0Wh 230V +printer_ink,paper home_office:0.45,office:5                    
+television                 entertainment_de place 1.10x0.08x0.65   12.0kg cons 100W 0Wh 230V       home_living:1,electronics_shop:30            
+game_console               entertainment_de conta 0.30x0.25x0.07    3.5kg cons 180W 0Wh 230V       home_living:0.35,home_kids_room:0.45         
+loudspeaker                entertainment_de conta 0.20x0.18x0.35    4.0kg cons 30W 0Wh 230V        home_living:0.7,electronics_shop:18          
+circuit_board_module       electronic_compo conta 0.08x0.05x0.01    0.0kg cons 2W 0Wh 5V           electronics_shop:15,hardware:3               
+motion_sensor              electronic_compo fixed 0.06x0.04x0.10    0.1kg cons 1W 0Wh 230V         home_garage:0.5,home_garden:0.3              
+temperature_sensor         electronic_compo conta 0.03x0.01x0.01    0.0kg cons 0W 0Wh 5V           electronics_shop:10,hardware:4               
+electrical_relay           electronic_compo conta 0.03x0.02x0.03    0.0kg cons 1W 0Wh 12V          hardware:20,electronics_shop:12              
+car                        vehicle          place 1.80x4.50x1.50 1500.0kg cons 1000W 720Wh 12V gasoli 50l 4/h +engine_oil home_garage:0.8,car_repair:8                 
+bicycle                    vehicle          place 0.60x1.80x1.10   15.0kg -                        home_garage:1.4,home_cellar:0.7              
+bicycle_trailer            vehicle          place 0.80x1.40x0.80   12.0kg -                        home_garage:0.12,home_garden:0.04            
+garden_tractor             vehicle          place 1.10x1.80x1.10  220.0kg cons 300W 120Wh 12V gasoli 5l 1.2/h +engine_oil home_garden:0.08,farm:4                      
+car_tire                   vehicle_part     conta 0.65x0.22x0.65   10.0kg -                        home_garage:1.2,car_repair:30                
+windshield_wiper           vehicle_part     conta 0.03x0.02x0.65    0.2kg -                        home_garage:0.5,car_repair:40                
+oil_filter                 vehicle_part     conta 0.09x0.09x0.12    0.3kg -                        home_garage:0.2,car_repair:80                
+bicycle_inner_tube         bicycle_part     conta 0.12x0.10x0.04    0.2kg -                        home_garage:0.6,bakery:0.05                  
+bicycle_chain              bicycle_part     conta 0.10x0.10x0.05    0.3kg -                        home_garage:0.25,hardware:10                 
+bicycle_brake_pad          bicycle_part     conta 0.03x0.02x0.06    0.0kg -                        home_garage:0.5,hardware:20                  
+dining_chair               furniture_seatin place 0.45x0.50x0.85    5.0kg -                        home_living:4,home_kitchen:3                 
+sofa                       furniture_seatin place 2.00x0.90x0.85   65.0kg -                        home_living:1.1,supermarket:15               
+office_chair               furniture_seatin place 0.65x0.65x1.15   14.0kg -                        home_office:0.8,office:12                    
+wardrobe                   furniture_storag place 1.50x0.60x2.10   90.0kg -                        home_bedroom:1.1                             
+bookshelf                  furniture_storag place 0.90x0.30x1.80   28.0kg -                        home_living:0.7,home_office:0.4              
+dresser                    furniture_storag place 0.90x0.45x0.90   38.0kg -                        home_bedroom:0.8                             
+dining_table               furniture_table  place 1.60x0.90x0.75   32.0kg -                        home_living:0.9                              
+desk                       furniture_table  place 1.20x0.65x0.75   24.0kg -                        home_office:0.8,home_kids_room:0.5           
+bed_frame                  bed              place 1.60x2.10x0.35   35.0kg -                        home_bedroom:1.1                             
+mattress                   bed              place 1.40x2.00x0.22   18.0kg -                        home_bedroom:1.1                             
+trousers                   clothing         conta 0.35x0.04x1.05    0.7kg -                        home_bedroom:4,supermarket:80                container, aber gross/schwer
+sweater                    clothing         conta 0.45x0.06x0.70    0.6kg -                        home_bedroom:3,supermarket:60                
+rain_jacket                clothing         conta 0.35x0.08x0.65    0.5kg -                        home_bedroom:1.2,supermarket:35              
+socks                      clothing         conta 0.10x0.03x0.25    0.1kg -                        home_bedroom:8,supermarket:200               
+work_gloves                protective_gear  conta 0.14x0.03x0.27    0.2kg -                        home_garage:0.7,hardware:40                  
+safety_goggles             protective_gear  conta 0.16x0.07x0.06    0.1kg -                        home_garage:0.2,hardware:25                  
+respirator_mask            protective_gear  conta 0.18x0.10x0.12    0.0kg -                        home_garage:2,hardware:80                    
+safety_shoes               footwear         conta 0.22x0.32x0.14    1.2kg -                        home_garage:0.3,hardware:35                  
+rubber_boots               footwear         conta 0.22x0.32x0.38    1.3kg -                        home_garden:0.5,hardware:25                  
+sneakers                   footwear         conta 0.21x0.31x0.13    0.7kg -                        home_bedroom:2,supermarket:60                
+ballpoint_pen              office_supply    conta 0.01x0.01x0.14    0.0kg -                        home_office:5,school:100                     
+notebook                   office_supply    conta 0.15x0.02x0.21    0.2kg -                        home_office:2,school:35                      
+printer_paper              office_supply    conta 0.21x0.05x0.30    2.5kg -                        home_office:1.5,office:15                    
+envelope                   office_supply    conta 0.16x0.00x0.11    0.0kg -                        home_office:10,office:100                    
+scissors                   office_supply    conta 0.08x0.01x0.21    0.1kg -                        home_office:1.2,school:20                    
+adhesive_tape              office_supply    conta 0.05x0.05x0.02    0.1kg -                        home_office:2,hardware:80                    
+user_manual                document_media   conta 0.15x0.01x0.21    0.1kg -                        home_garage:3,home_kitchen:2                 
+road_map                   document_media   conta 0.12x0.01x0.22    0.1kg -                        home_living:0.2,home_garage:0.3              
+novel                      document_media   conta 0.14x0.04x0.21    0.5kg -                        home_living:8,school:50                      
+tent                       camping_gear     conta 0.50x0.20x0.20    4.0kg -                        home_cellar:0.15,home_garage:0.2             
+sleeping_bag               camping_gear     conta 0.25x0.25x0.40    1.4kg -                        home_cellar:0.2,home_garage:0.2              
+hiking_backpack            camping_gear     conta 0.35x0.25x0.60    1.2kg -                        home_bedroom:0.2,home_cellar:0.1             
+camping_stove              heating_device   conta 0.20x0.20x0.10    0.8kg - propan 0.23kg 0.16/h +propane_butane_canister home_cellar:0.1,home_garage:0.15             
+sleeping_mat               camping_gear     conta 0.60x0.12x0.12    0.7kg -                        home_cellar:0.25,home_garage:0.2             
+water_filter               water_supply     conta 0.08x0.08x0.20    0.3kg - +water_filter_cartridge home_garage:0.08,hardware:3                  
+rain_barrel_2              water_supply     place 0.80x0.80x1.00    8.0kg -                        home_garden:0.6,hardware:8                   
+water_filter_pitcher       water_supply     conta 0.16x0.25x0.28    0.6kg - +pitcher_filter_cartridge home_kitchen:0.25,supermarket:6              
+football                   sports_gear      conta 0.22x0.22x0.22    0.4kg -                        home_garage:0.5,home_garden:0.3              
+dumbbell                   sports_gear      conta 0.30x0.12x0.12    5.0kg -                        home_garage:1,home_bedroom:0.4               
+jump_rope                  sports_gear      conta 0.15x0.05x0.05    0.2kg -                        home_bedroom:0.3,home_garage:0.25            
+board_game                 toy              conta 0.30x0.30x0.06    0.8kg -                        home_living:1.5,home_kids_room:1.2           
+building_block             toy              conta 0.04x0.04x0.04    0.0kg -                        home_kids_room:35,home_living:8              
+stuffed_animal             toy              conta 0.25x0.18x0.30    0.2kg -                        home_kids_room:2.5,home_bedroom:0.6          
+acoustic_guitar            musical_instrume conta 0.40x0.12x1.00    2.2kg -                        home_living:0.2,home_kids_room:0.08          
+electronic_keyboard        musical_instrume place 0.95x0.30x0.10    5.0kg cons 15W 0Wh 230V        home_living:0.12,home_kids_room:0.1          
+dog_food                   pet_supply       conta 0.30x0.12x0.40    3.0kg -                        home_kitchen:0.35,supermarket:40             
+cat_litter                 pet_supply       conta 0.35x0.12x0.45   10.0kg -                        home_bathroom:0.35,supermarket:30            
+pet_bowl                   pet_supply       conta 0.20x0.20x0.07    0.3kg -                        home_kitchen:0.5,supermarket:25              
+Fehler: 0, Warnungen: 15
