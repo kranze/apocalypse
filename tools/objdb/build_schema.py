@@ -69,24 +69,24 @@ assert set(PARENT_DESC) == set(PARENTS)
 VERBS = [
     # Werkzeug / Bearbeitung
     "cut", "saw", "drill", "screw", "hammer", "pry", "grind", "weld", "solder", "glue", "sew", "tie",
-    "fasten", "seal", "lift", "climb", "dig", "chop", "repair",
+    "fasten", "seal", "lift", "climb", "dig", "chop", "repair", "sharpen", "paint", "open",
     # Messen / Erkennen
     "measure_length", "measure_electric", "measure_temperature", "detect_hazard", "navigate",
     # Garten / Landwirtschaft
-    "rake", "mow", "grow_plants", "water_plants", "fertilize",
+    "rake", "mow", "grow_plants", "water_plants", "fertilize", "fish",
     # Wasser
     "contain_liquid", "pump_liquid", "filter_water", "purify_water", "boil_water",
     # Kueche / Essen
-    "heat", "cook", "bake", "cool", "freeze", "preserve_food", "eat", "drink", "feed_baby", "feed_pet",
+    "heat", "cook", "bake", "cool", "freeze", "preserve_food", "mill", "eat", "drink", "feed_baby", "feed_pet",
     # Medizin / Hygiene
-    "heal_wound", "relieve_pain", "treat_illness", "disinfect", "clean", "wash_body", "wash_laundry",
+    "heal_wound", "relieve_pain", "treat_illness", "disinfect", "clean", "wash_body", "wash_laundry", "iron",
     # Schutz / Koerper
     "wear", "protect_body", "warm_body", "insulate", "cover", "shelter", "shade", "sleep_on", "sit_on",
     # Lagern / Transport
     "store_items", "carry_items", "transport", "tow", "lock", "float",
     # Energie
     "generate_power", "store_energy", "convert_power", "charge_device", "supply_power", "conduct_power",
-    "ignite", "burn_fuel", "extinguish_fire",
+    "ignite", "focus_light", "burn_fuel", "extinguish_fire",
     # Licht / Information
     "illuminate", "signal", "communicate", "receive_radio", "transmit_radio", "compute", "store_data",
     "inform", "write", "entertain", "play", "exercise",

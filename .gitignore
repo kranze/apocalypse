@@ -49,3 +49,7 @@ tools/flux/install.log
 tools/objdb/runs/full/lists/
 tools/objdb/runs/full/batches/
 tools/objdb/runs/pilot_300_b*.json
+tools/flux/download.log
+tools/objdb/runs/rerate/
+tools/objdb/runs/full/objects_before_rerate.json
+proto/housesim/.cache/
