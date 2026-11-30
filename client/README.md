@@ -11,8 +11,10 @@ npm run dev          # http://127.0.0.1:5173  (predev erzeugt fehlende Daten/Spr
 npm run typecheck    # tsc --noEmit
 npm run build        # -> client/dist
 ```
-Steuerung: Mausrad = Zoom (ca. 50 m bis 8 m Sichtbreite), Ziehen = Verschieben,
-H = Starthaus, G = Gesamtkarte, Hover = Tooltip (Raum/Objekt/Boden).
+Steuerung (Issue #67): Linksklick = hinlaufen (A*), WASD/Pfeile = gehen (Shift = laufen, 1,4 / 3 m/s),
+Mausrad = Zoom (ca. 50 m bis 8 m Sichtbreite), Ziehen = Kamera entkoppeln, H = Kamera zurueck auf die Figur,
+G = Gesamtkarte, P = Pfad anzeigen, Hover = Tooltip (Raum/Objekt/Boden).
+Selbsttest der Wegfindung: `node scripts/navcheck.mjs` (braucht `public/data/start_area.json`).
 Daecher blenden aus bei Sichtbreite < 16 m, sowie wenn Zeiger oder Figur im Gebaeude sind.
 
 ## Datenfluss
@@ -32,6 +34,6 @@ Daecher blenden aus bei Sichtbreite < 16 m, sowie wenn Zeiger oder Figur im Geba
 ## Aufbau
 `src/main.ts` Start/Laden, `src/scene.ts` Kamera/Eingabe/Tooltip, `src/terrain.ts` Boden+Struktur
 als lazy gerenderte Chunk-Texturen mit 3 LOD-Stufen, `src/props.ts` Objekte, Schatten, Figur,
-Daecher, `src/world.ts` JSON-Modell + Raster-Lookups, `src/assets.ts` Asset-Index.
+Daecher, `src/nav.ts` Begehbarkeit/A*/Kollision (Port von `proto/worldgen/nav.py`), `src/world.ts` JSON-Modell + Raster-Lookups, `src/assets.ts` Asset-Index.
 Bekannte Grenzen: Objekte werden nur gedreht, wenn Footprint-/Sprite-Format abweichen
 (Blickrichtung ist im Generator nicht abgelegt); autotile-Assets werden wie Texturen behandelt.

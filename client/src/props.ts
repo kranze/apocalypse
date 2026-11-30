@@ -48,9 +48,20 @@ export interface Roof {
   alpha: number;
 }
 
+interface FigFrame {
+  key: string;
+  shadowKey: string;
+  dw: number;
+  dh: number;
+  sw: number;
+  sh: number;
+}
+
 export class Props {
   readonly roofs: Roof[] = [];
   figure!: Phaser.GameObjects.Image;
+  private figShadow: Phaser.GameObjects.Image | null = null;
+  private frames: FigFrame[] = []; // [Stand] oder [Stand, Gehen]
   ring!: Phaser.GameObjects.Image;
 
   constructor(
@@ -157,23 +168,49 @@ export class Props {
   private addFigure(): void {
     const [px, py] = this.world.json.player_start;
     const cx = (px + 1) * T, cy = (py + 1) * T; // Figur belegt 2x2 Kacheln = 0,5 m
-    const a = this.assets.player;
-    const img = a ? this.texImage(a) : null;
     const sc = this.scene;
-    if (a && img) {
+    const mk = (a: AssetRef | null): FigFrame | null => {
+      const img = a ? this.texImage(a) : null;
+      if (!a || !img) return null;
       const hm = a.entry.height_m ?? 0.5;
       const wm = a.entry.width_m ?? (hm * img.width) / img.height;
-      const dw = wm * WORLD_PPM, dh = hm * WORLD_PPM;
-      sc.add
-        .image(cx + SHADOW_OFFSET_M * WORLD_PPM, cy + SHADOW_OFFSET_M * WORLD_PPM, this.shadowKey(a, img))
-        .setDisplaySize(dw * (1 + (SHADOW_BLUR_PX * 4) / img.width), dh * (1 + (SHADOW_BLUR_PX * 4) / img.height))
+      return {
+        key: a.key,
+        shadowKey: this.shadowKey(a, img),
+        dw: wm * WORLD_PPM,
+        dh: hm * WORLD_PPM,
+        sw: wm * WORLD_PPM * (1 + (SHADOW_BLUR_PX * 4) / img.width),
+        sh: hm * WORLD_PPM * (1 + (SHADOW_BLUR_PX * 4) / img.height),
+      };
+    };
+    const stand = mk(this.assets.player);
+    if (stand) {
+      this.frames = [stand];
+      const walk = mk(this.assets.playerWalk);
+      if (walk) this.frames.push(walk);
+      this.figShadow = sc.add
+        .image(cx, cy, stand.shadowKey)
+        .setDisplaySize(stand.sw, stand.sh)
         .setAlpha(SHADOW_ALPHA)
         .setDepth(19);
-      this.figure = sc.add.image(cx, cy, a.key).setDisplaySize(dw, dh).setDepth(20);
+      this.figure = sc.add.image(cx, cy, stand.key).setDisplaySize(stand.dw, stand.dh).setDepth(20);
     } else {
       this.figure = sc.add.image(cx, cy, 'fig').setDisplaySize(0.5 * WORLD_PPM, 0.5 * WORLD_PPM).setDepth(20);
     }
     this.ring = sc.add.image(cx, cy, 'ring').setDepth(19).setAlpha(0.85);
+    this.placeFigure(cx, cy, 0, false, 0);
+  }
+
+  /** Figur setzen: Mittelpunkt (Weltpixel), Blickwinkel (rad, 0 = Norden), Schrittwechsel ueber stepPhase. */
+  placeFigure(x: number, y: number, rot: number, walking: boolean, stepPhase: number): void {
+    const off = SHADOW_OFFSET_M * WORLD_PPM;
+    this.figure.setPosition(x, y).setRotation(rot);
+    this.ring.setPosition(x, y);
+    if (this.frames.length) {
+      const cur = walking && this.frames.length > 1 ? this.frames[Math.floor(stepPhase) & 1] : this.frames[0];
+      this.figure.setTexture(cur.key).setDisplaySize(cur.dw, cur.dh);
+      this.figShadow?.setTexture(cur.shadowKey).setDisplaySize(cur.sw, cur.sh).setPosition(x + off, y + off).setRotation(rot);
+    }
   }
 
   /** Markierungsring: mindestens ~16 Bildschirmpixel gross. */

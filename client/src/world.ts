@@ -76,10 +76,13 @@ export class World {
   readonly room: Int16Array;
   readonly obj: Int32Array;
   readonly plot: Int16Array;
+  /** Aktuelle Anker-Kachel der Spielfigur (obere linke von 2x2); der Client aktualisiert sie beim Laufen. */
+  player: [number, number];
 
   constructor(readonly json: WorldJson) {
     this.n = json.width;
     this.tileM = json.tile_m;
+    this.player = [json.player_start[0], json.player_start[1]];
     this.ground = b64(json.ground);
     this.struct = b64(json.struct);
     const n = this.n;
@@ -113,7 +116,7 @@ export class World {
         `Objekt: ${O.type} ${(O.w * tm).toFixed(2)} x ${(O.h * tm).toFixed(2)} m${O.loot_tag ? `  (${O.loot_tag})` : ''}`,
       );
     }
-    const ps = j.player_start;
+    const ps = this.player;
     if (x >= ps[0] && x < ps[0] + 2 && y >= ps[1] && y < ps[1] + 2) L.push('Spielfigur');
     return L.join('\n');
   }

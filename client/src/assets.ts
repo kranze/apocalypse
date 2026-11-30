@@ -14,6 +14,7 @@ export interface Mapping {
   struct?: Record<string, string>;
   objects?: Record<string, string>;
   extra?: { objects_variants?: Record<string, string[]> };
+  figures?: Record<string, string[]>; // z. B. player: [Stand, Gehen]
 }
 export interface AssetRef {
   name: string;
@@ -64,6 +65,7 @@ export class AssetIndex {
   /** Varianten pro Objekt-Typ (z. B. Autofarben); Auswahl stabil ueber die Objekt-ID. */
   objectVariants = new Map<string, AssetRef[]>();
   player: AssetRef | null = null;
+  playerWalk: AssetRef | null = null; // Schrittbild (zweites Bild von mapping.figures.player)
   roof: AssetRef | null = null;
   source = 'Platzhalter';
 
@@ -72,6 +74,7 @@ export class AssetIndex {
     for (const g of [this.ground, this.struct, this.objects]) for (const a of g.values()) m.set(a.key, a);
     for (const vs of this.objectVariants.values()) for (const a of vs) m.set(a.key, a);
     if (this.player) m.set(this.player.key, this.player);
+    if (this.playerWalk) m.set(this.playerWalk.key, this.playerWalk);
     if (this.roof) m.set(this.roof.key, this.roof);
     return [...m.values()];
   }
@@ -91,6 +94,7 @@ export class AssetIndex {
       else this.objectVariants.delete(k);
     }
     if (this.player && keys.has(this.player.key)) this.player = null;
+    if (this.playerWalk && keys.has(this.playerWalk.key)) this.playerWalk = null;
     if (this.roof && keys.has(this.roof.key)) this.roof = null;
   }
 }
@@ -131,7 +135,9 @@ export async function loadAssetIndex(): Promise<AssetIndex> {
     }
     return null;
   };
-  idx.player = firstOf('player', 'figur_a', 'figure');
+  const pf = mapping?.figures?.player ?? [];
+  idx.player = firstOf(...pf.slice(0, 1), 'figur_spieler', 'player', 'figur_a', 'figure');
+  idx.playerWalk = firstOf(...pf.slice(1, 2), 'figur_spieler_geh');
   idx.roof = firstOf('roof', 'dach');
 
   // Dev-Fallback fuer fehlende Objekt-Sprites und Figur
