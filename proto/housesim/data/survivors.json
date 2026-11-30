@@ -1,0 +1,620 @@
+{
+ "_comment": "Ueberlebende im Netz (#64). Nur DATEN: Dichtemodell (Ringe), Namenspools, Berufe, fiktive Orte, Archetypen mit Wertebereichen und Textvorlagen. Wer existiert, wann jemand schreibt, ob/wann jemand antwortet und was er erbittet, entscheidet der Sim-Kern (survivors.py) aus Seed + Netz-Timeline + diesen Werten; Texte stammen aus dieser Datei. Realismus: Ueberlebende sind extrem selten (ca. 1 von 81.000), aus der eigenen Strasse praktisch nie; Kontakte kommen aus Regional-/ueberregionalen Kanaelen mit Entfernung in km. Friedlich: Einsamkeit, Angst, Hoffnung, Misstrauen - nie Feindseligkeit. Platzhalter: {vorname} {name} {beruf} {ort} {frist}.",
+ "vornamen": {
+  "m": [
+   "Lars",
+   "Gerhard",
+   "Tobias",
+   "Jonas",
+   "Markus",
+   "Stefan",
+   "Klaus",
+   "Dieter",
+   "Felix",
+   "Thomas",
+   "Werner",
+   "Andreas"
+  ],
+  "f": [
+   "Claudia",
+   "Sabine",
+   "Lena",
+   "Monika",
+   "Eva",
+   "Julia",
+   "Ingrid",
+   "Hannah",
+   "Maria",
+   "Heike",
+   "Anna",
+   "Ursula"
+  ]
+ },
+ "nachnamen_initialen": [
+  "B",
+  "K",
+  "M",
+  "R",
+  "S",
+  "T",
+  "W",
+  "H",
+  "L",
+  "F",
+  "N",
+  "P"
+ ],
+ "berufe": [
+  [
+   "Krankenpfleger",
+   "Krankenschwester"
+  ],
+  [
+   "Lehrer",
+   "Lehrerin"
+  ],
+  [
+   "Elektriker",
+   "Elektrikerin"
+  ],
+  [
+   "Busfahrer",
+   "Busfahrerin"
+  ],
+  [
+   "Bäcker",
+   "Bäckerin"
+  ],
+  [
+   "Tischler",
+   "Tischlerin"
+  ],
+  [
+   "Verkäufer",
+   "Verkäuferin"
+  ],
+  [
+   "Buchhalter",
+   "Buchhalterin"
+  ],
+  [
+   "Gärtner",
+   "Gärtnerin"
+  ],
+  [
+   "Koch",
+   "Köchin"
+  ],
+  [
+   "Rentner",
+   "Rentnerin"
+  ],
+  [
+   "Student",
+   "Studentin"
+  ]
+ ],
+ "orte": [
+  "Brunnental",
+  "Lindenau",
+  "Hohenfeld",
+  "Kaltenbach",
+  "Wiesenau",
+  "Steinbruck",
+  "Eichberg",
+  "Rosenthal",
+  "Falkenstein",
+  "Auenheim",
+  "Birkendorf",
+  "Mühlheim"
+ ],
+ "archetypen": {
+  "offen": {
+   "beschreibung": "hoffnungsvoll, schreibt schnell, teilt gern",
+   "trust": [
+    0.65,
+    0.95
+   ],
+   "fear": [
+    0.1,
+    0.4
+   ],
+   "resp": [
+    0.65,
+    1.0
+   ],
+   "anfragen": {
+    "auskunft": 3,
+    "treffen": 2,
+    "melden": 2
+   },
+   "fragt_wann": "erst"
+  },
+  "aengstlich": {
+   "beschreibung": "verängstigt, schreibt knapp, sucht Rückversicherung",
+   "trust": [
+    0.4,
+    0.8
+   ],
+   "fear": [
+    0.6,
+    0.95
+   ],
+   "resp": [
+    0.35,
+    0.7
+   ],
+   "anfragen": {
+    "melden": 4,
+    "auskunft": 3
+   },
+   "fragt_wann": "nach_kontakt"
+  },
+  "misstrauisch": {
+   "beschreibung": "vorsichtig, prüft erst, antwortet verzögert, taut auf",
+   "trust": [
+    0.1,
+    0.4
+   ],
+   "fear": [
+    0.4,
+    0.7
+   ],
+   "resp": [
+    0.3,
+    0.6
+   ],
+   "anfragen": {
+    "auskunft": 4,
+    "melden": 2
+   },
+   "fragt_wann": "nach_kontakt"
+  },
+  "einsam": {
+   "beschreibung": "lange allein, redselig, will Gesellschaft",
+   "trust": [
+    0.6,
+    0.9
+   ],
+   "fear": [
+    0.3,
+    0.6
+   ],
+   "resp": [
+    0.7,
+    1.0
+   ],
+   "anfragen": {
+    "melden": 5,
+    "auskunft": 2,
+    "treffen": 1
+   },
+   "fragt_wann": "erst"
+  }
+ },
+ "posts": {
+  "offen": {
+   "lebenszeichen": [
+    "Ich bin {vorname}, {beruf}, {ort}. Mir geht es gut. Seit heute Nacht ist alles so still. Wer ist noch da? Bitte meldet euch.",
+    "Hier ist {vorname} aus {ort}. Ich lebe und bin gesund. Falls jemand reden will oder etwas braucht: ich bin online."
+   ],
+   "suche": [
+    "Ich suche andere Überlebende. Ich bin {beruf} und kann vielleicht helfen. Wer ist in der Region noch da?",
+    "Weiß jemand, wer sonst noch lebt? Ich würde gern wissen, ob es in der Nähe von {ort} noch jemanden gibt."
+   ],
+   "stimmung": [
+    "Es ist unglaublich still hier. Aber ich glaube fest daran, dass wir nicht die Einzigen sind.",
+    "Heute früh habe ich Vögel gehört. Das hat mir Mut gemacht. Wie geht es euch?"
+   ],
+   "ausdauer": [
+    "Ich teile mir meine Vorräte ein und halte durch. Wer Tipps hat, wie man Wasser sparen kann: gern her damit."
+   ],
+   "leise": [
+    "Mein Akku wird knapp, ich melde mich nur noch selten. Passt auf euch auf."
+   ]
+  },
+  "aengstlich": {
+   "lebenszeichen": [
+    "Ich bin {vorname}. Ich bin noch da. Ich traue mich kaum aus der Wohnung. Ist sonst jemand hier?",
+    "Hallo? Ich bin allein, {ort}. Ich weiß nicht, was ich tun soll. Bitte schreibt, wenn ihr da seid."
+   ],
+   "suche": [
+    "Meine Familie reagiert nicht mehr. Ich habe niemanden mehr gesehen. Weiß jemand, ob es noch irgendwo andere gibt?"
+   ],
+   "stimmung": [
+    "Nachts ist es am schlimmsten. Jedes Geräusch im Haus lässt mich zusammenzucken. Dabei ist da niemand."
+   ],
+   "ausdauer": [
+    "Ich bleibe in der Wohnung und rationiere. Es geht, aber ich wünschte, ich hätte jemanden zum Reden."
+   ],
+   "leise": [
+    "Der Akku ist fast leer. Falls jemand das liest: Ich bin noch da, nur leise."
+   ]
+  },
+  "misstrauisch": {
+   "lebenszeichen": [
+    "{vorname}, {ort}. Ich lese mit. Ich melde mich nur, damit jemand weiß, dass hier noch jemand ist.",
+    "Ich bin da, aber ich schreibe nicht gern viel. Wer wirklich da ist, merkt das sicher."
+   ],
+   "suche": [
+    "Ich suche Informationen, keine Gesellschaft. Weiß jemand, ob Wasser und Strom bei euch noch laufen?"
+   ],
+   "stimmung": [
+    "Ich bin vorsichtig. Das heißt nicht, dass ich nicht hoffe, dass noch andere da sind."
+   ],
+   "ausdauer": [
+    "Alles im Griff, danke der Nachfrage. Ich schreibe nur, damit es hier nicht ganz leer bleibt."
+   ],
+   "leise": [
+    "Ich spare Akku. Wer mich erreichen will, versucht es hier im Feed."
+   ]
+  },
+  "einsam": {
+   "lebenszeichen": [
+    "Hallo zusammen, ich bin {vorname}, {beruf}. Seit heute Nacht habe ich keinen Menschen mehr gehört. Bitte schreibt mir, auch nur ein Wort.",
+    "Ist da draußen jemand? Ich bin {vorname}, {ort}. Ich habe so viele Fragen und niemanden, den ich fragen kann."
+   ],
+   "suche": [
+    "Ich würde so gern jemanden treffen. Auch nur auf einen Kaffee, wenn noch jemand welchen hat. Wer ist in der Nähe von {ort}?"
+   ],
+   "stimmung": [
+    "Ich habe heute laut mit mir selbst geredet, nur um eine Stimme zu hören. Merkwürdig, was man vermisst."
+   ],
+   "ausdauer": [
+    "Ich koche aus Gewohnheit noch für zwei. Es wird Zeit, dass ich damit aufhöre oder jemanden einlade."
+   ],
+   "leise": [
+    "Mein Strom wackelt. Ich melde mich, sobald es geht. Bitte bleibt da."
+   ]
+  }
+ },
+ "spieler_posts": {
+  "lebenszeichen": "Ich lebe und bin gesund. Ich bin zu Hause und habe Vorräte für die nächsten Tage. Wer ist noch da? Bitte meldet euch.",
+  "suche": "Ich suche andere Überlebende. Ich bin allein und würde gern jemanden treffen oder zumindest schreiben.",
+  "hilfe_angebot": "Ich bin wohlauf und habe etwas Platz und Vorräte. Wenn jemand Hilfe oder einen Ort zum Reden braucht, schreibt mir.",
+  "frage_lage": "Wie ist die Lage bei euch? Läuft noch Strom oder Wasser? Ich teile gern, was ich weiß."
+ },
+ "antworten": {
+  "offen": {
+   "lebenszeichen": [
+    "Gott sei Dank, du lebst! Ich bin {vorname}. Ich habe schon befürchtet, hier sei sonst niemand.",
+    "Du glaubst nicht, wie sehr ich mich über deine Nachricht freue. Ich bin {vorname}, bei mir ist alles ruhig."
+   ],
+   "suche": [
+    "Ich suche auch! Ich bin {vorname}. Lass uns in Kontakt bleiben."
+   ],
+   "hilfe_angebot": [
+    "Das ist unglaublich freundlich von dir. Ich bin {vorname}. Mir geht es gerade gut, aber ich merke mir das."
+   ],
+   "frage_lage": [
+    "Gute Frage, {vorname} hier. Bei mir wird es täglich ein bisschen schlechter, aber es geht noch. Danke fürs Fragen."
+   ]
+  },
+  "aengstlich": {
+   "lebenszeichen": [
+    "Du bist wirklich da? Ich bin {vorname}. Ich wusste nicht, ob ich antworten soll... aber ich bin so froh.",
+    "Oh. Hallo. Ich bin {vorname}. Ich habe schon fast aufgehört zu hoffen."
+   ],
+   "suche": [
+    "Ich traue mich nicht raus, aber ich lese jede Nachricht. Ich bin {vorname}."
+   ],
+   "hilfe_angebot": [
+    "Danke. Ich weiß nicht, was ich sagen soll. Ich bin {vorname}. Vielleicht später mehr."
+   ],
+   "frage_lage": [
+    "Hier ist {vorname}. Es läuft alles noch irgendwie, aber ich habe Angst, dass es das bald nicht mehr tut."
+   ]
+  },
+  "misstrauisch": {
+   "lebenszeichen": [
+    "Ich bin {vorname}. Ich habe deine Nachricht gelesen. Ich bin vorsichtig geworden, deshalb frage ich: Wo genau bist du ungefähr?",
+    "{vorname}. Ich habe lange überlegt, ob ich antworte. Ich antworte jetzt. Mehr sage ich erst, wenn ich dich besser einschätzen kann."
+   ],
+   "suche": [
+    "Ich bin {vorname}. Ich bin nicht sicher, ob ich jemanden treffen will. Schreiben ist erst einmal in Ordnung."
+   ],
+   "hilfe_angebot": [
+    "Danke für das Angebot. Ich nehme es zur Kenntnis. Ich bin {vorname}."
+   ],
+   "frage_lage": [
+    "{vorname}. Bei mir läuft noch ein Teil. Und bei dir? Zuerst du."
+   ]
+  },
+  "einsam": {
+   "lebenszeichen": [
+    "Endlich! Ich bin {vorname}, {ort}. Ich habe so lange auf eine Antwort gehofft. Erzähl mir alles, wie war die Nacht für dich?",
+    "Du bist da! Ich bin {vorname}, {ort}. Ich könnte weinen vor Freude. Bitte bleib im Feed."
+   ],
+   "suche": [
+    "Ich bin {vorname} und wäre sofort dabei. Ich warte seit Tagen auf jemanden wie dich."
+   ],
+   "hilfe_angebot": [
+    "Ach, das tut gut zu lesen. Ich bin {vorname}. Ich brauche vor allem jemanden zum Reden."
+   ],
+   "frage_lage": [
+    "Hier ist {vorname}. Das Licht flackert ab und zu, das Wasser kommt noch. Und bei dir? Schreib ruhig lang."
+   ]
+  }
+ },
+ "anfragen": {
+  "melden": [
+   "Kannst du dich bis {frist} noch einmal melden? Dann weiß ich, dass du noch da bist.",
+   "Würdest du dich bis {frist} kurz bei mir melden? Es hilft mir schon, wenn ich weiß, dass jemand zuhört."
+  ],
+  "auskunft": [
+   "Kannst du mir bis {frist} sagen, ob bei dir noch Strom und Wasser laufen? Ich möchte wissen, wie lange wir noch damit rechnen können.",
+   "Wenn du bis {frist} Zeit hast: Wie ist es bei dir mit Strom und Wasser? Ich will einschätzen, ob das nur bei mir so ist."
+  ],
+  "treffen": [
+   "Wollen wir uns in den nächsten Tagen irgendwo in der Mitte treffen? Sag mir bis {frist}, ob du grundsätzlich bereit wärst.",
+   "Ich würde gern wissen, ob du dich irgendwann auf den Weg machen würdest. Gib mir bis {frist} Bescheid, ob wir es versuchen."
+  ]
+ },
+ "folgen": {
+  "offen": {
+   "kontakt": [
+    "Danke, dass du schreibst. Das bedeutet mir viel."
+   ],
+   "erfuellt": [
+    "Danke dir! Das hilft mir sehr. Wir bleiben in Kontakt."
+   ],
+   "zugesagt": [
+    "Das ist wunderbar, danke! Wir sind weit weg voneinander, aber ich freue mich sehr."
+   ],
+   "abgelehnt": [
+    "Alles gut, das verstehe ich. Wir finden einen anderen Weg."
+   ]
+  },
+  "aengstlich": {
+   "kontakt": [
+    "Danke, dass du antwortest. Ich fühle mich gleich weniger allein."
+   ],
+   "erfuellt": [
+    "Danke. Du ahnst nicht, wie sehr mich das beruhigt."
+   ],
+   "zugesagt": [
+    "Wirklich? Danke. Ich versuche, ruhig zu bleiben."
+   ],
+   "abgelehnt": [
+    "Ich verstehe. Entschuldige, dass ich gefragt habe."
+   ]
+  },
+  "misstrauisch": {
+   "kontakt": [
+    "Gut. Das reicht mir fürs Erste. Ich melde mich."
+   ],
+   "erfuellt": [
+    "Das war ehrlich von dir. Danke. Ich traue dir ein Stück mehr."
+   ],
+   "zugesagt": [
+    "Ich werde sehen. Aber danke, dass du es anbietest."
+   ],
+   "abgelehnt": [
+    "Verstanden. Es war nur eine Frage."
+   ]
+  },
+  "einsam": {
+   "kontakt": [
+    "Das hat gut getan, danke. Schreib bald wieder, ja?"
+   ],
+   "erfuellt": [
+    "Danke, danke! Ich war so froh über deine Nachricht."
+   ],
+   "zugesagt": [
+    "Du bist ein Geschenk. Ich warte auf dich."
+   ],
+   "abgelehnt": [
+    "Schon gut. Hauptsache, wir bleiben in Verbindung."
+   ]
+  }
+ },
+ "verfallen": {
+  "offen": "Hat sich erledigt, ich habe eine andere Lösung gefunden. Danke trotzdem, dass du da warst.",
+  "aengstlich": "Ich habe nichts mehr von dir gehört. Es geht schon. Ich hoffe, dir geht es gut.",
+  "misstrauisch": "Keine Antwort. Auch gut. Ich komme schon zurecht.",
+  "einsam": "Ich habe auf dich gewartet. Vielleicht war dein Akku leer. Melde dich, wenn du kannst."
+ },
+ "dichte": {
+  "_comment": "Erwartete Anzahl Ueberlebender je Entfernungsring (Poisson, je Seed deterministisch): in der Strasse ~0,1 %, Kleinstadt ~1 von 8, 20-30 km eine Handvoll, 50 km ~20. Nur ein Teil ist online (online_anteil), nur ein Teil davon schreibt oeffentlich (post_anteil); lesen/antworten tut nur, wer online ist.",
+  "ringe": [
+   [
+    0.0,
+    1.0,
+    0.001
+   ],
+   [
+    1.0,
+    10.0,
+    0.35
+   ],
+   [
+    10.0,
+    25.0,
+    4.5
+   ],
+   [
+    25.0,
+    50.0,
+    15.0
+   ],
+   [
+    50.0,
+    60.0,
+    4.0
+   ]
+  ],
+  "online_anteil": [
+   0.2,
+   0.4
+  ],
+  "post_anteil": 0.4,
+  "anker_km": [
+   30.0,
+   80.0
+  ],
+  "max_aktiv": 9,
+  "richtungen": [
+   "Norden",
+   "Nordosten",
+   "Osten",
+   "Südosten",
+   "Süden",
+   "Südwesten",
+   "Westen",
+   "Nordwesten"
+  ]
+ },
+ "heimatorte": [
+  "Neuwiesen",
+  "Altenbach",
+  "Sonnfeld",
+  "Grünhagen",
+  "Marienthal"
+ ],
+ "kanaele": {
+  "nachbarschaft": "Nachbarschaftsforum",
+  "regional": "Regionalforum",
+  "ueberregional": "Überregionaler Feed (#WerLebtNoch)",
+  "international": "International (English)"
+ },
+ "international": {
+  "_comment": "Weltweit ~100.000 Ueberlebende (1 von 81.000); online und im internationalen Kanal nur wenige, weit weg (ausserhalb jeder Reichweite), andere Zeitzonen. Antworten: vor allem Zuspruch und Information, auf Englisch.",
+  "lambda": 1.8,
+  "max": 3,
+  "online_anteil": 0.6,
+  "versteht_deutsch": 0.12,
+  "personen": [
+   {
+    "name": "Amara O.",
+    "ort": "Nairobi, Kenia",
+    "km": [
+     6300,
+     6900
+    ],
+    "utc": 3
+   },
+   {
+    "name": "Kenji T.",
+    "ort": "Sapporo, Japan",
+    "km": [
+     8300,
+     9000
+    ],
+    "utc": 9
+   },
+   {
+    "name": "Sofia R.",
+    "ort": "Lima, Peru",
+    "km": [
+     10400,
+     10900
+    ],
+    "utc": -5
+   },
+   {
+    "name": "Liam W.",
+    "ort": "Perth, Australien",
+    "km": [
+     13000,
+     14200
+    ],
+    "utc": 8
+   },
+   {
+    "name": "Priya S.",
+    "ort": "Chennai, Indien",
+    "km": [
+     7300,
+     7800
+    ],
+    "utc": 5
+   },
+   {
+    "name": "Erik H.",
+    "ort": "Tromsø, Norwegen",
+    "km": [
+     2300,
+     2700
+    ],
+    "utc": 1
+   },
+   {
+    "name": "Maria C.",
+    "ort": "Winnipeg, Kanada",
+    "km": [
+     7500,
+     8100
+    ],
+    "utc": -6
+   },
+   {
+    "name": "Tane M.",
+    "ort": "Auckland, Neuseeland",
+    "km": [
+     18000,
+     18500
+    ],
+    "utc": 12
+   }
+  ],
+  "posts": {
+   "offen": [
+    "I am alive and I am looking for anyone else. Is somebody out there? Please write back.",
+    "Alive in {ort}. Quiet everywhere. If you read this, please answer, even one word."
+   ],
+   "aengstlich": [
+    "Is anyone there? I am alone and I do not know what to do. Please answer."
+   ],
+   "einsam": [
+    "Three hours of silence on every channel. Please, anyone: say something, anything."
+   ],
+   "misstrauisch": [
+    "Still here. Reading. Writing only so someone knows."
+   ]
+  },
+  "antworten": {
+   "standard": [
+    "Thank you for writing. You are not alone, even if we are far apart. I am {vorname} from {ort}.",
+    "Your message reached me. It means a lot. I am {vorname}, {ort}. Please keep writing."
+   ],
+   "gruppe_ja": [
+    "Forming groups is the right idea. Here we are trying to do the same. Stay close to people near you."
+   ],
+   "unterstuetzung": [
+    "We are very far apart, but I wanted you to know someone read your words. Take care of yourself first."
+   ]
+  },
+  "bezug": {
+   "gruppe": "I like your idea of forming groups.",
+   "ort_genau": "Thank you for saying exactly where you are.",
+   "ort_stadt": "Thank you for telling us where you are.",
+   "hilfe": "Thank you for offering help.",
+   "tot": "I am so sorry about what you found.",
+   "leer": ""
+  },
+  "verfallen": "No reply from you. I hope you are well. Write when you can."
+ },
+ "intents": {
+  "gruppe_ja": [
+   "Eine Gruppe zu gründen, halte ich für richtig. Allein überlebt man auf Dauer nicht. Sag, wie wir das anfangen können.",
+   "Ja, lass uns versuchen, eine Gruppe zu bilden. Ich bin dabei, wenn wir einen Treffpunkt finden."
+  ],
+  "gruppe_schon": [
+   "Wir sind hier schon zu zweit und haben ähnliche Gedanken. Eine größere Gruppe wäre gut. Schreib, wo du bist.",
+   "Bei uns ist schon jemand dazugekommen. Gruppen sind die richtige Idee, nur sind die Wege weit."
+  ],
+  "kommt": [
+   "Ich mache mich auf den Weg zu dir, sobald ich kann. Es wird etwas dauern. Schreib mir bitte noch, ob alles ruhig bleibt.",
+   "Ich komme dich besuchen, wenn die Straßen frei sind. Gib mir bitte etwas Zeit und halte durch."
+  ]
+ },
+ "bezug": {
+  "gruppe": "Deinen Vorschlag, eine Gruppe zu gründen, finde ich gut.",
+  "ort_genau": "Danke, dass du genau sagst, wo du bist.",
+  "ort_stadt": "Danke, dass du sagst, wo du ungefähr bist.",
+  "hilfe": "Danke für dein Angebot zu helfen.",
+  "tot": "Es tut mir leid, was du erlebt hast.",
+  "leer": ""
+ },
+ "spieler_posts_vorlage_hinweis": "Nur Rueckfall fuer den Stub-Planer ohne Text; echte Spieler-Nachrichten kommen vom Spieler (Weltbibel)."
+}

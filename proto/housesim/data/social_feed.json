@@ -1,38 +1,187 @@
 {
-  "_comment": "Social-Media-Feed (#62). Nur Datenquelle: je Phase (Tag) ein paar Forumsbeitraege der Nachbarschaft und verstummende Profile. Zurueckhaltend, nichts Grafisches, keine Bedrohung. Ob ueberhaupt etwas ankommt, bestimmt die Netz-Timeline (Internet); der Sim-Kern waehlt deterministisch je Seed. 'wann' ist reine Anzeige.",
-  "phasen": [
-    {"day_min": 0, "day_max": 2,
-     "forum": [
-       {"von": "Lars B.", "wann": "vor 1 Tag", "text": "Hat noch jemand Strom und Internet? Bei uns hakt alles. Meldet euch kurz, wenn ihr da seid."},
-       {"von": "Claudia M.", "wann": "vor 2 Tagen", "text": "Ich suche meine Katze, grau, hört auf Moritz. Falls sie jemand sieht: bitte kurz Bescheid sagen."},
-       {"von": "Gerhard T.", "wann": "vor 1 Tag", "text": "Ich klopfe seit gestern bei den Nachbarn, aber niemand macht auf. Ist jemand in der Straße zu Hause?"},
-       {"von": "Hausgemeinschaft", "wann": "vor 2 Tagen", "text": "Wer hat noch Wasser in Flaschen? Ich weiß nicht, wie lange die Leitung durchhält."}
-     ],
-     "profile": [
-       {"name": "Jana K.", "text": "letzter Beitrag vor 3 Tagen"},
-       {"name": "Familie Sommer", "text": "seit 2 Tagen nichts Neues"},
-       {"name": "Tom R.", "text": "letzter Beitrag vor 4 Tagen"}
-     ]},
-    {"day_min": 2, "day_max": 4,
-     "forum": [
-       {"von": "Lars B.", "wann": "vor 3 Tagen", "text": "Falls jemand das liest: Ich bin noch da. Ich bleibe vorerst zu Hause."},
-       {"von": "Claudia M.", "wann": "vor 4 Tagen", "text": "Meine Katze ist wieder da. Danke an alle, die geschaut haben."},
-       {"von": "Hausgemeinschaft", "wann": "vor 3 Tagen", "text": "Es wird stiller im Haus. Wer noch da ist: bitte kurz melden."}
-     ],
-     "profile": [
-       {"name": "Jana K.", "text": "letzter Beitrag vor 5 Tagen"},
-       {"name": "Gerhard T.", "text": "letzter Beitrag vor 3 Tagen"},
-       {"name": "Familie Sommer", "text": "seit 4 Tagen nichts Neues"}
-     ]},
-    {"day_min": 4, "day_max": 1000,
-     "forum": [
-       {"von": "Lars B.", "wann": "vor 5 Tagen", "text": "Ich bleibe, solange es geht. Wer das liest: Ihr seid nicht vergessen."},
-       {"von": "Nachbarschaftsforum", "wann": "vor 6 Tagen", "text": "Der letzte Beitrag in deiner Umgebung ist schon länger her."}
-     ],
-     "profile": [
-       {"name": "Lars B.", "text": "letzter Beitrag vor 5 Tagen"},
-       {"name": "Claudia M.", "text": "letzter Beitrag vor 6 Tagen"},
-       {"name": "Gerhard T.", "text": "seit einer Woche nichts Neues"}
-     ]}
-  ]
+ "_comment": "Social-Media-Feed (#62/#64). 'ambient' = feste Beitraege (Zeit t_h in Stunden relativ zum Spielbeginn 07:00; das Ereignis war ca. 03:00 = -4 h): Nachbarschaftsforum bis zur Nacht (Alltag, unbeantwortete Fragen), verwirrte letzte Beitraege aus anderen Zeitzonen in der einen Stunde, danach automatische Beitraege. Nichts ist Krise: bis zur Nacht war alles normal. 'profile' = verstummende Profile. Lebende Ueberlebende kommen nur aus survivors.json (Stadt-/Regional-/ueberregionale Kanaele). Ob etwas ankommt, bestimmt die Netz-Timeline.",
+ "phasen": [
+  {
+   "day_min": 0,
+   "day_max": 2,
+   "profile": [
+    {
+     "name": "Jana K.",
+     "text": "letzter Beitrag gestern Abend"
+    },
+    {
+     "name": "Familie Sommer",
+     "text": "letzter Beitrag gestern Abend"
+    },
+    {
+     "name": "Tom R.",
+     "text": "letzter Beitrag gestern Abend"
+    }
+   ]
+  },
+  {
+   "day_min": 2,
+   "day_max": 4,
+   "profile": [
+    {
+     "name": "Jana K.",
+     "text": "seit 2 Tagen nichts Neues"
+    },
+    {
+     "name": "Gerhard T.",
+     "text": "seit 2 Tagen nichts Neues"
+    },
+    {
+     "name": "Lars B.",
+     "text": "seit 2 Tagen nichts Neues"
+    }
+   ]
+  },
+  {
+   "day_min": 4,
+   "day_max": 1000,
+   "profile": [
+    {
+     "name": "Lars B.",
+     "text": "seit einer Woche nichts Neues"
+    },
+    {
+     "name": "Claudia M.",
+     "text": "seit einer Woche nichts Neues"
+    },
+    {
+     "name": "Gerhard T.",
+     "text": "seit einer Woche nichts Neues"
+    }
+   ]
+  }
+ ],
+ "ambient": [
+  {
+   "id": "amb00",
+   "kanal": "Nachbarschaftsforum",
+   "von": "Hausgemeinschaft",
+   "t_h": -30,
+   "text": "Erinnerung: Morgen ist Altpapier-Abholung. Bitte die Bündel bis 7 Uhr an die Straße stellen."
+  },
+  {
+   "id": "amb01",
+   "kanal": "Nachbarschaftsforum",
+   "von": "Claudia M.",
+   "t_h": -26,
+   "text": "Ich suche meine Katze, grau, hört auf Moritz. Falls sie jemand sieht: bitte kurz Bescheid sagen."
+  },
+  {
+   "id": "amb02",
+   "kanal": "Nachbarschaftsforum",
+   "von": "Gerhard T.",
+   "t_h": -22,
+   "text": "Wer kommt am Samstag zum Straßenfest? Wir brauchen noch jemanden für den Kuchenstand."
+  },
+  {
+   "id": "amb03",
+   "kanal": "Nachbarschaftsforum",
+   "von": "Lars B.",
+   "t_h": -15,
+   "text": "Hat jemand eine Leiter, die ich mir am Wochenende leihen darf?"
+  },
+  {
+   "id": "amb04",
+   "kanal": "Nachbarschaftsforum",
+   "von": "Familie Sommer",
+   "t_h": -9,
+   "text": "Danke für die vielen Glückwünsche zum Geburtstag! Es war ein schöner Abend."
+  },
+  {
+   "id": "amb05",
+   "kanal": "Nachbarschaftsforum",
+   "von": "Tom R.",
+   "t_h": -6.5,
+   "text": "Gute Nacht, Nachbarschaft. Morgen geht's hoffentlich mit dem Rasenmähen weiter."
+  },
+  {
+   "id": "amb06",
+   "kanal": "Nachbarschaftsforum",
+   "von": "Jana K.",
+   "t_h": -5.5,
+   "text": "Weiß jemand, ob die Schule morgen früh normal anfängt? Mein Sohn hat seinen Stundenplan verlegt."
+  },
+  {
+   "id": "amb07",
+   "kanal": "Weltweit-Feed",
+   "von": "Mia (Sydney)",
+   "t_h": -3.9,
+   "text": "Mir ist auf einmal so schwindlig. Muss mich kurz hinsetzen. Mittagspause ist wohl vorbei."
+  },
+  {
+   "id": "amb08",
+   "kanal": "Weltweit-Feed",
+   "von": "Kenji (Tokio)",
+   "t_h": -3.7,
+   "text": "Livestream: ...und heute zeige ich euch noch das neue Rezept, dazu brauchen wir zuerst"
+  },
+  {
+   "id": "amb09",
+   "kanal": "Weltweit-Feed",
+   "von": "Dana (Los Angeles)",
+   "t_h": -3.6,
+   "text": "Warum antwortet niemand mehr im Chat? Hallo? Habt ihr auch Probleme mit der Verbindung?"
+  },
+  {
+   "id": "amb10",
+   "kanal": "Weltweit-Feed",
+   "von": "Rui (São Paulo)",
+   "t_h": -3.4,
+   "text": "Ist hier gerade jemand wach? Ich glaube, mir wird komisch. Ich schreibe später"
+  },
+  {
+   "id": "amb11",
+   "kanal": "Weltweit-Feed",
+   "von": "Anna (New York)",
+   "t_h": -3.3,
+   "text": "Ich bin gerade aufgewacht und niemand antwortet. Weiß jemand, was passiert ist?"
+  },
+  {
+   "id": "amb12",
+   "kanal": "Weltweit-Feed",
+   "von": "Omar (Dubai)",
+   "t_h": -3.1,
+   "text": "Seit einer Stunde ist es draußen so still. Kein Verkehr. Hat das jemand bemerkt?"
+  },
+  {
+   "id": "amb13",
+   "kanal": "Automatisch",
+   "von": "Wetterbot",
+   "t_h": -2.0,
+   "text": "Guten Morgen! Heute sonnig bei 17 Grad. (geplanter Beitrag)"
+  },
+  {
+   "id": "amb14",
+   "kanal": "Automatisch",
+   "von": "Eventkalender",
+   "t_h": 1.0,
+   "text": "Heute Abend: Konzert im Stadtpark, Beginn 20 Uhr. (geplanter Beitrag)"
+  },
+  {
+   "id": "amb15",
+   "kanal": "Automatisch",
+   "von": "Newsletter-Dienst",
+   "t_h": 9.0,
+   "text": "Neue Rabatte für Sie: bis zu 30 % auf Gartenmöbel. (geplanter Beitrag)"
+  },
+  {
+   "id": "amb16",
+   "kanal": "Automatisch",
+   "von": "Wetterbot",
+   "t_h": 26.0,
+   "text": "Guten Morgen! Heute wechselnd bewölkt, 15 Grad. (geplanter Beitrag)"
+  },
+  {
+   "id": "amb17",
+   "kanal": "Automatisch",
+   "von": "Eventkalender",
+   "t_h": 49.0,
+   "text": "Heute Abend: Lesung in der Stadtbibliothek, Beginn 19 Uhr. (geplanter Beitrag)"
+  }
+ ]
 }

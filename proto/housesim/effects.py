@@ -104,6 +104,11 @@ class Effect:
         elif t == "str":
             if not isinstance(v, str) or not ID_RE.match(v):
                 return "ungueltige Kennung"
+        elif t == "message":
+            from . import survivors as SURV
+            m, why = SURV.normalize_message(v)
+            if m is None:
+                return "; ".join(why)
         elif t == "items":
             return self._check_items(spec, v, decl)
         return None
@@ -172,6 +177,9 @@ def _check_ref(spec, d):
     elif t == "str":
         if dt not in ("object", "str", "enum"):
             return "Parameter muss typ object/str/enum sein"
+    elif t == "message":
+        if dt != "message":
+            return "Parameter muss typ message sein"
     elif t == "bool":
         return "Verweis auf bool nicht erlaubt"
     return None
@@ -455,7 +463,10 @@ class InfoE(Effect):
     def describe(self, res, sim):
         src, d = res.info["source"], res.info["data"]
         if src == "phone_status":
-            return [f"Handy: Akku {d['battery']:.0%}.", _net_text(d["network"])]
+            out = [f"Handy: Akku {d['battery']:.0%}.", _net_text(d["network"])]
+            if d.get("social_new"):
+                out.append(f"Im Forum gibt es {d['social_new']} neue Beiträge oder Antworten.")
+            return out
         if src == "network":
             return [_net_text(d["network"])]
         if src == "phone_messages":
@@ -478,17 +489,7 @@ class InfoE(Effect):
                 return ["Keine neuen Meldungen."]
             return [f"Meldung ({f['source']}): {f['title']} – {f['text']}"]
         if src == "social":
-            if not d["online"]:
-                return ["Soziale Medien: keine Verbindung, der Feed lädt nicht."]
-            out = []
-            for m in d["forum"]:
-                out.append(f"Nachbarschaftsforum, {m['von']} ({m['wann']}): „{m['text']}“")
-            for pf in d["profile"]:
-                out.append(f"Profil {pf['name']}: {pf['text']}.")
-            if d["news"]:
-                n = d["news"]
-                out.append(f"Geteilte Meldung ({n['source']}): {n['title']} – „{n['text']}“")
-            return out or ["Der Feed ist leer."]
+            return _social_lines(d)
         if src == "window_view":
             return [f"Draußen ({d['light']}): {d['text']}"]
         if src == "clock":
@@ -496,6 +497,36 @@ class InfoE(Effect):
         if src == "call":
             return [d["wahl"], d["text"]]
         return []
+
+
+def _social_lines(d):
+    """Feed-Text: NEUES ausfuehrlich, Bekanntes nur kurz ("nichts Neues seit ...")."""
+    from . import survivors as SURV
+    if not d["online"]:
+        return ["Soziale Medien: keine Verbindung, der Feed lädt nicht."]
+    out = []
+    for m in d["forum"]:
+        out.append(f"{m.get('kanal') or 'Forum'}, {m['von']} ({m['wann']}): „{m['text']}“")
+    for m in d["replies"]:
+        who = "Antwort" if m["kind"] == "reply" else (
+            "Nachtrag" if m["kind"] == "nachtrag" else "Antwort auf deine Nachricht")
+        out.append(f"{who} von {m['von']} ({m['wann']}): „{m['text']}“")
+        if m.get("bitte"):
+            b = m["bitte"]
+            out.append(f"Bitte an dich: Frist {b['frist']} (Stand: {b['stand']}).")
+    for pf in d["profile"]:
+        out.append(f"Profil {pf['name']}: {pf['text']}.")
+    if d["news"]:
+        n = d["news"]
+        out.append(f"Geteilte Meldung ({n['source']}): {n['title']} – „{n['text']}“")
+    if d.get("more"):
+        out.append(f"({d['more']} weitere neue Einträge, die du noch nicht gelesen hast.)")
+    since = SURV.hhmm(d["last_t"]) if d.get("last_t") is not None else None
+    if not out:
+        return [f"Nichts Neues seit {since} Uhr." if since else "Der Feed ist leer."]
+    if since and d.get("old") and not d.get("more"):
+        out.append(f"Sonst nichts Neues seit {since} Uhr.")
+    return out
 
 
 def _net_text(n):
@@ -614,6 +645,53 @@ class ChargeE(Effect):
         return [f"Das Handy lädt (Akku jetzt {sim.devices['phone']['battery']:.0%})."]
 
 
+class PostE(Effect):
+    name = "post"
+    doc = ("Beitrag des Spielers in einen oder mehrere Kanaele (nachbarschaft|regional|ueberregional|"
+           "international): message = Wortlaut des Spielers (auf Wunsch uebersetzt, nie um Behauptungen "
+           "ergaenzt) + Merkmale (Sprache, Kanaele, Ort, Hilfe, Treffen, Gruppe, Ton); braucht Handy, "
+           "Akku, Internet; Antworten entscheidet allein der Sim-Kern")
+    params = {"message": dict(t="message")}
+
+    def check_state(self, p, sim):
+        if not sim.phone_reachable():
+            return "das Handy ist nicht bei dir (liegt es noch irgendwo? dann erst nehmen)"
+        if sim.devices["phone"]["battery"] < SRC.PHONE_BATTERY_MIN:
+            return "der Akku des Handys ist leer"
+        return None
+
+    def apply(self, p, sim):
+        return sim.post_social(p["message"])
+
+    def describe(self, res, sim):
+        from . import survivors as SURV
+        m = res.info["message"]
+        wo = ", ".join(SURV.channel_name(c) for c in m["channels"])
+        sprache = {"en": " auf Englisch", "other": " in einer anderen Sprache"}.get(m["language"], "")
+        out = [f"Du schreibst{sprache} in {wo}: „{m['text']}“"]
+        if m.get("wortlaut"):
+            out.append("(Deine Worte stehen unverändert da.)")
+        out.append("Bisher hat niemand geantwortet.")
+        return out
+
+
+class ReplyE(Effect):
+    name = "reply"
+    doc = ("einem bereits gelesenen Ueberlebenden antworten (to = s1..s9 | i1..i3; answer: zusagen | "
+           "auskunft | ablehnen | nachricht; message = Wortlaut des Spielers); Folgen entscheidet der "
+           "Sim-Kern")
+    params = {"to": dict(t="enum", values=tuple(f"s{i}" for i in range(1, 10))
+                         + tuple(f"i{i}" for i in range(1, 4))),
+              "answer": dict(t="enum", values=("zusagen", "auskunft", "ablehnen", "nachricht")),
+              "message": dict(t="message", req=False)}
+
+    def apply(self, p, sim):
+        return sim.reply_social(p["to"], p["answer"], p.get("message"))
+
+    def describe(self, res, sim):
+        return [f"Du schreibst {res.info['name']}: „{res.info['text']}“"]
+
+
 # -- Wirkungen, die die Grundbausteine des Sim-Kerns abbilden (auch in Definitionen nutzbar;
 #    der Sim-Kern prueft jeden Aufruf selbst)
 class TravelE(Effect):
@@ -665,7 +743,7 @@ class SleepE(Effect):
 
 
 EFFECTS = {e.name: e for e in (TimeE(), MoveItemE(), SetStateE(), TransformE(), DrainE(),
-                               InfoE(), RiskE(), MoodE(), ObserveE(), ChargeE(), TravelE(),
+                               InfoE(), RiskE(), MoodE(), ObserveE(), ChargeE(), PostE(), ReplyE(), TravelE(),
                                OpenE(), BreachE(), ConsumeE(), SleepE())}
 
 

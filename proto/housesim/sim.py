@@ -125,6 +125,14 @@ class Sim:
         self.phone_seen = set()                          # gelesene Telefon-Nachrichten
         self.news_read = set()                           # gelesene Nachrichten-Fragmente
         self.calls = []                                  # gefuehrte Anrufe (t, ziel, ausgang)
+        # --- Ueberlebende im Netz (#64): nur was DER SPIELER tut/liest steht im Zustand; alles
+        #     andere ist eine reine Funktion davon (survivors.simulate)
+        self.my_posts = []                               # dict(idx, t, kind)
+        self.my_answers = []                             # dict(idx, t, sid, kind, text)
+        self.social_seen = set()                         # gelesene Feed-Eintraege (ids)
+        self.social_last_t = None                        # letzter Feed-Blick
+        self.reads = []                                  # Wortlaut des Gelesenen (Gedaechtnis)
+        self.discovered = {"corpses": [], "neighbours": []}   # was die Figur schon WEISS (#64)
         self.objects = {}                                # id -> dict(klasse, node)
         self.obj_state = {}                              # id -> {"zustand": ...}
         self.action_log = []                             # (t, action_id, outcome)
@@ -810,6 +818,95 @@ class Sim:
         if minutes > 0:
             self._advance(minutes, "phone")
         return self._ok("phone", args, minutes)
+
+    # ------------------------------------------------------------------ Ueberlebende im Netz (#64)
+    def _social_ready(self, prim, args):
+        """Gemeinsame Voraussetzungen fuer Posten/Antworten: Handy, Akku, Internet. Rueckgabe
+        Result (Fehler) oder None."""
+        from . import sources as SRC
+        if not self.alive:
+            return self._fail(prim, args, "tot")
+        if not self.phone_reachable():
+            return self._fail(prim, args, "das Handy ist nicht bei dir")
+        if self.devices["phone"]["battery"] < C.DEVICE_MIN_CHARGE:
+            return self._fail(prim, args, "der Akku des Handys ist leer")
+        if not SRC.network(self)["online"]:
+            return self._fail(prim, args, "keine Internetverbindung")
+        return None
+
+    def note_read(self, ident, src, von, text, **extra):
+        """Wortlaut des Gelesenen festhalten (einmal je id) - Gedaechtnis fuer Fragen/Chronik."""
+        if any(r["id"] == ident for r in self.reads):
+            return
+        self.reads.append(dict(id=ident, t=round(self.t, 2), src=src, von=von, text=text, **extra))
+
+    def post_social(self, message):
+        """Beitrag des Spielers (WORTLAUT oder uebersetzt, nie um Behauptungen ergaenzt) in einen
+        oder mehrere Kanaele. ``message`` kommt aus ``survivors.normalize_message`` (Schema + Guard).
+        Zeit: 3 min + 1 min je weiterem Kanal. Antworten entstehen rein aus survivors.simulate."""
+        from . import survivors as SURV
+        msg, why = SURV.normalize_message(message)
+        args = (tuple(msg["channels"]) if msg else (),)
+        if msg is None:
+            return self._fail("post", args, "keine gueltige Nachricht")
+        bad = self._social_ready("post", args)
+        if bad:
+            return bad
+        if len(self.my_posts) >= SURV.MAX_PLAYER_POSTS:
+            return self._fail("post", args, "du hast schon genug geschrieben; warte auf Antworten")
+        minutes = 3.0 + (len(msg["channels"]) - 1)
+        r = self.phone_use(minutes)
+        if not r.ok:
+            return r
+        post = dict(msg, idx=len(self.my_posts), t=round(self.t, 2), kind=SURV.derive_kind(msg))
+        self.my_posts.append(post)
+        return self._ok("post", args, minutes, text=msg["text"], post=post, message=msg)
+
+    def reply_social(self, sid, kind, message=None):
+        """Antwort an einen bereits gelesenen Ueberlebenden (Text des Spielers; ohne Text bei
+        ``auskunft`` der echte Stand). ``kind``: zusagen | auskunft | ablehnen | nachricht."""
+        from . import survivors as SURV
+        args = (sid, kind)
+        s = SURV.by_id(self.seed, sid)
+        if s is None or kind not in SURV.ANSWERS:
+            return self._fail("reply", args, "unbekannter Empfaenger oder Antwortart")
+        bad = self._social_ready("reply", args)
+        if bad:
+            return bad
+        if s not in SURV.seen_survivors(self):
+            return self._fail("reply", args, f"von {s['name']} hast du noch nichts gelesen")
+        if len(self.my_answers) >= SURV.MAX_PLAYER_ANSWERS:
+            return self._fail("reply", args, "du hast schon viele Nachrichten geschrieben")
+        msg = None
+        if message is not None:
+            msg, _ = SURV.normalize_message(message)
+            if msg is None:
+                return self._fail("reply", args, "keine gueltige Nachricht")
+        r = self.phone_use(3.0)
+        if not r.ok:
+            return r
+        text = msg["text"] if msg else SURV.answer_text(kind, self, s)
+        ans = {"idx": len(self.my_answers), "t": round(self.t, 2), "sid": sid, "kind": kind,
+               "text": text}
+        self.my_answers.append(ans)
+        return self._ok("reply", args, 3.0, text=text, answer=ans, name=s["name"])
+
+    # ------------------------------------------------------------------ Entdeckungen (#64)
+    def discover(self, nodes):
+        """Die Figur weiss beim Aufwachen NICHTS: dass Familie/Nachbarn tot sind, entdeckt sie erst
+        hier (Raum mit Leichen betreten/ansehen, Nachbarhaus betreten). Rueckgabe: neu Entdecktes
+        als Liste von (art, id, knoten). ``nodes`` = Knoten, in denen die Figur war. Schreibt nur
+        ``self.discovered``."""
+        new = []
+        for oid, o in sorted(self.objects.items()):
+            if o["klasse"] == "corpse" and o["node"] in nodes and oid not in self.discovered["corpses"]:
+                self.discovered["corpses"].append(oid)
+                new.append(("corpse", oid, o["node"]))
+        for n in ("n1", "n2"):
+            if n in nodes and n not in self.discovered["neighbours"]:
+                self.discovered["neighbours"].append(n)
+                new.append(("neighbour", n, n))
+        return new
 
     def charge_phone(self, minutes):
         args = (minutes,)

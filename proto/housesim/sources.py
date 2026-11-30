@@ -7,8 +7,8 @@ Wiederverwendet aus v1 (nur lesend importiert, ``app/`` bleibt unveraendert):
                                   (Qualitaet = Internet(Tag) * Zugang; Zugang = max(Mobilfunk,
                                   1.0 bei WLAN mit Strom > WIFI_POWER_MIN); online ab ONLINE_MIN_QUALITY)
   * Akku-Raten                    DEVICE_DRAIN_ONLINE_PER_H / IDLE / CHARGE (constants.py)
-  * Nachrichten-Fragmente         app/data/news_fragments.json via app.sim.online.news_fragments()
-                                  (Auswahl wie online.pick_news, aber mit Gelesen-Menge im Spielstand)
+  * Nachrichten                   data/news_feed.json (ereigniskonsistent, #64; die v1-Fragmente mit
+                                  Krisenmeldungen passen nicht zur Welt und werden nicht benutzt)
 Neu in diesem Prototyp: data/phone_messages.json, data/outside_view.json.
 """
 from __future__ import annotations
@@ -20,8 +20,9 @@ from pathlib import Path
 
 from app.sim import constants as C
 from app.sim import decay_world
-from app.sim import online as V1ONLINE
 from app.sim import rng as V1RNG
+
+from . import survivors as SURV
 
 DATA = Path(__file__).with_name("data")
 START_MIN = 7 * 60               # Anzeige: Spielbeginn 07:00 (nur Darstellung)
@@ -70,7 +71,9 @@ def network(sim):
 # ------------------------------------------------------------------ Quellen
 def phone_status(sim, query):
     b = sim.devices["phone"]["battery"]
-    return {"battery": round(b, 3), "network": network(sim)}
+    net = network(sim)
+    return {"battery": round(b, 3), "network": net,
+            "social_new": SURV.unseen_count(sim) if net["online"] else 0}
 
 
 def network_status(sim, query):
@@ -110,10 +113,24 @@ def phone_messages(sim, query):
         signal = {"id": s["id"], "kategorie": "signal", "von": s["von"], "wann": "neu",
                   "text": s["text"]}
         shown.append(signal)
+    for m in shown:
+        if m["id"] not in seen:
+            sim.note_read(m["id"], "nachricht", m["von"], m["text"])
     sim.phone_seen |= {m["id"] for m in shown}
     # zuletzt zuerst
     return {"messages": list(reversed(shown)), "total": len(msgs), "more": unread_more,
             "online": net["online"], "signal": bool(signal)}
+
+
+@lru_cache(maxsize=1)
+def _news_feed():
+    return json.loads((DATA / "news_feed.json").read_text(encoding="utf-8"))["fragmente"]
+
+
+def _news_fragments():
+    """Nachrichten des Prototyps (ereigniskonsistent, nur automatische Systeme); die v1-Fragmente
+    (Krisenmeldungen) werden hier nicht mehr benutzt."""
+    return _news_feed()
 
 
 def news(sim, query):
@@ -122,13 +139,14 @@ def news(sim, query):
         return {"online": False, "network": net, "fragment": None}
     day = int(sim.day())
     read = sim.news_read
-    avail = [f for f in V1ONLINE.news_fragments() if f["id"] not in read and f["day_min"] <= day]
+    avail = [f for f in _news_fragments() if f["id"] not in read and f["day_min"] <= day]
     if not avail:
         return {"online": True, "network": net, "fragment": None}
     cur = [f for f in avail if f["day_max"] >= day] or avail
     idx = int(V1RNG.roll(sim.seed, "news", day, len(read)) * len(cur)) % len(cur)
     f = cur[idx]
     read.add(f["id"])
+    sim.note_read(f"news:{f['id']}", "meldung", f["source"], f"{f['title']} - {f['text']}")
     return {"online": True, "network": net,
             "fragment": {"id": f["id"], "source": f["source"], "title": f["title"],
                          "text": f["text"]}}
@@ -151,12 +169,34 @@ def _social():
 
 
 def social(sim, query):
-    """Social-Media-Feed (#62): Nachbarschaftsforum + verstummende Profile + (falls vorhanden)
-    ein News-Fragment. Ob etwas ankommt, bestimmt die Netz-Timeline; Auswahl je Seed/Tag
-    deterministisch. Reine Daten, nichts davon aendert den Spielstand."""
+    """Social-Media-Feed (#62/#64): Beitraege der Ueberlebenden (``survivors``), Antworten auf
+    deine Beitraege samt Bitten mit Frist, verstummende Profile und (falls vorhanden) ein
+    News-Fragment. Ob etwas ankommt, bestimmt die Netz-Timeline. Bereits Gelesenes wird NICHT
+    erneut ausgegeben (``sim.social_seen``/``news_read``): ``old`` zaehlt es nur, ``last_t`` ist
+    der letzte Blick. Das Lesen merkt sich den Wortlaut (``sim.reads``)."""
     net = network(sim)
+    last = sim.social_last_t
     if not net["online"]:
-        return {"online": False, "network": net, "forum": [], "profile": [], "news": None}
+        return {"online": False, "network": net, "forum": [], "replies": [], "profile": [],
+                "news": None, "old": 0, "more": 0, "last_t": last}
+    new_all = SURV.visible_unseen(sim)
+    # an dich gerichtete Eintraege (Antworten, Bitten, Nachtraege) immer; Forenbeitraege begrenzt
+    addressed = [e for e in new_all if e["kind"] != "post"]
+    shown = addressed + [e for e in new_all if e["kind"] == "post"][:SURV.MAX_SHOWN]
+    forum, replies = [], []
+    for e in shown:
+        sim.social_seen.add(e["id"])
+        item = {"id": e["id"], "sid": e["sid"], "von": e["von"], "kanal": e.get("kanal", ""),
+                "wann": SURV.ago(sim.t, e["t"]), "text": e["text"], "kind": e["kind"]}
+        if e.get("req"):
+            q = dict(e["req"], status=SURV.request_status(e["req"], sim.my_answers, sim.t))
+            item["bitte"] = {"art": q["kind"], "frist": q["frist"], "stand": q["status"],
+                             "id": q["id"]}
+            sim.note_read(e["id"], "bitte", e["von"], e["text"], rid=q["id"])
+        else:
+            sim.note_read(e["id"], "antwort" if e["kind"] != "post" else "forum", e["von"],
+                          e["text"])
+        (forum if e["kind"] == "post" else replies).append(item)
     d = sim.day()
     for ph in _social()["phasen"]:
         if ph["day_min"] <= d < ph["day_max"]:
@@ -164,17 +204,29 @@ def social(sim, query):
     else:
         ph = _social()["phasen"][-1]
     r = random.Random(f"{sim.seed}|social|{int(d)}")
-    n_forum = 2 if net["quality"] > 0.5 else 1
-    forum = r.sample(ph["forum"], min(n_forum, len(ph["forum"])))
-    profile = r.sample(ph["profile"], min(2, len(ph["profile"])))
+    cand = r.sample(ph["profile"], min(2, len(ph["profile"])))
+    profile = []
+    for pf in cand:
+        pid = f"profil:{pf['name']}:{pf['text']}"
+        if pid not in sim.social_seen:
+            sim.social_seen.add(pid)
+            profile.append(pf)
+            sim.note_read(pid, "profil", pf["name"], pf["text"])
     day = int(d)
-    avail = [f for f in V1ONLINE.news_fragments() if f["day_min"] <= day <= f["day_max"]]
+    avail = [f for f in _news_fragments() if f["day_min"] <= day <= f["day_max"]]
     news_item = None
     if avail:
         f = avail[int(V1RNG.roll(sim.seed, "social_news", day, 0) * len(avail)) % len(avail)]
-        news_item = {"source": f["source"], "title": f["title"], "text": f["text"]}
-    return {"online": True, "network": net, "forum": forum, "profile": profile,
-            "news": news_item}
+        if f["id"] not in sim.news_read:
+            sim.news_read.add(f["id"])
+            news_item = {"source": f["source"], "title": f["title"], "text": f["text"]}
+            sim.note_read(f"news:{f['id']}", "meldung", f["source"],
+                          f"{f['title']} - {f['text']}")
+    old = sum(1 for x in sim.social_seen if not x.startswith("profil:")) - len(forum) - len(replies)
+    sim.social_last_t = sim.t
+    return {"online": True, "network": net, "forum": forum, "replies": replies,
+            "profile": profile, "news": news_item, "old": max(0, old),
+            "more": len(new_all) - len(shown), "last_t": last}
 
 
 def clock_info(sim, query):

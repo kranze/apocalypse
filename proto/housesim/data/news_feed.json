@@ -1,0 +1,85 @@
+{
+ "_comment": "Nachrichten-Feed (#64), ersetzt die v1-Fragmente im Proto. Ereignis-konsistent: nur automatische Systeme (Wetter-, Verkehrs-, Ticker-, Newsletter-Bots) und deren Stille; keine Krisenmeldungen, keine Behoerden-Warnungen. 'day_min/day_max' = Tag seit Spielbeginn.",
+ "fragmente": [
+  {
+   "id": "n00_wetter",
+   "source": "Wetterdienst (automatisch)",
+   "title": "Wetter heute",
+   "text": "Heute überwiegend sonnig, 17 Grad, schwacher Wind. Diese Meldung wurde automatisch erstellt.",
+   "day_min": 0,
+   "day_max": 2
+  },
+  {
+   "id": "n01_verkehr",
+   "source": "Verkehrsservice (automatisch)",
+   "title": "Verkehrslage",
+   "text": "Keine Meldungen auf den Hauptstrecken. Alle Strecken frei.",
+   "day_min": 0,
+   "day_max": 3
+  },
+  {
+   "id": "n02_ticker",
+   "source": "Nachrichtenticker (automatisch)",
+   "title": "Ticker seit Stunden still",
+   "text": "Die letzte redaktionelle Meldung ist mehrere Stunden alt. Seitdem hat die Redaktion nichts mehr veröffentlicht.",
+   "day_min": 0,
+   "day_max": 4
+  },
+  {
+   "id": "n03_sport",
+   "source": "Sportticker (automatisch)",
+   "title": "Liveticker abgebrochen",
+   "text": "Der Liveticker des Abendspiels bricht mitten in der Halbzeit ab. Es gab keine weiteren Einträge.",
+   "day_min": 0,
+   "day_max": 2
+  },
+  {
+   "id": "n04_newsletter",
+   "source": "Newsletter (automatisch)",
+   "title": "Wochenangebote",
+   "text": "Neue Angebote der Woche: Gartenmöbel, Küchenmaschinen und Reisen. Nur solange der Vorrat reicht.",
+   "day_min": 0,
+   "day_max": 3
+  },
+  {
+   "id": "n05_boerse",
+   "source": "Börsenticker (automatisch)",
+   "title": "Kurse unverändert",
+   "text": "Die Kurse haben sich seit den frühen Morgenstunden nicht mehr bewegt. Es werden keine Aufträge mehr verarbeitet.",
+   "day_min": 0,
+   "day_max": 3
+  },
+  {
+   "id": "n06_wetter2",
+   "source": "Wetterdienst (automatisch)",
+   "title": "Wetter morgen",
+   "text": "Morgen wechselnd bewölkt, 15 Grad, am Abend einzelne Schauer. Diese Meldung wurde automatisch erstellt.",
+   "day_min": 2,
+   "day_max": 5
+  },
+  {
+   "id": "n07_bahn",
+   "source": "Bahn-Info (automatisch)",
+   "title": "Fahrplanauskunft",
+   "text": "Alle Züge verkehren planmäßig. Die Anzeige wird nicht mehr aktualisiert.",
+   "day_min": 1,
+   "day_max": 4
+  },
+  {
+   "id": "n08_wartung",
+   "source": "Dienstmeldung (automatisch)",
+   "title": "Wartung",
+   "text": "Die Wartungsarbeiten an diesem Dienst können nicht durchgeführt werden. Der Dienst läuft ohne Aufsicht weiter, bis die Reserven erschöpft sind.",
+   "day_min": 3,
+   "day_max": 8
+  },
+  {
+   "id": "n09_netz",
+   "source": "Netzbetreiber (automatisch)",
+   "title": "Statusmeldung",
+   "text": "Alle Systeme laufen im Automatikbetrieb. Es sind keine Teilnehmer in der Zelle eingebucht.",
+   "day_min": 1,
+   "day_max": 5
+  }
+ ]
+}

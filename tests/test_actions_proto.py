@@ -374,14 +374,13 @@ def test_network_decays_with_v1_timeline(sim, reg):
     assert "keine Verbindung" in txt        # Nachrichten nur mit Netz
 
 
-def test_news_come_from_v1_fragments_by_day(sim):
-    from app.sim import online
+def test_news_come_from_proto_feed_by_day(sim):
     sim.t = 2.5 * DAY
     d = SRC.news(sim, "latest")
-    ids = {f["id"]: f for f in online.news_fragments()}
+    ids = {f["id"]: f for f in SRC._news_fragments()}
     f = d["fragment"]
     assert f and f["id"] in ids and ids[f["id"]]["day_min"] <= 2
-    assert f["text"] == ids[f["id"]]["text"]
+    assert f["text"] == ids[f["id"]]["text"] and "(automatisch)" in f["source"]
 
 
 def test_signal_only_with_network_and_day(sim):

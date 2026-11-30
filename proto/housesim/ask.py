@@ -16,7 +16,7 @@ from .names import DE_ITEM, DE_OTYPE, HUNGER, SLEEPY, THIRST, de, de_text, stage
 from .world import LOCKS, SPEED_M_MIN
 
 TOPICS = ("distance", "can_do", "inventory", "seen", "network", "time", "status", "where",
-          "history", "other")
+          "history", "read", "other")
 META_TOPICS = ("notes", "help", "other")
 LOCK_NODE = {"cellar": "cellar", "garage": "garage", "n1_door": "n1", "n2_door": "n2",
              "super_door": "super", "pharm_door": "pharm"}
@@ -194,6 +194,33 @@ def _where(sim):
     return [f"Du bist in: {_name(sim, sim.pos)}. Von hier aus: " + ", ".join(ex) + "."]
 
 
+def _read(sim, target):
+    """Fragen zu bereits GELESENEM (Feed, Nachrichten, Meldungen, Antworten, Bitten): Antwort aus
+    dem Gedaechtnis des Sim-Kerns, ohne Zeit und ohne den Feed erneut zu oeffnen."""
+    from . import survivors as SURV
+    rd = list(getattr(sim, "reads", []))
+    if not rd:
+        return ["Du hast noch nichts gelesen, woran ich mich beziehen könnte."]
+    kw = (target or "").strip().lower()
+    if kw:
+        sel = [r for r in rd if kw in r["von"].lower() or kw in r["text"].lower()
+               or kw in r["src"]]
+        if not sel:
+            return [f"Zu „{target}“ hast du bisher nichts gelesen."]
+    else:       # ohne Stichwort: zuerst die Bitten (Frist!), dann das zuletzt Gelesene
+        bitten = [r for r in rd if r.get("rid")][-3:]
+        sel = bitten + [r for r in rd[-3:] if r not in bitten]
+    reqs = {q["id"]: q for q in SURV.requests_known(sim)}
+    out = []
+    for r in sel[-5:]:
+        line = f"Um {SURV.hhmm(r['t'])} Uhr gelesen, {r['von']}: „{r['text']}“"
+        q = reqs.get(r.get("rid"))
+        if q:
+            line += f" (Bitte, Frist {q['frist']}, Stand: {q['status']})"
+        out.append(line)
+    return out
+
+
 def answer(sim, chron, question, notes_info=None):
     """Antwortzeilen (Liste) zu ``question`` = {topic, target}. Liest nur."""
     topic = question.get("topic", "other")
@@ -227,6 +254,8 @@ def answer(sim, chron, question, notes_info=None):
         return _where(sim)
     if topic == "history":
         return history_lines(chron)
+    if topic == "read":
+        return _read(sim, target)
     return ["Das lässt sich aus dem, was du erlebt hast, nicht beantworten. Fragen zu Weg, "
             "Gepäck, Zeit, Netz oder dazu, was du schon gesehen hast, kann ich beantworten."]
 

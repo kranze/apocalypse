@@ -411,17 +411,21 @@ def test_threatening_llm_narration_falls_back_to_template(tmp_path):
 
 # ------------------------------------------------------------------ Social Media
 def test_social_source_is_time_dependent_and_deterministic():
-    s = Sim(SEED, get_world(SEED))
-    d0, why = SRC.fetch(s, "social", "feed")
+    def feed(t):
+        s = Sim(SEED, get_world(SEED))
+        s.t = t
+        return s, SRC.fetch(s, "social", "feed")
+    s0, (d0, why) = feed(0.0)
     assert why is None and d0["online"] and d0["forum"] and d0["profile"]
-    assert SRC.fetch(s, "social", "feed")[0] == d0             # deterministisch
-    s.t = 3.3 * DAY
-    d3, _ = SRC.fetch(s, "social", "feed")
+    assert feed(0.0)[1][0] == d0                               # deterministisch (je Seed/Zustand)
+    # zweiter Blick: nichts davon wird erneut ausgegeben (nur Neues, #64)
+    d0b, _ = SRC.fetch(s0, "social", "feed")
+    assert not set(m["id"] for m in d0b["forum"]) & set(m["id"] for m in d0["forum"])
+    s3, (d3, _) = feed(3.3 * DAY)
     assert d3["forum"] != d0["forum"] or d3["profile"] != d0["profile"]
-    s.t = 6.5 * DAY                                            # Internet laut Timeline weg
-    d6, _ = SRC.fetch(s, "social", "feed")
+    s6, (d6, _) = feed(6.5 * DAY)                              # Internet laut Timeline weg
     assert not d6["online"] and d6["forum"] == [] and d6["news"] is None
-    assert SRC.fetch(s, "social", "bogus")[1]                  # unbekannte Abfrage abgelehnt
+    assert SRC.fetch(s6, "social", "bogus")[1]                 # unbekannte Abfrage abgelehnt
 
 
 def test_social_media_action_works_without_technical_rejection(tmp_path):
@@ -432,7 +436,7 @@ def test_social_media_action_works_without_technical_rejection(tmp_path):
     b0 = g.sim.devices["phone"]["battery"]
     g.run()
     txt = "\n".join(out)
-    assert "Nachbarschaftsforum" in txt and "Profil " in txt
+    assert "Weltweit-Feed" in txt and "Profil " in txt
     assert "nicht erlaubt" not in txt and "Abfrage" not in txt
     assert g.sim.devices["phone"]["battery"] < b0 and g.sim.t > 0
     assert "Handlung social_media" in "\n".join(lines_of(g.chron))

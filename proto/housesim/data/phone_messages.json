@@ -1,55 +1,144 @@
 {
-  "_comment": "Letzte Nachrichten im Telefon des Spielers (#60). Je Kategorie waehlt der Sim-Kern deterministisch je Seed genau eine Variante. Zurueckhaltend, nichts Grafisches. 'wann' ist reine Anzeige (relativ zum Spielbeginn). Signale (Lebenszeichen anderer) kommen nur mit Netz und nur als Information.",
-  "kategorien": {
-    "familie": [
-      {"von": "Mama", "nachrichten": [
-        {"wann": "vorgestern 19:42", "text": "Wie geht es dir? Hier in der Stadt ist es seltsam ruhig geworden. Meld dich kurz, wenn du kannst."},
-        {"wann": "gestern 21:14", "text": "Papa fühlt sich nicht gut. Wir bleiben zu Hause. Bitte geh nicht unnötig raus."}
-      ]},
-      {"von": "Schwester", "nachrichten": [
-        {"wann": "vorgestern 20:05", "text": "Hast du schon die Nachrichten gesehen? Ich weiß nicht, was ich davon halten soll."},
-        {"wann": "gestern 22:31", "text": "Ich schreibe später nochmal. Gerade ist hier viel los."}
-      ]},
-      {"von": "Papa", "nachrichten": [
-        {"wann": "vorgestern 18:20", "text": "Kauf lieber etwas Wasser, nur zur Sicherheit. Wir sehen uns bald."},
-        {"wann": "gestern 23:02", "text": "Alles ruhig bei uns. Schlaf gut."}
-      ]}
-    ],
-    "gruppe": [
-      {"von": "Hausgemeinschaft", "nachrichten": [
-        {"wann": "vorgestern 17:30", "text": "Weiß jemand, ob die Schule morgen offen ist?"},
-        {"wann": "gestern 08:12", "text": "Im Supermarkt sind die Regale ziemlich leer. Falls ihr noch Konserven übrig habt: bitte sparsam sein."},
-        {"wann": "gestern 20:47", "text": "Bei uns ist seit dem Nachmittag das Internet weg. Geht es bei euch noch?"}
-      ]},
-      {"von": "Fußballgruppe", "nachrichten": [
-        {"wann": "vorgestern 16:10", "text": "Training am Donnerstag fällt aus, der Platz ist gesperrt."},
-        {"wann": "gestern 19:55", "text": "Wer ist noch gesund? Bitte kurz Daumen hoch, damit wir wissen, wer erreichbar ist."}
-      ]},
-      {"von": "Nachbarschaft", "nachrichten": [
-        {"wann": "vorgestern 21:00", "text": "Bitte Türen und Fenster geschlossen halten, so die Empfehlung des Gesundheitsamts."},
-        {"wann": "gestern 18:36", "text": "Kann mir jemand Brot abgeben? Ich traue mich nicht mehr raus."}
-      ]}
-    ],
-    "arbeit": [
-      {"von": "Chefin", "nachrichten": [
-        {"wann": "vorgestern 15:05", "text": "Das Büro bleibt bis auf Weiteres geschlossen. Bitte arbeitet von zu Hause, soweit es geht."},
-        {"wann": "gestern 12:40", "text": "Ich erreiche kaum noch jemanden aus dem Team. Meldet euch bitte, wenn es euch gut geht."}
-      ]},
-      {"von": "Kollege Jonas", "nachrichten": [
-        {"wann": "vorgestern 14:22", "text": "Bist du morgen im Büro? Ich glaube, ich bleibe lieber daheim."},
-        {"wann": "gestern 10:18", "text": "Das Team-Meeting ist abgesagt. Mehr weiß ich auch nicht."}
-      ]},
-      {"von": "Personalabteilung", "nachrichten": [
-        {"wann": "vorgestern 13:00", "text": "Wegen der aktuellen Lage gilt vorerst Homeoffice. Details folgen per Mail."}
-      ]}
+ "_comment": "Letzte Nachrichten im Telefon (#60/#64). Alltag bis zur Nacht des Ereignisses (ca. 03:00, Spielbeginn 07:00), dann Stille. Keine Krisen-, Warn- oder Mangelmeldungen: bis dahin war nichts Ungewoehnliches. Je Kategorie waehlt der Sim-Kern deterministisch je Seed eine Variante. 'wann' ist reine Anzeige. Signale = automatische Systemmeldungen (kein Mensch), nur mit Netz und ab Tag.",
+ "kategorien": {
+  "familie": [
+   {
+    "von": "Mama",
+    "nachrichten": [
+     {
+      "wann": "gestern 18:05",
+      "text": "Wir kommen am Wochenende vorbei, Papa bringt den Kuchen mit. Passt dir Samstag um drei?"
+     },
+     {
+      "wann": "gestern 22:40",
+      "text": "Gute Nacht, mein Schatz. Schlaf gut und bis morgen. Hab dich lieb."
+     }
     ]
-  },
-  "signale": [
-    {"id": "sig_funk_1", "day_min": 2.0, "von": "Unbekannte Nummer",
-     "text": "Falls das hier jemand liest: Ich bin am Südrand der Stadt und allein. Ich habe Wasser. Ich antworte nicht oft, der Akku ist knapp."},
-    {"id": "sig_funk_2", "day_min": 2.5, "von": "Unbekannte Nummer",
-     "text": "Wir sind zu zweit in einer Wohnung nahe dem Bahnhof. Wenn jemand in der Nähe ist: Wir sind friedlich."},
-    {"id": "sig_funk_3", "day_min": 3.0, "von": "Unbekannte Nummer",
-     "text": "Ich suche meine Tochter. Sie ist etwa zehn. Wenn jemand sie gesehen hat, bitte melden."}
+   },
+   {
+    "von": "Schwester",
+    "nachrichten": [
+     {
+      "wann": "gestern 20:12",
+      "text": "Schau mal, das Foto vom Urlaub! Wir müssen unbedingt wieder hin."
+     },
+     {
+      "wann": "gestern 23:31",
+      "text": "Bin todmüde, schreib dir morgen. Gute Nacht!"
+     }
+    ]
+   },
+   {
+    "von": "Papa",
+    "nachrichten": [
+     {
+      "wann": "gestern 19:20",
+      "text": "Das Spiel war wieder zum Haareraufen. Ich ruf dich morgen an, dann erzähl ich dir alles."
+     },
+     {
+      "wann": "gestern 22:58",
+      "text": "Schlaf gut. Bis morgen."
+     }
+    ]
+   }
+  ],
+  "gruppe": [
+   {
+    "von": "Hausgemeinschaft",
+    "nachrichten": [
+     {
+      "wann": "vorgestern 17:30",
+      "text": "Denkt bitte an die Mülltonnen, morgen ist Abholung."
+     },
+     {
+      "wann": "gestern 20:47",
+      "text": "Wer hat noch Lust auf einen Grillabend am Samstag? Ich bringe Würstchen mit."
+     }
+    ]
+   },
+   {
+    "von": "Fußballgruppe",
+    "nachrichten": [
+     {
+      "wann": "gestern 16:10",
+      "text": "Training am Donnerstag wie immer um 19 Uhr. Bitte Trikots mitbringen."
+     },
+     {
+      "wann": "gestern 21:55",
+      "text": "Gutes Spiel heute, Jungs! Nächste Woche gewinnen wir."
+     }
+    ]
+   },
+   {
+    "von": "Nachbarschaft",
+    "nachrichten": [
+     {
+      "wann": "gestern 18:36",
+      "text": "Hat jemand eine Bohrmaschine, die ich mir morgen kurz leihen darf?"
+     },
+     {
+      "wann": "gestern 22:10",
+      "text": "Danke euch, hat sich erledigt. Gute Nacht allerseits."
+     }
+    ]
+   }
+  ],
+  "arbeit": [
+   {
+    "von": "Chefin",
+    "nachrichten": [
+     {
+      "wann": "gestern 16:05",
+      "text": "Das Meeting morgen früh verschiebt sich auf 10 Uhr. Bitte die Unterlagen vorher durchsehen."
+     },
+     {
+      "wann": "gestern 17:40",
+      "text": "Schönen Feierabend zusammen."
+     }
+    ]
+   },
+   {
+    "von": "Kollege Jonas",
+    "nachrichten": [
+     {
+      "wann": "gestern 15:22",
+      "text": "Kommst du morgen mit zum Mittagessen? Der Italiener hat wieder das Tagesgericht."
+     },
+     {
+      "wann": "gestern 18:18",
+      "text": "Ich schick dir morgen die Folien. Bis dann!"
+     }
+    ]
+   },
+   {
+    "von": "Personalabteilung",
+    "nachrichten": [
+     {
+      "wann": "vorgestern 13:00",
+      "text": "Die Urlaubsanträge für den Herbst können ab sofort eingereicht werden."
+     }
+    ]
+   }
   ]
+ },
+ "signale": [
+  {
+   "id": "sig_funk_1",
+   "day_min": 2.0,
+   "von": "Paketdienst (automatisch)",
+   "text": "Zustellung heute nicht möglich. Wir versuchen es morgen erneut. Diese Nachricht wurde automatisch erstellt."
+  },
+  {
+   "id": "sig_funk_2",
+   "day_min": 2.5,
+   "von": "Zahnarztpraxis (automatisch)",
+   "text": "Erinnerung: Sie haben einen Termin bei uns. Antworten Sie mit 1 zur Bestätigung. Diese Nachricht wurde automatisch versendet."
+  },
+  {
+   "id": "sig_funk_3",
+   "day_min": 3.0,
+   "von": "Stromanbieter (automatisch)",
+   "text": "Ihre Verbrauchsübersicht für diese Woche steht bereit. Diese Nachricht wurde automatisch erstellt."
+  }
+ ]
 }

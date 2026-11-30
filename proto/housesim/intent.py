@@ -40,6 +40,7 @@ from . import bible as BIBLE
 from . import effects as FX
 from . import items as IT
 from . import sources as SRC
+from . import survivors as SURV
 from .sim import DAY, Sim
 from .world import LOCKS
 
@@ -133,7 +134,8 @@ def state_excerpt(sim: Sim, max_options=40, registry=None):
                   "used": sum(d["qty"] for d in sim.declared)}
     opts = sim.options()[:max_options]
     reg = registry or default_registry()
-    objects_here = [{"id": o, "state": sim.obj_get(o)} for o in sim.objects_here()]
+    objects_here = [{"id": o, "state": sim.obj_get(o)} for o in sim.objects_here()
+                    if not (o.startswith("corpse:") and o not in sim.discovered["corpses"])]
     return {
         "time": _clock(sim.t),
         "needs": {"hunger_satiety": round(sim.hunger, 2), "thirst_satiety": round(sim.thirst, 2),
@@ -149,6 +151,9 @@ def state_excerpt(sim: Sim, max_options=40, registry=None):
                      for s in sim.personal],
         "phone_with_you": sim.phone_reachable(),
         "contacts": SRC.contacts(sim),
+        "social": {"kontakte": SURV.social_contacts(sim),
+                   "kanaele": {c: SURV.channel_name(c) for c in SURV.CHANNELS},
+                   "eigener_ort": SURV.home_place(sim.seed)},
         "objects_here": objects_here,
         "actions": reg.catalog(),
         "chronicle": "",
@@ -256,7 +261,7 @@ kann ich X, wie spaet ist es, habe ich Netz) oder "meta" (Frage ans Spiel selbst
 notiert?", Hilfe). Bei question/meta: steps = [], gaps = [], KEIN propose_action; fuelle \
 question = {topic, target}. topic bei question: distance (target = Ort-ID oder null) | can_do \
 ("kann ich die Tuer aufbrechen?" - target = Schloss-/Ort-/Behaelter-/Gegenstands-ID oder null) \
-| inventory | seen | network | time | status | where | history | other. topic bei meta: notes | \
+| inventory | seen | network | time | status | where | history | read | other. topic bei meta: notes | \
 help | other. Eine Frage fuehrt NIE etwas aus: "kann ich die Tuer aufbrechen?" ist \
 question/can_do, NICHT force. Bei action ist question = null.
 14. BEZUEGE: Die Chronik nennt "Bezuege" (zuletzt genannte/besuchte Orte, Tueren, Behaelter, \
@@ -267,6 +272,7 @@ Ist die Absicht nicht eindeutig und ein Fehlgriff folgenreich (Tuer aufbrechen),
 ambiguous nach, statt ein anderes Ziel zu raten.
 15. SOZIALE MEDIEN: "ich checke Social Media / Feeds / Forum" -> Aktion `social_media`, falls in \
 `actions`; erfinde keine Beitraege.
+16. NACHRICHTEN DES SPIELERS (Forum/Feeds/Antworten): Posts, Nachrichten und Gesprochenes gehoeren dem Spieler. Er schreibt ("ich schicke ein Lebenszeichen auf Englisch in alle Kanaele, wo ich bin ...") -> Aktion `post_social`; Antwort an einen Ueberlebenden -> `reply_social` mit action_args ziel (aus `social.kontakte`; nur dort genannte, nie raten) und antwort = zusagen | auskunft | ablehnen | nachricht. Fuelle IMMER das Feld `message` des Schritts: text = was der Spieler schreiben will, WOERTLICH (bzw. in die gewuenschte Sprache uebersetzt). Du ERGAENZT NICHTS: keine Vorraete, keine Gesundheit, keine Zahlen, keine Ortsangaben, keine Behauptungen, die der Spieler nicht selbst gemacht hat; nenne einen Ort nur, wenn der Spieler ihn nennt oder verlangt (dann ausschliesslich `social.eigener_ort`). Beschreibt der Spieler nur grob ("... und dass ich Gruppen vorschlage"), formuliere genau diese Aussagen knapp aus und sonst nichts. Im Zweifel den Text des Spielers unveraendert uebernehmen. Merkmale (feste Werte): language = de|en|other (Sprache des Textes); channels = Liste aus nachbarschaft|regional|ueberregional|international oder "alle" ("auf allen Kanaelen"; Standard regional+ueberregional; Englisch/international = international); ort = keiner|vage|stadt|genau (wie genau der Spieler seinen Standort nennt); bietet_hilfe, bittet_hilfe, schlaegt_treffen, schlaegt_gruppe = true/false; ton = ruhig|hoffnungsvoll|aengstlich|traurig|sachlich. Du sagst keine Antworten voraus; ob und wann jemand antwortet, entscheidet der Sim-Kern. Der Stand von Strom/Wasser in einer Auskunft kommt vom Sim-Kern. Nachrichten gehen nicht an Kontakte, die nicht in `social.kontakte` stehen. "Wer hat geantwortet?", "was wollte Ingrid?", "was schreibt der Wetterdienst?" sind Fragen ueber bereits GELESENES: kind=question, topic=read, target = Stichwort (Name/Quelle) oder null - NICHT den Feed erneut oeffnen. Wissen der Figur: dass Familie oder Nachbarn tot sind, ist erst bekannt, wenn die Chronik es als entdeckt nennt; setze es sonst nicht voraus.
 
 BEISPIEL einer Definition (genau diese Schluessel und Formen; params leer = {}):
 {"id": "buch_lesen", "name": "Im Buch lesen", "beschreibung": "Eine Weile lesen.", "params": {"minuten": {"typ": "int", "min": 5, "max": 60, "default": 30}}, "bedingungen": [{"art": "hat_item", "item": "book"}], "kosten": [], "wirkungen": [{"effect": "time", "params": {"minutes": "$minuten"}}, {"effect": "mood", "params": {"delta": 0.03}}], "ausgaenge": []}
@@ -281,6 +287,20 @@ SYSTEM = SYSTEM_TMPL.replace("{VOCAB}", FX.vocabulary_text())
 _S = {"type": "string"}
 _NS = {"type": ["string", "null"]}
 _NI = {"type": ["integer", "null"]}
+
+_B = {"type": "boolean"}
+MESSAGE_SCHEMA = {"anyOf": [{"type": "null"}, {
+    "type": "object", "additionalProperties": False,
+    "properties": {"text": _S,
+                   "language": {"type": "string", "enum": list(SURV.LANGS)},
+                   "channels": {"type": "array", "items": {
+                       "type": "string", "enum": list(SURV.CHANNELS) + ["alle"]}},
+                   "ort": {"type": "string", "enum": list(SURV.ORT_LEVELS)},
+                   "bietet_hilfe": _B, "bittet_hilfe": _B, "schlaegt_treffen": _B,
+                   "schlaegt_gruppe": _B,
+                   "ton": {"type": "string", "enum": list(SURV.TONES)}},
+    "required": ["text", "language", "channels", "ort", "bietet_hilfe", "bittet_hilfe",
+                 "schlaegt_treffen", "schlaegt_gruppe", "ton"]}]}
 
 PLAN_TOOL = {
     "name": "submit_plan",
@@ -306,13 +326,14 @@ PLAN_TOOL = {
                                "filter": _NS,   # Werte aus FILTERS; wird in parse_plan validiert
                                "qty": _NI, "tool": _NS, "minutes": _NI,
                                "action_id": _NS,
+                               "message": MESSAGE_SCHEMA,
                                "action_args": {"anyOf": [{"type": "null"}, {
                                    "type": "array", "items": {
                                        "type": "object", "additionalProperties": False,
                                        "properties": {"name": _S, "value": _S},
                                        "required": ["name", "value"]}}]}},
                 "required": ["prim", "target", "item", "filter", "qty", "tool", "minutes",
-                             "action_id", "action_args"]}},
+                             "action_id", "action_args", "message"]}},
             "gaps": {"type": "array", "items": {
                 "type": "object", "additionalProperties": False,
                 "properties": {"wish": _S, "why": _S,
@@ -461,6 +482,10 @@ def parse_plan(raw, excerpt, text="", registry=None):
         allowed = ASK.TOPICS if p.kind == "question" else ASK.META_TOPICS
         topic = q.get("topic") if q.get("topic") in allowed else "other"
         tf = _focus(q.get("target"), ids)
+        if topic == "read":      # Stichwort (Name/Quelle) statt ID; nur kurzer, harmloser Text
+            kw = re.sub(r"[^\w .\-äöüÄÖÜß]", "", str(q.get("target") or ""))[:40].strip()
+            p.question = {"topic": "read", "target": kw.lower() or None}
+            return p
         if tf is None and p.focus is not None and topic in ("distance", "can_do"):
             tf = p.focus            # "die Tuer" ohne eigenes Ziel: Bezug aus focus
         p.question = {"topic": topic, "target": tf[1] if tf else None}
@@ -489,6 +514,13 @@ def parse_plan(raw, excerpt, text="", registry=None):
             st.action = defn["id"]
             st.definition = copy.deepcopy(defn)
             st.args = _coerce_args(defn, rs.get("action_args"))
+            for pname, pspec in (defn.get("params") or {}).items():
+                if pspec["typ"] == "message" and isinstance(rs.get("message"), dict):
+                    allowed = " ".join(str(x) for x in (
+                        (excerpt.get("social") or {}).get("eigener_ort"),))
+                    m, _why = SURV.normalize_message(rs["message"], text, allowed)
+                    if m:
+                        st.args[pname] = m
             p.steps.append(st)
             continue
         if rs.get("qty") is not None and st.qty is None:
@@ -630,7 +662,24 @@ def _stub_question(t, excerpt):
         return "question", {"topic": "inventory", "target": None}
     if re.search(r"wie spaet|wie spät|welche uhrzeit", t) and t.rstrip().endswith("?"):
         return "question", {"topic": "time", "target": None}
+    if t.rstrip().endswith("?"):
+        m = re.search(r"was (?:schreibt|schrieb|wollte|steht bei|steht von|steht)"
+                      r"\s+(?:das |der |die |dem |den )?(\w+)", t)
+        if m:
+            return "question", {"topic": "read", "target": m.group(1)}
+        if re.search(r"wer hat (?:mir )?(?:geantwortet|geschrieben)|was wollte", t):
+            return "question", {"topic": "read", "target": None}
     return None
+
+
+def _stub_text(text):
+    """Stub: Nachrichtentext = Text in Anfuehrungszeichen oder nach "dass"/":" (sonst keiner -
+    dann greift die Vorlage als Rueckfall)."""
+    m = re.search(r"[\"„“'](.{3,}?)[\"“”']", text)
+    if m:
+        return m.group(1).strip()
+    m = re.search(r":\s*(.{3,})$", text)
+    return m.group(1).strip() if m else ""
 
 
 class RulePlanner:
@@ -688,8 +737,37 @@ class RulePlanner:
                     break
             else:
                 steps.append(dict(prim="take", item=m.group(1), qty=1))
+        known = {a["id"] for a in excerpt.get("actions", [])}
+        if not steps and "reply_social" in known:
+            m = re.search(r"antworte\w*\s+(?:an |auf )?(\w+)", t)
+            kont = {c["name"].split()[0].lower(): c["ziel"]
+                    for c in (excerpt.get("social") or {}).get("kontakte", [])}
+            if m and m.group(1) in kont:
+                ans = ("auskunft" if re.search(r"strom|wasser", t) else
+                       "ablehnen" if re.search(r"nicht|nein|ablehn", t) else "zusagen")
+                msg = {"text": _stub_text(text) or "", "language": "de", "channels": [],
+                       "ort": "keiner", "bietet_hilfe": False, "bittet_hilfe": False,
+                       "schlaegt_treffen": False, "schlaegt_gruppe": False, "ton": "ruhig"}
+                steps.append(dict(prim="action", action_id="reply_social", message=msg,
+                                  action_args=[{"name": "ziel", "value": kont[m.group(1)]},
+                                               {"name": "antwort",
+                                                "value": ans if not msg["text"] else "nachricht"}]))
+        if not steps and "post_social" in known and re.search(
+                r"(poste|schreibe|schicke|sende|veröffentliche|veroeffentliche|melde mich|frage)\w*.*"
+                r"(forum|feed|social|netz|kanal|kanäle|dass ich|nach der lage|überlebende|ueberlebende)", t):
+            inh = ("suche" if re.search(r"such", t) else
+                   "hilfe_angebot" if re.search(r"hilfe an|helfen|biete", t) else
+                   "frage_lage" if re.search(r"lage", t) else "lebenszeichen")
+            txt = _stub_text(text)
+            msg = {"text": txt or "", "vorlage": None if txt else inh,
+                   "language": "en" if "englisch" in t else "de",
+                   "channels": ["alle"] if re.search(r"allen kan|alle kan", t) else [],
+                   "ort": "keiner", "bietet_hilfe": inh == "hilfe_angebot", "bittet_hilfe": False,
+                   "schlaegt_treffen": "treff" in t, "schlaegt_gruppe": "gruppe" in t, "ton": "ruhig"}
+            if not txt:
+                msg.pop("text")
+            steps.append(dict(prim="action", action_id="post_social", message=msg))
         if not steps:
-            known = {a["id"] for a in excerpt.get("actions", [])}
             for w, aid in ACTION_WORDS:
                 if w in t and aid in known:
                     st = dict(prim="action", action_id=aid)
@@ -707,7 +785,8 @@ class RulePlanner:
             gaps.append(dict(wish=text[:80], why="Stub versteht das nicht"))
         full = [{"prim": s["prim"], "target": s.get("target"), "item": s.get("item"),
                  "filter": None, "qty": s.get("qty"), "tool": None, "minutes": s.get("minutes"),
-                 "action_id": s.get("action_id"), "action_args": s.get("action_args")}
+                 "action_id": s.get("action_id"), "action_args": s.get("action_args"),
+                 "message": s.get("message")}
                 for s in steps]
         return ({"understanding": "stub", "steps": full, "gaps": gaps, "ambiguous": None},
                 {"latency_s": 0.0, "in_tok": 0, "out_tok": 0})

@@ -1,20 +1,32 @@
 {
-  "_comment": "Was man aus dem Fenster sieht (#60), nach Tag seit Kollaps. Je Seed/Tag deterministisch gewaehlt. Nuechtern und zurueckhaltend; keine Personen im Bild.",
-  "phasen": [
-    {"day_min": 0.0, "day_max": 2.0, "texte": [
-      "Die Straße liegt still. Ein Auto steht quer vor der Einfahrt gegenüber, die Fahrertür ist offen.",
-      "Nirgends Bewegung. Ein Fahrrad lehnt am Zaun, im Vorgarten nebenan läuft noch der Rasensprenger.",
-      "Hinter einigen Fenstern brennt Licht. Niemand ist auf der Straße zu sehen."
-    ]},
-    {"day_min": 2.0, "day_max": 4.0, "texte": [
-      "Die Straße ist unverändert leer. Im Vorgarten gegenüber liegt Post am Boden, niemand hat sie geholt.",
-      "Ein Hund läuft die Straße entlang, bleibt kurz stehen und verschwindet hinter den Garagen.",
-      "Hinter den Fenstern der Nachbarn bleibt es dunkel. Der Wind bewegt eine Gardine."
-    ]},
-    {"day_min": 4.0, "day_max": 8.0, "texte": [
-      "Die Straßenlaternen bleiben aus. Auf dem Gehweg sammelt sich Laub, und kein Mensch ist zu sehen.",
-      "Eine Plastiktüte treibt über die Straße. Sonst bewegt sich nichts.",
-      "Es ist sehr still. Nur Vögel sind zu hören."
-    ]}
-  ]
+ "_comment": "Was man aus dem Fenster sieht (#60/#64), nach Tag seit dem Ereignis (nachts, ca. 03:00). Je Seed/Tag deterministisch. Nuechtern, zurueckhaltend, nichts Grafisches. Die Menschen sind nicht zu sehen.",
+ "phasen": [
+  {
+   "day_min": 0.0,
+   "day_max": 2.0,
+   "texte": [
+    "Die Straße liegt still. An der Kreuzung steht ein Auto an der grünen Ampel, der Motor ist aus. Sonst bewegt sich nichts.",
+    "Hinter einem Fenster gegenüber brennt Licht, als hätte man es für die Nacht angelassen. Die Straßenlaternen leuchten noch.",
+    "Im vorderen Garten dreht sich noch der Rasensprenger. Sonst ist niemand zu sehen, nur Vögel sind zu hören."
+   ]
+  },
+  {
+   "day_min": 2.0,
+   "day_max": 4.0,
+   "texte": [
+    "Das Auto an der Kreuzung steht noch immer da. Die Ampel schaltet weiter von Rot auf Grün, ohne dass jemand kommt.",
+    "Im Vorgarten gegenüber liegt Post am Boden, niemand hat sie geholt. Ein Hund läuft kurz die Straße entlang.",
+    "Hinter den Fenstern der Nachbarn bleibt es dunkel. Der Wind bewegt eine Gardine."
+   ]
+  },
+  {
+   "day_min": 4.0,
+   "day_max": 8.0,
+   "texte": [
+    "Die Straßenlaternen bleiben aus. Auf dem Gehweg sammelt sich Laub, und kein Mensch ist zu sehen.",
+    "Eine Plastiktüte treibt über die Straße. Sonst bewegt sich nichts.",
+    "Es ist sehr still. Nur Vögel sind zu hören."
+   ]
+  }
+ ]
 }

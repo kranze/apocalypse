@@ -35,6 +35,8 @@ Jede Wirkung: `validate(params, state=None)` (Schema + Grenzen; mit `state` auch
 | `mood(delta)` | Stimmung | ±0,2 je Aufruf; wirkt nur schwach auf Erschöpfung (`MOOD_SLEEP_K`) |
 | `observe(minutes?)` | rein lesend: Zeit, Ort, Gepäck, Befinden | 0..1 min |
 | `charge(minutes)` | Handy laden | nur zu Hause, Strom >= 0,5, Rate aus v1 |
+| `post(message)` (#64) | Nachricht des Spielers in Kanäle | `message` = Wortlaut + feste Merkmale (s. §10), ≤ 600 Zeichen, Guard gegen Zusätze; Handy + Akku + Internet; 3 min + 1 je weiterem Kanal; ≤ 6 Beiträge |
+| `reply(to, answer, message?)` (#64) | einem gelesenen Überlebenden antworten | `to` = s1..s9/i1..i3 und schon gelesen, `answer` zusagen/auskunft/ablehnen/nachricht, 3 min, ≤ 12 |
 | `travel / open / breach / consume / sleep` | bilden die Grundbausteine ab | der Sim-Kern prüft selbst |
 
 Neue Wirkungs-*Arten* sind ein Mod zwischen Sitzungen (Code in `effects.py`), nie ein
@@ -46,7 +48,7 @@ Felder: `id`, `name`, `beschreibung`, `version`, `herkunft` (`canon`|`provisiona
 `bedingungen`, `kosten` (nur time/drain), `wirkungen`, `ausgaenge` (+ `modifikatoren`),
 optional `erzaehlung` (nur Kanon). Parameterwerte sind Literale oder `"$name"` (Verweis auf einen
 deklarierten Parameter; dessen min/max muss in die Grenzen der Wirkung passen). Kein Code, keine
-Ausdrücke. Parameter-Typen: `int`, `num`, `enum`, `item` (Besitz + optionale Affordance), `object`
+Ausdrücke. Parameter-Typen: `int`, `num`, `enum`, `item` (Besitz + optionale Affordance), `message` (#64: Nachricht des Spielers, geprüft über `survivors.normalize_message`, `optional` möglich), `object`
 (`door|corpse|window`, muss hier sein). Bedingungsarten: `hat_item`, `hat_affordance`,
 `objekt_im_raum`, `ressource`, `zustand`, `ort`. Statische Gesamtgrenzen: <= 12 Wirkungen,
 <= 4 Ausgänge, <= 240 min Schlimmstfall.
@@ -56,7 +58,7 @@ anwenden, Ausgang mit dem geseedeten `sim.rng_act` ziehen (Modifikatoren verschi
 Affordance-Stärke im Gepäck). Scheitert eine Wirkung, endet die Aktion (`rejected`, bzw. `partial`,
 wenn schon etwas gebucht war); `sim.audit()` läuft immer danach.
 
-Kanon (14): Handy checken, Soziale Medien ansehen (#62), Handy laden, Tür verbarrikadieren, Barrikade wegräumen, Leiche
+Kanon (16, davon neu #64: „Im Forum schreiben“, „Einem Überlebenden antworten“): Handy checken, Soziale Medien ansehen (#62), Handy laden, Tür verbarrikadieren, Barrikade wegräumen, Leiche
 zudecken, aus dem Fenster schauen, sich hinsetzen, ausruhen, weinen, innehalten, Wasser abfüllen,
 trinken auch ohne Durst, Lage prüfen („wie spät“, „was habe ich dabei“).
 
@@ -83,8 +85,9 @@ Am Körper (`sim.personal`, zählt nicht zur Traglast): Handy (Akku), Schlüssel
 Garage), Geldbeutel, Kleidung. Je Seed liegt das Handy stattdessen auf dem Nachttisch (35 %) und
 muss genommen werden. Datenquellen (`sources.py`): Mobilfunk-/Internet-Zerfall, Netzqualität und
 Akku-Raten aus `app/sim/constants.py` bzw. der Formel aus `devices.network_quality`; Nachrichten
-aus `app/data/news_fragments.json` (Auswahl wie `online.pick_news`); neu `data/phone_messages.json`
-(je Seed eine Variante je Kategorie Familie/Gruppe/Arbeit; ab Tag 2-3 mit Netz ein Lebenszeichen)
+aus `data/news_feed.json` (#64, ereigniskonsistent); `data/phone_messages.json`
+(je Seed eine Variante je Kategorie Familie/Gruppe/Arbeit: Alltag bis zur Nacht; ab Tag 2-3 mit Netz
+eine automatische Systemmeldung)
 und `data/outside_view.json` (Fensterblick). `app/` ist unverändert (nur lesend importiert).
 
 ### Datenquellen (`sources.SOURCES`)
@@ -97,8 +100,8 @@ Mod zwischen Sitzungen).
 |---|---|---|
 | `phone_status`, `network` | `status` | Akku, Netzlage (v1-Timeline) |
 | `phone_messages` | `unread`/`all` | `data/phone_messages.json`, je Seed; Lebenszeichen ab Tag 2-3 mit Netz |
-| `news` | `latest` | v1-Fragmente (`app/data/news_fragments.json`) |
-| `social` (#62) | `feed` | `data/social_feed.json`: Nachbarschaftsforum + verstummende Profile + ggf. ein News-Fragment; Auswahl je Seed/Tag, nur mit Internet (Netz-Timeline), sonst „keine Verbindung“ |
+| `news` | `latest` | `data/news_feed.json` (Wetter-/Ticker-/Newsletter-Bots, #64) |
+| `social` (#62/#64) | `feed` | Beiträge/Antworten/Bitten der Überlebenden (`survivors.py`) + verstummende Profile (`data/social_feed.json`) + ggf. ein News-Fragment; nur mit Internet (Netz-Timeline), sonst „keine Verbindung“; **nur Neues** wird ausgegeben, Bekanntes als „Nichts Neues seit HH:MM“ |
 | `window_view` | `view` | `data/outside_view.json` nach Tag |
 | `clock` | `now` | Uhrzeit, Tageslicht |
 | `call` (#61) | Zielklasse | `data/call_outcomes.json` |
@@ -111,8 +114,8 @@ passende Regel der Zielklasse aus Mobilfunk-Timeline (`cellular`; unter 0,05 imm
 und Uhrzeit und zieht den Ausgang mit `Random(seed|call|ziel|Anrufnummer)`. Dauer (1-5 min) und
 Akkuverbrauch (Online-Rate) buchen sich über `sim.phone_use`, nur mit Handy und Akku. Es gibt nie eine
 lebende Antwort (`answered` ist immer false); Mailbox-Ansagen sind Datentext. Beispiel Tag 0 mit Netz:
-Bandansage wegen Überlastung / Warteschleife / Abbruch, danach zunehmend Freizeichen ohne Antwort oder
-„Netz nicht verfügbar“. `sources.lifesign_hook` ist der (derzeit leere) Platzhalter für spätere
+Notruf: es klingelt ins Leere oder bricht nach langem Klingeln ab (keine Besetzt-/Warteschleifen-Ansage,
+Datei `call_outcomes.json`); bei schwachem Netz „Netz nicht verfügbar“. `sources.lifesign_hook` ist der (derzeit leere) Platzhalter für spätere
 Lebenszeichen (Funkschuld). Kanon-Aktion: `actions/call_number.json` (Parameter `ziel`); für Tests
 ausblendbar (`hide_actions`), das LLM kann sie dann selbst als Definition vorschlagen.
 
@@ -287,3 +290,107 @@ zurückgerollt und als **eine** Ablehnung gemeldet („Es ist nichts passiert �
 (`move`) und explizite Mehrschritt-Pläne des LLM sind nicht atomar (der Weg zur Tür bleibt
 gegangen); `sim.audit()` läuft nach jedem Zug. Mehrere Ablehnungen eines Zuges erscheinen als eine
 Zeile (`play.problems`).
+
+## 10. Überlebende im Netz (Issue #64)
+
+**Prämisse (Welt-Bibel, verbindlich):** Fast alle Menschen starben nahezu gleichzeitig innerhalb
+etwa einer Stunde, bei der Spielfigur mitten in der Nacht (~03:00; Spielbeginn 07:00). Vorher war
+alles normal. Deshalb gibt es im Proto **keine** Vorab-Krisen: keine Behördenmeldungen, keine
+leeren Supermärkte, keine überlasteten Netze, keine Notruf-Warteschleife. Daten:
+
+- `phone_messages.json`: Alltag bis zur Nacht (Gute-Nacht-Grüße, Pläne, Fotos, Arbeit), dann Stille;
+  „Signale“ sind nur automatische Systemmeldungen (Paketdienst, Zahnarzt-Erinnerung, Anbieter).
+- `social_feed.json` (`ambient`, Zeit `t_h` relativ zum Spielbeginn): Nachbarschaftsforum bis zur
+  Nacht (unbeantwortete Fragen), verwirrte letzte Beiträge aus anderen Zeitzonen in der einen
+  Stunde („Weltweit-Feed“), danach geplante Beiträge („Automatisch“); verstummende Profile.
+- `news_feed.json` (ersetzt die v1-Fragmente im Proto): Wetter-/Verkehrs-/Ticker-/Newsletter-Bots
+  und deren Stille (Ticker bricht ab, Börse bewegt sich nicht mehr).
+- `call_outcomes.json`: Notruf klingelt ins Leere / bricht nach langem Klingeln ab; keine Ansagen
+  über Auslastung, keine Warteschleife. Netze sind leer und schnell.
+- `outside_view.json`: Auto an grüner Ampel, ein erleuchtetes Fenster, Rasensprenger; keine Menschen.
+- Datentest `test_no_pre_event_crisis_content_anywhere` prüft diese Dateien auf Krisenvokabular.
+
+**Realismus der Überlebenden (~1 von 81.000):** `survivors.roster(seed)` zieht per Dichtemodell
+(`survivors.json › dichte`): je Entfernungsring Poisson-verteilte Bewohner (0–1 km: 0,001 ≈
+Straße, praktisch nie; 1–10 km: 0,35; 10–25 km: 4,5; 25–50 km: 15; 50–60 km: 4 → ~20 bei 50 km),
+Entfernung flächengleich, davon nur 20–40 % online (je Seed), davon schreiben 40 % öffentlich.
+Nur Online-Menschen kommen vor, höchstens 12 (Aktions-Enum s1..s12). Sie schreiben nur in
+Regional-/überregionalen Kanälen („Regionalforum“ ≤ 25 km, „Überregionaler Feed (#WerLebtNoch)“),
+mit Entfernung, Richtung und fiktivem Ortsnamen („Ingrid M. (71 km Richtung Nordosten, Lindenau)“).
+Nie aus der Nachbarschaft; das Nachbarschaftsforum bleibt stumm.
+
+**Entscheidung Anker:** Es gibt immer einen Anker `s1` (30–80 km entfernt, offen/einsam, `resp ≥ 0,75`,
+online bis mind. Tag 3,8, erster Beitrag in den ersten ~7 h), der sicher auf ein Lebenszeichen/eine
+Suche antwortet — damit das Spiel nicht tot ist, aber weit weg. Der Rest ist Statistik: typisch 1–3
+Antworten auf einen ersten Beitrag, nach 30–330 min (Erreichbarkeit `resp`).
+
+```
+Seed ──> roster(seed): Dichtemodell (Poisson je Ring) + Anker      -- Sim-Kern, deterministisch
+          ├─> survivor_posts(seed): feste Beitraege + Beitraege der schreibenden Ueberlebenden
+Spieler ──> post_social(kind) / reply_social(sid, antwort)           -- Sim-Kern schreibt my_posts / my_answers
+          └─> simulate(seed, my_posts, my_answers) -> Antworten, Folgenachrichten, Bitten  (REINE Funktion)
+Feed lesen (info social) -> Neues ausfuehrlich, Bekanntes kurz; Wortlaut in sim.reads (Chronik/Fragen)
+```
+
+- **Wer/wann/ob:** Archetypen `offen`, `aengstlich`, `misstrauisch`, `einsam` legen Wertebereiche
+  fest (Vertrauen, Angst, Erreichbarkeit `resp`). Texte stammen aus `survivors.json`.
+- **Beiträge des Spielers:** Aktion `post_social`, `inhalt` = `lebenszeichen` | `suche` |
+  `hilfe_angebot` | `frage_lage`. Vorlagentext, kein Freitext.
+- **Antworten:** Wahrscheinlichkeit `0,04 + 0,25·resp·(0,5+0,5·trust)` (+0,05 bei Lebenszeichen/
+  Suche; Anker sicher), Verzögerung `30 + 300·(1−resp)` Minuten (±40 %), geseedet je (Person,
+  Beitrag); nur wenn die Person dann senden kann (Internet-Timeline, eigener Strom).
+- **Bitte mit Frist:** `erst` an der ersten Antwort, `nach_kontakt` (ängstlich/misstrauisch) erst an
+  der Folgenachricht nach deiner ersten Antwort. Arten: `melden`, `auskunft` (echter Stand von
+  Strom/Wasser), `treffen` (grundsätzlich bereit, sich in der Mitte zu treffen). Frist = 4–12 h.
+  **Höchstens 2 Bitten gleichzeitig offen** (`MAX_OPEN_REQUESTS`, nach Frist, nicht nach Antwort).
+- **Stand einer Bitte** (`request_status`): `offen` → `erfuellt` (melden: zusagen/auskunft; auskunft:
+  auskunft; vor der Frist), `zugesagt` (treffen: zusagen), `abgelehnt`, `verfallen` (Nachtrag).
+- **Lesen:** neue Antworten/Bitten immer, Beiträge höchstens 5 je Blick (neueste zuerst), Rest als
+  „weitere“; Gelesenes in `sim.social_seen`; ohne Neues „Nichts Neues seit HH:MM Uhr.“
+  `phone_status` meldet ungelesene Forum-Aktivität.
+- **Gedächtnis:** `sim.reads` (Wortlaut), Chronik-Block „Bereits gelesen“ + „Offene Bitten“, Fragethema
+  `read` („was schreibt der Wetterdienst?“, „was wollte Ingrid?“) ohne Zeit (`ask._read`).
+- **Planer:** `excerpt["social"]["kontakte"]` nennt nur schon gelesene Überlebende (ziel s1..s12, km,
+  Richtung, Ort, ggf. Bitte). Erfundene Ziele scheitern (Enum bzw. „noch nichts gelesen“).
+- **Bewusst offen:** keine Begegnung vor Ort (`treffen` bleibt `zugesagt`; bräuchte Karte/Wege über
+  Dutzende km), kein Freitext im Beitrag, Vertrauen wächst nicht über die Sitzung.
+
+### 10a. Nachrichten gehören dem Spieler (Nachtrag #64, Welt-Bibel)
+
+- **Freier Text:** `post_social`/`reply_social` tragen den Text des Spielers (`message.text`).
+  Der Planer extrahiert ihn aus der Eingabe und füllt ein festes Schema; gepostet wird der Wortlaut
+  oder – auf Wunsch – eine Übersetzung. `normalize_message` prüft den Text gegen die Eingabe
+  (`guard_message`): keine neuen Zahlen, keine neue Behauptungsgruppe (Vorräte, Gesundheit, Wasser,
+  Strom, Medizin, Fahrzeug, Familie, Platz, Waffen – zweisprachig), nicht auffällig länger. Bei
+  Verdacht wird **der Wortlaut des Spielers** unverändert gepostet (`wortlaut`, Hinweis in der Antwort).
+  Erlaubter Fakt aus dem Spielstand: der fiktive eigene Ortsname (`social.eigener_ort`), nur wenn der
+  Spieler seinen Ort verlangt. Die 4 festen Vorlagen (`spieler_posts`) sind nur Rückfall des
+  Stub-Planers ohne Text (`vorlage`).
+- **Merkmale** (LLM schlägt vor, Sim validiert gegen feste Wertemengen): `language` de/en/other,
+  `channels` (nachbarschaft, regional, ueberregional, international oder „alle“), `ort`
+  keiner/vage/stadt/genau („genau“ nur mit Adresse im Text), `bietet_hilfe`, `bittet_hilfe`,
+  `schlaegt_treffen`, `schlaegt_gruppe`, `ton`.
+- **Kanäle und Reichweite** (`survivors._reach`): Nachbarschaft 0 (stumm); regional: ≤ 25 km 1,0,
+  weiter 0,3; überregional: ≤ 25 km 0,8, weiter 1,0; international: Ausländer 1,0, Inländer 0,4;
+  Ausländer sehen nur „international“. Mehrere Kanäle: Maximum. **Sprache** (`_lang_factor`): Inländer
+  de 1,0 / en 0,8 (≥ 65 Jahre ×0,5) / sonst 0,3; Ausländer en 1,0 / de 0,12 / sonst 0,3.
+  Antwortwahrscheinlichkeit = Grundwert × Reichweite × Sprache × Merkmalsfaktor (Misstrauische reagieren
+  auf „genau“ ×0,6, „stadt“ ×0,85; Hilfsangebot ×1,15). Der Anker antwortet sicher, wenn Reichweite ×
+  Sprache ≥ 0,7.
+- **Absichten** (`_intent`, Sim-Kern): Gruppenvorschlag → `gruppe_ja` (45 %) / `gruppe_schon` („wir sind
+  schon zu zweit“, 25 %); Ort stadt/genau bei Offenen/Einsamen ≤ 60 km → `kommt` (35 %: „ich mache mich
+  auf den Weg“, erzeugt eine Bitte `treffen`); Ausländer → `unterstuetzung`/`gruppe_ja`. Jede Antwort
+  beginnt mit einem Bezugssatz aus den Merkmalen („Deinen Vorschlag, eine Gruppe zu gründen, finde ich
+  gut.“) – Vorlagen, nie ein Zitat des Spielertexts.
+- **International:** Aus der weltweiten Überlebensrate (`survivors.json › international`: Poisson λ 1,8,
+  höchstens 3, 60 % online, ids i1..i3), 2.000–18.000 km entfernt, andere Zeitzonen, Englisch, nur
+  Zuspruch/Information, nie eine Bitte, nie „ich komme“.
+- **Einstieg/Entdeckung:** Der Einleitungstext nennt keine Toten. `sim.discovered` hält, was die Figur
+  weiß; `Sim.discover(nodes)` (Aufruf in `play.discover` nach körperlichem Handeln: Räume betreten,
+  ansehen, nehmen, warten – nicht nach reinen Handy-Aktionen) entdeckt Tote im Raum bzw. im Nachbarhaus.
+  Erzählung zurückhaltend, Chronik-Zeile „entdeckte …“ und Block „Wissen: …“. Nicht entdeckte
+  Leichen stehen nicht im Planer-Auszug; `guard_knowledge` verwirft Erzähltexte mit Toten ohne
+  Entdeckung in Fakten/Chronik.
+- **Erzählung eigener Nachrichten:** nie durch das LLM, immer die Vorlage: „Du schreibst [auf Englisch]
+  in <Kanäle>: „<Wortlaut>“ / Bisher hat niemand geantwortet.“
+

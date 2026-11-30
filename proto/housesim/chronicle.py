@@ -236,7 +236,9 @@ class Chronicle:
             elif c.prim == "action":
                 facts = [f for f in c.info.get("facts", []) if f]
                 st["aktionen"] += 1
-                if a and a[0] == "call_number":
+                if a and a[0] in ("post_social", "reply_social"):
+                    self.add(t, "schrieb im Forum: " + (facts[0][:140] if facts else "?"))
+                elif a and a[0] == "call_number":
                     st["anrufe"] += 1
                     self.add(t, "rief an: " + " – ".join(f[:110] for f in facts[:2]))
                 else:
@@ -335,6 +337,31 @@ class Chronicle:
             out.append(r)
         return out
 
+    def knowledge_block(self, sim):
+        """Was die Figur WEISS (Welt-Bibel): Tote erst nach Entdeckung. Erzaehler/Uebersetzer
+        setzen nichts voraus, was hier nicht steht."""
+        d = getattr(sim, "discovered", {"corpses": [], "neighbours": []})
+        fam = (f"Familie tot aufgefunden ({len(d['corpses'])})" if d["corpses"]
+               else "Familie noch nicht entdeckt")
+        nb = "Nachbarn tot aufgefunden" if d["neighbours"] else "Nachbarn unbekannt"
+        return f"Wissen: {fam}; {nb}."
+
+    def reads_block(self, sim, n=6):
+        """Gelesenes im WORTLAUT (nicht nur Titel) + offene Bitten mit Frist, aus dem Sim-Kern:
+        so beantworten Fragen ("was schreibt das Wetterdienst?") sich aus dem Gedaechtnis und
+        der Erzaehler kann Bekanntes kurz halten."""
+        from . import survivors as SURV
+        parts = []
+        rd = getattr(sim, "reads", [])
+        if rd:
+            parts.append("Bereits gelesen (Wortlaut, neueste zuletzt):\n" + "\n".join(
+                f"- [{SURV.hhmm(r['t'])}] {r['von']}: {r['text'][:200]}" for r in rd[-n:]))
+        qs = [q for q in SURV.requests_known(sim) if q["status"] in ("offen", "zugesagt")]
+        if qs:
+            parts.append("Offene Bitten: " + "; ".join(
+                f"{q['von']} ({q['kind']}, Frist {q['frist']}, Stand {q['status']})" for q in qs))
+        return "\n".join(parts)
+
     def recent(self, n=8):
         return [x for _, x in self.lines][-n:]
 
@@ -352,11 +379,12 @@ class Chronicle:
                              else f"{r['name']} ({r['kind']}{z})")
             ref_txt = ("Bezüge, neueste zuerst (\"die Tür\", \"dort\", \"das\" meinen zuerst "
                        "diese): " + "; ".join(parts))
+        reads = (self.knowledge_block(sim) + "\n" + self.reads_block(sim)).strip()
         narr = ""
         if self.narrations:
             narr = "Letzte Erzähltexte (wörtlich, neueste zuletzt):\n" + "\n".join(
                 f"- {n[:NARRATION_CAP]}" for n in self.narrations)
-        fixed = [head] + ([ref_txt] if ref_txt else [])
+        fixed = [head] + ([ref_txt] if ref_txt else []) + ([reads] if reads else [])
         summ = [t for _, t in self.summaries]
         budget = int(budget_tokens * CHARS_PER_TOKEN)
         used = sum(len(x) + 1 for x in fixed) + len(narr) + 1

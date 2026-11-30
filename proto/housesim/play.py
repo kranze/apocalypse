@@ -88,9 +88,9 @@ def status_line(sim):
 CAUSE = {"thirst": "Verdursten", "hunger": "Verhungern", "exhaustion": "Erschöpfung",
          "injury": "Verletzung", "sickness": "Krankheit (verdorbenes Essen)"}
 
-INTRO = ("Du wachst in deinem Schlafzimmer auf. Das Haus ist still. Deine Familie und die "
-         "Nachbarn sind tot; draußen bewegt sich nichts. Du lebst, und du hast Hunger und Durst "
-         "wie jeder Mensch. Niemand wird dir sagen, was du tun sollst.\n"
+INTRO = ("Du wachst in deinem Schlafzimmer auf. Es ist ungewöhnlich still im Haus, stiller als "
+         "sonst am Morgen. Du hast Hunger und Durst wie jeder Mensch. Niemand wird dir sagen, "
+         "was du tun sollst.\n"
          "Schreib einfach, was du tun willst (z. B. „Ich schaue in den Kühlschrank“). "
          "/hilfe zeigt die Meta-Befehle.")
 
@@ -106,6 +106,32 @@ HELP = ("Schreib frei, was du tun willst - ohne feste Verben.\n"
 # ------------------------------------------------------------------ Fakten / Vorlagen-Erzaehlung
 def _items_txt(lst):
     return ", ".join(f"{q}x {de(i)}" for i, q, *_ in lst) or "nichts"
+
+
+PHONE_ONLY = ("social_media", "post_social", "reply_social", "call_number", "phone_check",
+              "phone_charge")
+
+
+def discover(sim, out, pos0):
+    """Entdeckungen (#64): Die Figur weiss beim Aufwachen nichts. Erst wenn sie koerperlich etwas
+    tut (Raeume betreten, ansehen, Dinge nehmen ...), bemerkt sie Tote im Raum bzw. im Nachbarhaus.
+    Rueckgabe (Faktensaetze, Chronik-Zeilen); schreibt nur ueber ``sim.discover``."""
+    physical = [c for c in out.calls if c.ok and not (
+        c.prim == "action" and c.args and c.args[0] in PHONE_ONLY)]
+    if not physical:
+        return [], []
+    nodes = {pos0, sim.pos} | {c.args[0] for c in out.calls if c.ok and c.prim == "move"}
+    facts, lines = [], []
+    for kind, ident, node in sim.discover(nodes):
+        if kind == "corpse":
+            facts.append(f"Im {room(sim, node)} liegt ein Mensch aus deiner Familie, regungslos. "
+                         "Du brauchst nicht lange, um zu begreifen, dass er nicht mehr lebt.")
+            lines.append(f"entdeckte im {room(sim, node)}, dass ein Familienmitglied tot ist")
+        else:
+            facts.append("Im Nachbarhaus meldet sich niemand. Drinnen ist es still, und die "
+                         "Menschen, die du findest, leben nicht mehr.")
+            lines.append("entdeckte, dass die Nachbarn im Haus tot sind")
+    return facts, lines
 
 
 def events(sim, out):
@@ -256,6 +282,18 @@ def guard_peace(text, facts):
     return not any(re.search(p, low) and not re.search(p, ftxt) for p in _THREAT)
 
 
+_DEATH = (r"\btot\b", r"\btote\b", r"\btoten\b", r"leiche", r"gestorben", r"\bstarb",
+          r"verstorben", r"leblos", r"nicht mehr lebt", r"\bgestorbenen")
+
+
+def guard_knowledge(text, facts):
+    """True, wenn ``text`` keine Tote erwaehnt, die die Figur laut Fakten/Chronik noch nicht
+    entdeckt hat (Welt-Bibel: sie weiss beim Aufwachen nichts)."""
+    low = text.lower()
+    ftxt = " ".join(facts).lower()
+    return not any(re.search(p, low) and not re.search(p, ftxt) for p in _DEATH)
+
+
 class LLMNarrator:
     """Zweiter LLM-Aufruf: formuliert NUR die uebergebenen Fakten atmosphaerisch um. Bekommt
     dieselbe Chronik wie der Uebersetzer (Bezuege, letzte Erzaehltexte) und die Welt-Bibel als
@@ -267,7 +305,9 @@ class LLMNarrator:
               "Chronik an (Orte, Funde, Anrufe, Entscheidungen), ohne sie zu wiederholen. "
               "Erfinde NICHTS: keine neuen Gegenstände, Zahlen, Orte, Personen oder Ereignisse; "
               "lasse nichts Wesentliches weg. Die Welt ist friedlich: keine angedeutete Bedrohung. "
-              "Gib nur den Text aus.")
+              "Die Figur weiss nur, was in den Fakten oder der Chronik als entdeckt steht: erwaehne Tote "
+              "nur, wenn die Fakten sie nennen. Gesendete Nachrichten der Figur werden nie von dir "
+              "wiedergegeben oder ergaenzt. Gib nur den Text aus.")
 
     def __init__(self, planner):
         self.client, self.model = planner.client, planner.model
@@ -587,7 +627,7 @@ class Game:
         self.cost += (meta or {}).get("cost_usd", 0.0)
         known = list(facts) + chron.splitlines() + [question]
         if text and is_complete(text) and guard_narration(text, known) \
-                and guard_peace(text, known):
+                and guard_peace(text, known) and guard_knowledge(text, known):
             return [text]
         return facts
 
@@ -649,6 +689,7 @@ class Game:
                     self._log(rec)
                     return
 
+        pos0 = sim.pos
         out = run_plan(sim, plan)
         sim.audit()                                  # Erhaltung: nach jedem Zug aktiv
         self.decisions += 1 if out.calls else 0
@@ -658,8 +699,12 @@ class Game:
                                 session=self.log_path.name, turn=self.turn)
 
         ev = events(sim, out)
+        found, found_lines = discover(sim, out, pos0)
+        ev += found
+        plain = any(c.prim == "action" and c.args and c.args[0] in ("post_social", "reply_social")
+                    for c in out.calls)
         sep = "\n" if any(c.prim == "action" for c in out.calls) else " "
-        text_out, nmeta = self.narration(ev, sep, chron_ctx)
+        text_out, nmeta = self.narration(ev, sep, chron_ctx, plain)
         rec["narration_llm"] = nmeta.get("used", False)
         rec["cost_usd"] = round(rec["cost_usd"] + nmeta.get("cost_usd", 0.0), 5)
         self.cost += nmeta.get("cost_usd", 0.0)
@@ -693,12 +738,14 @@ class Game:
                                 "reason": r["reason"]} for r in out.rejections],
                    narration=text_out, facts=ev, alive=sim.alive)
         self.chron.record_turn(sim, out, t0, plan.gaps, plan)     # Fakten aus dem Sim-Log
+        for ln in found_lines:
+            self.chron.add(sim.t, ln)
         self.chron.add_narration(text_out)                          # Wortlaut fuers Gedaechtnis
         self._log(rec)
 
-    def narration(self, ev, sep=" ", chronicle=""):
+    def narration(self, ev, sep=" ", chronicle="", plain=False):
         template = sep.join(ev)
-        if not ev or self.narrator is None:
+        if not ev or self.narrator is None or plain:     # eigene Nachrichten: immer die Vorlage
             return template, {}
         try:
             try:
@@ -711,7 +758,7 @@ class Game:
         # Chronik-Fakten duerfen wieder aufgegriffen werden (Anknuepfen), Neues nicht.
         known = list(ev) + chronicle.splitlines()
         if text and is_complete(text) and guard_narration(text, known) \
-                and guard_peace(text, known):
+                and guard_peace(text, known) and guard_knowledge(text, known):
             meta["used"] = True
             return text, meta
         meta["used"] = False       # Widerspruch/Erfindung -> Vorlage gewinnt

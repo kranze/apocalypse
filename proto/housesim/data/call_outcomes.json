@@ -1,81 +1,326 @@
 {
-  "_comment": "Ergebnisse von Anrufen (#61). Der Sim-Kern waehlt je Ziel die erste passende Regel (Netz, Tag, Uhrzeit) und zieht daraus mit geseedetem RNG einen Ausgang. Zurueckhaltend; KEINE lebende Antwort (kind ist nie 'antwort'). Bedingungen: cellular_min/_max (Mobilfunk 0..1, max exklusiv), day_min/_max (Tag seit Spielbeginn, max exklusiv), stunden [von, bis) (Uhrzeit, 22-6 umlaeuft Mitternacht). Platzhalter {name} = Kontaktname.",
-  "kinds": ["kein_netz", "bandansage", "warteschleife", "abbruch", "freizeichen", "mailbox", "netz_nicht_verfuegbar", "kein_anschluss"],
-  "wahl": {
-    "emergency": "Du wählst den Notruf.",
-    "family": "Du rufst {name} an.",
-    "work": "Du rufst im Büro an.",
-    "friend": "Du rufst einen Freund an.",
-    "neighbour": "Du rufst bei den Nachbarn an.",
-    "number": "Du wählst die Nummer aus der Nachricht.",
-    "unknown": "Du wählst die Nummer."
-  },
-  "ziele": {
-    "emergency": [
-      {"wenn": {"cellular_max": 0.05}, "ausgaenge": [
-        {"id": "kein_netz", "kind": "kein_netz", "gewicht": 1, "minuten": 1, "text": "Kein Netz."}]},
-      {"wenn": {"day_max": 1.0}, "ausgaenge": [
-        {"id": "band_ueberlast", "kind": "bandansage", "gewicht": 50, "minuten": 2, "text": "Eine Bandansage: „Alle Leitungen sind derzeit belegt. Bitte bleiben Sie in der Leitung oder versuchen Sie es später erneut.“"},
-        {"id": "warteschleife", "kind": "warteschleife", "gewicht": 30, "minuten": 5, "text": "Warteschleife. Eine Melodie, dazwischen immer wieder die Ansage, dass alle Leitungen belegt sind. Nach einigen Minuten gibst du auf."},
-        {"id": "abbruch", "kind": "abbruch", "gewicht": 20, "minuten": 1, "text": "Es klickt, dann ist die Verbindung getrennt."}]},
-      {"wenn": {"day_max": 3.0}, "ausgaenge": [
-        {"id": "band_ueberlast", "kind": "bandansage", "gewicht": 25, "minuten": 2, "text": "Eine Bandansage: „Aufgrund des hohen Anrufaufkommens ist eine Verbindung derzeit nicht möglich.“"},
-        {"id": "freizeichen", "kind": "freizeichen", "gewicht": 45, "minuten": 3, "text": "Es tutet. Immer wieder. Niemand hebt ab."},
-        {"id": "netz_nicht_verfuegbar", "kind": "netz_nicht_verfuegbar", "gewicht": 30, "minuten": 1, "text": "„Das Netz ist derzeit nicht verfügbar.“ Dann nichts mehr."}]},
-      {"wenn": {"cellular_max": 0.3}, "ausgaenge": [
-        {"id": "netz_nicht_verfuegbar", "kind": "netz_nicht_verfuegbar", "gewicht": 70, "minuten": 1, "text": "„Das Netz ist derzeit nicht verfügbar.“ Dann nichts mehr."},
-        {"id": "freizeichen", "kind": "freizeichen", "gewicht": 30, "minuten": 4, "text": "Es tutet. Immer wieder. Niemand hebt ab."}]},
-      {"ausgaenge": [
-        {"id": "freizeichen", "kind": "freizeichen", "gewicht": 50, "minuten": 4, "text": "Es tutet. Immer wieder. Niemand hebt ab."},
-        {"id": "netz_nicht_verfuegbar", "kind": "netz_nicht_verfuegbar", "gewicht": 50, "minuten": 1, "text": "„Das Netz ist derzeit nicht verfügbar.“ Dann nichts mehr."}]}
-    ],
-    "family": [
-      {"wenn": {"cellular_max": 0.05}, "ausgaenge": [
-        {"id": "kein_netz", "kind": "kein_netz", "gewicht": 1, "minuten": 1, "text": "Kein Netz."}]},
-      {"wenn": {"day_min": 3.0}, "ausgaenge": [
-        {"id": "klingeln", "kind": "freizeichen", "gewicht": 50, "minuten": 3, "text": "Es klingelt. Und klingelt. Niemand nimmt ab."},
-        {"id": "mailbox", "kind": "mailbox", "gewicht": 25, "minuten": 2, "text": "Mailbox: „Hier ist die Mailbox von {name}. Ich bin gerade nicht erreichbar. Sprich nach dem Signalton.“"},
-        {"id": "mailbox_voll", "kind": "mailbox", "gewicht": 25, "minuten": 1, "text": "Mailbox: „Der Speicher dieser Mailbox ist voll.“"}]},
-      {"wenn": {"stunden": [22, 6]}, "ausgaenge": [
-        {"id": "klingeln", "kind": "freizeichen", "gewicht": 70, "minuten": 3, "text": "Es klingelt. Und klingelt. Niemand nimmt ab."},
-        {"id": "mailbox", "kind": "mailbox", "gewicht": 30, "minuten": 2, "text": "Mailbox: „Hier ist die Mailbox von {name}. Ich bin gerade nicht erreichbar. Sprich nach dem Signalton.“"}]},
-      {"ausgaenge": [
-        {"id": "klingeln", "kind": "freizeichen", "gewicht": 55, "minuten": 3, "text": "Es klingelt. Und klingelt. Niemand nimmt ab."},
-        {"id": "mailbox", "kind": "mailbox", "gewicht": 45, "minuten": 2, "text": "Mailbox: „Hier ist die Mailbox von {name}. Ich bin gerade nicht erreichbar. Sprich nach dem Signalton.“"}]}
-    ],
-    "work": [
-      {"wenn": {"cellular_max": 0.05}, "ausgaenge": [
-        {"id": "kein_netz", "kind": "kein_netz", "gewicht": 1, "minuten": 1, "text": "Kein Netz."}]},
-      {"ausgaenge": [
-        {"id": "klingeln", "kind": "freizeichen", "gewicht": 50, "minuten": 3, "text": "Es klingelt im Büro. Niemand nimmt ab."},
-        {"id": "mailbox", "kind": "mailbox", "gewicht": 50, "minuten": 2, "text": "Mailbox: „Unser Büro ist derzeit nicht besetzt. Bitte hinterlassen Sie eine Nachricht.“"}]}
-    ],
-    "friend": [
-      {"wenn": {"cellular_max": 0.05}, "ausgaenge": [
-        {"id": "kein_netz", "kind": "kein_netz", "gewicht": 1, "minuten": 1, "text": "Kein Netz."}]},
-      {"ausgaenge": [
-        {"id": "klingeln", "kind": "freizeichen", "gewicht": 55, "minuten": 3, "text": "Es klingelt. Und klingelt. Niemand nimmt ab."},
-        {"id": "mailbox", "kind": "mailbox", "gewicht": 45, "minuten": 2, "text": "Mailbox: „Der gewünschte Teilnehmer ist zurzeit nicht erreichbar.“"}]}
-    ],
-    "neighbour": [
-      {"wenn": {"cellular_max": 0.05}, "ausgaenge": [
-        {"id": "kein_netz", "kind": "kein_netz", "gewicht": 1, "minuten": 1, "text": "Kein Netz."}]},
-      {"ausgaenge": [
-        {"id": "klingeln", "kind": "freizeichen", "gewicht": 60, "minuten": 3, "text": "Es klingelt. Niemand nimmt ab."},
-        {"id": "mailbox", "kind": "mailbox", "gewicht": 40, "minuten": 2, "text": "Mailbox: „Der gewünschte Teilnehmer ist zurzeit nicht erreichbar.“"}]}
-    ],
-    "number": [
-      {"wenn": {"cellular_max": 0.05}, "ausgaenge": [
-        {"id": "kein_netz", "kind": "kein_netz", "gewicht": 1, "minuten": 1, "text": "Kein Netz."}]},
-      {"ausgaenge": [
-        {"id": "klingeln", "kind": "freizeichen", "gewicht": 60, "minuten": 3, "text": "Es klingelt. Und klingelt. Niemand nimmt ab."},
-        {"id": "mailbox", "kind": "mailbox", "gewicht": 40, "minuten": 2, "text": "Mailbox: „Der gewünschte Teilnehmer ist zurzeit nicht erreichbar.“"}]}
-    ],
-    "unknown": [
-      {"wenn": {"cellular_max": 0.05}, "ausgaenge": [
-        {"id": "kein_netz", "kind": "kein_netz", "gewicht": 1, "minuten": 1, "text": "Kein Netz."}]},
-      {"ausgaenge": [
-        {"id": "kein_anschluss", "kind": "kein_anschluss", "gewicht": 1, "minuten": 1, "text": "„Kein Anschluss unter dieser Nummer.“"}]}
+ "_comment": "Ergebnisse von Anrufen (#61/#64). Das Netz ist leer statt ueberlastet: es klingelt ins Leere, niemand nimmt ab, keine Warteschleifen oder Besetztansagen. Der Sim-Kern waehlt je Ziel die erste passende Regel (Netz, Tag, Uhrzeit) und zieht einen Ausgang mit geseedetem RNG. KEINE lebende Antwort (kind ist nie 'antwort'). Bedingungen: cellular_min/_max, day_min/_max, stunden [von,bis). Platzhalter {name}.",
+ "kinds": [
+  "kein_netz",
+  "abbruch",
+  "freizeichen",
+  "mailbox",
+  "netz_nicht_verfuegbar",
+  "kein_anschluss"
+ ],
+ "wahl": {
+  "emergency": "Du wählst den Notruf.",
+  "family": "Du rufst {name} an.",
+  "work": "Du rufst im Büro an.",
+  "friend": "Du rufst einen Freund an.",
+  "neighbour": "Du rufst bei den Nachbarn an.",
+  "number": "Du wählst die Nummer aus der Nachricht.",
+  "unknown": "Du wählst die Nummer."
+ },
+ "ziele": {
+  "emergency": [
+   {
+    "wenn": {
+     "cellular_max": 0.05
+    },
+    "ausgaenge": [
+     {
+      "id": "kein_netz",
+      "kind": "kein_netz",
+      "gewicht": 1,
+      "minuten": 1,
+      "text": "Kein Netz."
+     }
     ]
-  }
+   },
+   {
+    "wenn": {
+     "cellular_max": 0.3
+    },
+    "ausgaenge": [
+     {
+      "id": "netz_nicht_verfuegbar",
+      "kind": "netz_nicht_verfuegbar",
+      "gewicht": 60,
+      "minuten": 1,
+      "text": "„Das Netz ist derzeit nicht verfügbar.“ Dann nichts mehr."
+     },
+     {
+      "id": "freizeichen",
+      "kind": "freizeichen",
+      "gewicht": 40,
+      "minuten": 3,
+      "text": "Es klingelt ins Leere. Immer wieder. Niemand hebt ab."
+     }
+    ]
+   },
+   {
+    "ausgaenge": [
+     {
+      "id": "freizeichen",
+      "kind": "freizeichen",
+      "gewicht": 70,
+      "minuten": 3,
+      "text": "Es klingelt in der Notrufzentrale. Niemand hebt ab. Du lässt es lange klingeln."
+     },
+     {
+      "id": "abbruch",
+      "kind": "abbruch",
+      "gewicht": 30,
+      "minuten": 2,
+      "text": "Nach langem Klingeln bricht die Verbindung ab. Kein Besetztzeichen, keine Ansage, nur Stille."
+     }
+    ]
+   }
+  ],
+  "family": [
+   {
+    "wenn": {
+     "cellular_max": 0.05
+    },
+    "ausgaenge": [
+     {
+      "id": "kein_netz",
+      "kind": "kein_netz",
+      "gewicht": 1,
+      "minuten": 1,
+      "text": "Kein Netz."
+     }
+    ]
+   },
+   {
+    "wenn": {
+     "day_min": 3.0
+    },
+    "ausgaenge": [
+     {
+      "id": "klingeln",
+      "kind": "freizeichen",
+      "gewicht": 50,
+      "minuten": 3,
+      "text": "Es klingelt. Und klingelt. Niemand nimmt ab."
+     },
+     {
+      "id": "mailbox",
+      "kind": "mailbox",
+      "gewicht": 25,
+      "minuten": 2,
+      "text": "Mailbox: „Hier ist die Mailbox von {name}. Ich bin gerade nicht erreichbar. Sprich nach dem Signalton.“"
+     },
+     {
+      "id": "mailbox_voll",
+      "kind": "mailbox",
+      "gewicht": 25,
+      "minuten": 1,
+      "text": "Mailbox: „Der Speicher dieser Mailbox ist voll.“"
+     }
+    ]
+   },
+   {
+    "wenn": {
+     "stunden": [
+      22,
+      6
+     ]
+    },
+    "ausgaenge": [
+     {
+      "id": "klingeln",
+      "kind": "freizeichen",
+      "gewicht": 70,
+      "minuten": 3,
+      "text": "Es klingelt. Und klingelt. Niemand nimmt ab."
+     },
+     {
+      "id": "mailbox",
+      "kind": "mailbox",
+      "gewicht": 30,
+      "minuten": 2,
+      "text": "Mailbox: „Hier ist die Mailbox von {name}. Ich bin gerade nicht erreichbar. Sprich nach dem Signalton.“"
+     }
+    ]
+   },
+   {
+    "ausgaenge": [
+     {
+      "id": "klingeln",
+      "kind": "freizeichen",
+      "gewicht": 55,
+      "minuten": 3,
+      "text": "Es klingelt. Und klingelt. Niemand nimmt ab."
+     },
+     {
+      "id": "mailbox",
+      "kind": "mailbox",
+      "gewicht": 45,
+      "minuten": 2,
+      "text": "Mailbox: „Hier ist die Mailbox von {name}. Ich bin gerade nicht erreichbar. Sprich nach dem Signalton.“"
+     }
+    ]
+   }
+  ],
+  "work": [
+   {
+    "wenn": {
+     "cellular_max": 0.05
+    },
+    "ausgaenge": [
+     {
+      "id": "kein_netz",
+      "kind": "kein_netz",
+      "gewicht": 1,
+      "minuten": 1,
+      "text": "Kein Netz."
+     }
+    ]
+   },
+   {
+    "ausgaenge": [
+     {
+      "id": "klingeln",
+      "kind": "freizeichen",
+      "gewicht": 50,
+      "minuten": 3,
+      "text": "Es klingelt im Büro. Niemand nimmt ab."
+     },
+     {
+      "id": "mailbox",
+      "kind": "mailbox",
+      "gewicht": 50,
+      "minuten": 2,
+      "text": "Mailbox: „Unser Büro ist derzeit nicht besetzt. Bitte hinterlassen Sie eine Nachricht.“"
+     }
+    ]
+   }
+  ],
+  "friend": [
+   {
+    "wenn": {
+     "cellular_max": 0.05
+    },
+    "ausgaenge": [
+     {
+      "id": "kein_netz",
+      "kind": "kein_netz",
+      "gewicht": 1,
+      "minuten": 1,
+      "text": "Kein Netz."
+     }
+    ]
+   },
+   {
+    "ausgaenge": [
+     {
+      "id": "klingeln",
+      "kind": "freizeichen",
+      "gewicht": 55,
+      "minuten": 3,
+      "text": "Es klingelt. Und klingelt. Niemand nimmt ab."
+     },
+     {
+      "id": "mailbox",
+      "kind": "mailbox",
+      "gewicht": 45,
+      "minuten": 2,
+      "text": "Mailbox: „Der gewünschte Teilnehmer ist zurzeit nicht erreichbar.“"
+     }
+    ]
+   }
+  ],
+  "neighbour": [
+   {
+    "wenn": {
+     "cellular_max": 0.05
+    },
+    "ausgaenge": [
+     {
+      "id": "kein_netz",
+      "kind": "kein_netz",
+      "gewicht": 1,
+      "minuten": 1,
+      "text": "Kein Netz."
+     }
+    ]
+   },
+   {
+    "ausgaenge": [
+     {
+      "id": "klingeln",
+      "kind": "freizeichen",
+      "gewicht": 60,
+      "minuten": 3,
+      "text": "Es klingelt. Niemand nimmt ab."
+     },
+     {
+      "id": "mailbox",
+      "kind": "mailbox",
+      "gewicht": 40,
+      "minuten": 2,
+      "text": "Mailbox: „Der gewünschte Teilnehmer ist zurzeit nicht erreichbar.“"
+     }
+    ]
+   }
+  ],
+  "number": [
+   {
+    "wenn": {
+     "cellular_max": 0.05
+    },
+    "ausgaenge": [
+     {
+      "id": "kein_netz",
+      "kind": "kein_netz",
+      "gewicht": 1,
+      "minuten": 1,
+      "text": "Kein Netz."
+     }
+    ]
+   },
+   {
+    "ausgaenge": [
+     {
+      "id": "klingeln",
+      "kind": "freizeichen",
+      "gewicht": 60,
+      "minuten": 3,
+      "text": "Es klingelt. Und klingelt. Niemand nimmt ab."
+     },
+     {
+      "id": "mailbox",
+      "kind": "mailbox",
+      "gewicht": 40,
+      "minuten": 2,
+      "text": "Mailbox: „Der gewünschte Teilnehmer ist zurzeit nicht erreichbar.“"
+     }
+    ]
+   }
+  ],
+  "unknown": [
+   {
+    "wenn": {
+     "cellular_max": 0.05
+    },
+    "ausgaenge": [
+     {
+      "id": "kein_netz",
+      "kind": "kein_netz",
+      "gewicht": 1,
+      "minuten": 1,
+      "text": "Kein Netz."
+     }
+    ]
+   },
+   {
+    "ausgaenge": [
+     {
+      "id": "kein_anschluss",
+      "kind": "kein_anschluss",
+      "gewicht": 1,
+      "minuten": 1,
+      "text": "„Kein Anschluss unter dieser Nummer.“"
+     }
+    ]
+   }
+  ]
+ }
 }

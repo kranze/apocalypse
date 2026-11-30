@@ -14,7 +14,7 @@ from proto.housesim.replay import replay
 from proto.housesim.sim import DAY, Sim, get_world
 
 SEED = 42
-KINDS = {"kein_netz", "bandansage", "warteschleife", "abbruch", "freizeichen", "mailbox",
+KINDS = {"kein_netz", "abbruch", "freizeichen", "mailbox",
          "netz_nicht_verfuegbar", "kein_anschluss"}
 
 
@@ -99,7 +99,7 @@ def test_emergency_day0_with_network_costs_time_and_battery(sim, reg):
     assert res.status == "executed"
     text = facts(res)
     assert "Du wählst den Notruf." in text
-    assert any(w in text for w in ("Bandansage", "Warteschleife", "Verbindung getrennt"))
+    assert "klingelt" in text and not any(w in text for w in ("Bandansage", "Warteschleife", "belegt"))
     assert 1 <= sim.t - t0 <= 5
     assert sim.devices["phone"]["battery"] < b0
     assert sim.calls[0][1] == "emergency"
@@ -123,9 +123,10 @@ def test_emergency_degrades_with_the_timeline():
             d, _ = SRC.fetch(s, "call", "emergency")
             ks.add(d["kind"])
         kinds[day] = ks
-    assert kinds[0.3] <= {"bandansage", "warteschleife", "abbruch"}
-    assert kinds[2.0] <= {"bandansage", "freizeichen", "netz_nicht_verfuegbar"}
-    assert kinds[4.0] <= {"freizeichen", "netz_nicht_verfuegbar"}
+    # Netz leer statt ueberlastet: es klingelt ins Leere, nie Besetzt-/Warteschleifen-Ansagen
+    assert kinds[0.3] <= {"freizeichen", "abbruch"}
+    assert kinds[2.0] <= {"freizeichen", "abbruch"}
+    assert kinds[4.0] <= {"freizeichen", "abbruch", "netz_nicht_verfuegbar"}
     assert kinds[5.5] == {"kein_netz"}
 
 

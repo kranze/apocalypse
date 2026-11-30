@@ -226,3 +226,19 @@ Ehrlich gelesen (Vergleich mit der Tabelle nach #62):
 - Kosten dieser Änderungen für den Spieler, nicht für die Bots: automatische Voraussetzungen
   (hingehen, durchsuchen, Schlüssel holen) und atomare Ketten gibt es nur im Text-Client
   (`execute.py`), nicht im Bot-Weg.
+
+## Nachtrag: Überlebende im Netz (Issue #64)
+
+Neue Zustandsfelder im Sim-Kern (`my_posts`, `my_answers`, `social_seen`, `reads`) und die Methoden
+`post_social`/`reply_social`; alle Antworten und Bitten sind reine Funktionen von Seed und
+Spieler-Handlungen (`survivors.simulate`). **Die Simulationsbalance ist unberührt** (keine Änderung
+an Bedürfnissen, Verfall, Loot, Wegen, Zufallsströmen; die neuen Aktionen nutzen nur das Handy und
+Zeit, die Bots rufen sie nicht auf). Die Bot-Tabelle wurde deshalb **nicht** neu gerechnet; die
+Tabelle nach #63 gilt unverändert. Details: `docs/ACTION_FRAMEWORK.md` §10.
+
+Nachtrag zu #64 (neue Prämisse): Alle starben nahezu gleichzeitig nachts; die Welt-Bibel ist
+verbindlich. Das Netz-Proto enthält keine Vorab-Krise mehr (Daten und Notruf umgeschrieben), die
+Überlebenden folgen einem Dichtemodell (Poisson je Entfernungsring, ~1 von 81.000, nur Regional-/
+überregionale Kanäle mit Entfernung, höchstens 2 offene Bitten). Auch das ändert **keine**
+Simulationsbalance (Bots unberührt, Tabelle nach #63 gilt weiter). Details: ACTION_FRAMEWORK §10.
+

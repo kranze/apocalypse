@@ -174,12 +174,14 @@ def _check_params(decl):
             allowed |= {"affordance"}
             if "affordance" in p and p["affordance"] not in AFFORDANCES:
                 why.append(f"params.{name}: affordance unbekannt")
+        elif t == "message":
+            allowed |= {"optional"}
         elif t == "object":
             allowed |= {"klasse"}
             if p.get("klasse") not in FX.OBJ_CLASSES:
                 why.append(f"params.{name}: klasse muss door/corpse/window sein")
         else:
-            why.append(f"params.{name}: typ muss int|num|enum|item|object sein")
+            why.append(f"params.{name}: typ muss int|num|enum|item|object|message sein")
             continue
         if set(p) - allowed:
             why.append(f"params.{name}: unbekannte Felder {sorted(set(p) - allowed)}")
@@ -320,6 +322,17 @@ def _bind(sim, d, args):
             if aff and not IT.info(v).get(aff):
                 return None, f"Parameter {name}: {de(v)} taugt dafuer nicht"
             bound[name] = v
+        elif t == "message":
+            from . import survivors as SURV
+            if v is None:
+                if p.get("optional"):
+                    bound[name] = None
+                    continue
+                return None, f"Parameter {name}: es fehlt der Text der Nachricht"
+            m, why = SURV.normalize_message(v)
+            if m is None:
+                return None, f"Parameter {name}: " + "; ".join(why)
+            bound[name] = m
         elif t == "object":
             cands = sim.objects_here(p["klasse"])
             if v is None:
@@ -344,7 +357,9 @@ def _res(value, bound):
 
 
 def _resolve(params, bound):
-    return {k: _res(v, bound) for k, v in params.items()}
+    """Verweise aufloesen; ein nicht gesetzter optionaler Parameter (None) entfaellt."""
+    return {k: _res(v, bound) for k, v in params.items()
+            if not (FX.is_ref(v) and bound.get(v[1:], 0) is None)}
 
 
 def _cond_fail(c, sim, bound):

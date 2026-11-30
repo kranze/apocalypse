@@ -1,0 +1,63 @@
+{
+  "id": "reply_social",
+  "name": "Einem Überlebenden antworten",
+  "beschreibung": "Einem gelesenen Überlebenden antworten (ziel s1..s9, i1..i3 aus social-Kontakten). antwort = zusagen|auskunft|ablehnen|nachricht; nachricht = Wortlaut des Spielers.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "ziel": {
+      "typ": "enum",
+      "werte": [
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7",
+        "s8",
+        "s9",
+        "i1",
+        "i2",
+        "i3"
+      ],
+      "default": "s1"
+    },
+    "antwort": {
+      "typ": "enum",
+      "werte": [
+        "zusagen",
+        "auskunft",
+        "ablehnen",
+        "nachricht"
+      ],
+      "default": "nachricht"
+    },
+    "nachricht": {
+      "typ": "message",
+      "optional": true
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "hat_item",
+      "item": "phone"
+    },
+    {
+      "art": "ressource",
+      "ressource": "phone_battery",
+      "min": 0.02
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "reply",
+      "params": {
+        "to": "$ziel",
+        "answer": "$antwort",
+        "message": "$nachricht"
+      }
+    }
+  ],
+  "erzaehlung": "Du tippst eine Antwort ins Handy."
+}

@@ -1,0 +1,32 @@
+{
+  "id": "post_social",
+  "name": "Im Forum schreiben",
+  "beschreibung": "Eine Nachricht des Spielers posten (Wortlaut, auf Wunsch übersetzt) in Kanäle: nachbarschaft|regional|ueberregional|international oder alle. nachricht = text + Merkmale (Sprache, Kanäle, Ort, Hilfe, Treffen, Gruppe, Ton).",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "nachricht": {
+      "typ": "message"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "hat_item",
+      "item": "phone"
+    },
+    {
+      "art": "ressource",
+      "ressource": "phone_battery",
+      "min": 0.02
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "post",
+      "params": {
+        "message": "$nachricht"
+      }
+    }
+  ],
+  "erzaehlung": "Du öffnest das Forum auf dem Handy."
+}
