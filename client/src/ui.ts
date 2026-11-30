@@ -1,0 +1,165 @@
+// Spiel-Oberflaeche (HTML-Overlay): Erzaehl-Protokoll, Freitext-Eingabe, Statusleiste, Hinweise.
+import type { GameEvent, Labelled, State } from './api';
+import './ui.css';
+
+export interface UiHandlers {
+  onSubmit(text: string): void;
+  onFocus(focused: boolean): void;
+  onNewGame(): void;
+  onInventory(): void;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+export class GameUI {
+  readonly root = el('div', 'ui-root hidden');
+  private bar = el('div', 'statusbar');
+  private log = el('div', 'log');
+  private input = el('input');
+  private send = el('button', 'btn primary', 'Los');
+  private toasts = el('div', 'toasts');
+  private waitEl: HTMLElement | null = null;
+
+  constructor(private h: UiHandlers) {
+    const side = el('div', 'side');
+    side.append(el('h2', undefined, 'Protokoll'), this.log);
+    const form = el('form', 'act');
+    this.input.type = 'text';
+    this.input.placeholder = 'Was tust du?';
+    this.input.autocomplete = 'off';
+    this.input.maxLength = 400;
+    form.append(this.input, this.send);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const t = this.input.value.trim();
+      if (!t || this.input.disabled) return;
+      this.input.value = '';
+      this.h.onSubmit(t);
+    });
+    this.input.addEventListener('focus', () => this.h.onFocus(true));
+    this.input.addEventListener('blur', () => this.h.onFocus(false));
+    // Tasten im Eingabefeld gehoeren dem Feld (WASD/H/G/P duerfen nichts ausloesen)
+    for (const t of ['keydown', 'keyup'] as const) this.input.addEventListener(t, (e) => e.stopPropagation());
+    this.input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') this.input.blur();
+    });
+    side.append(form);
+    this.root.append(this.bar, this.toasts, side);
+    document.body.append(this.root);
+    // Statusleiste bricht um; Spielfläche und Hinweise folgen ihrer tatsächlichen Höhe
+    new ResizeObserver(() => {
+      const h = Math.ceil(this.bar.getBoundingClientRect().height);
+      if (h && `${h}px` !== document.documentElement.style.getPropertyValue('--bar-h')) {
+        document.documentElement.style.setProperty('--bar-h', `${h}px`);
+        window.dispatchEvent(new Event('resize'));
+      }
+    }).observe(this.bar);
+  }
+
+  show(): void {
+    this.root.classList.remove('hidden');
+    document.body.classList.add('playing');
+    window.dispatchEvent(new Event('resize')); // Phaser (RESIZE) an die neue Flaeche anpassen
+  }
+
+  hide(): void {
+    this.root.classList.add('hidden');
+    document.body.classList.remove('playing');
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  clear(): void {
+    this.log.replaceChildren();
+    this.toasts.replaceChildren();
+  }
+
+  focusInput(): void {
+    this.input.focus();
+  }
+
+  /** Freitext-Zeile vorbelegen (z. B. "Kühlschrank: ") und fokussieren, Cursor ans Ende. */
+  prefill(text: string): void {
+    this.input.value = text;
+    this.input.focus();
+    this.input.setSelectionRange(text.length, text.length);
+  }
+
+  private append(cls: string, text: string): HTMLElement {
+    const p = el('p', cls, text);
+    this.waitEl ? this.log.insertBefore(p, this.waitEl) : this.log.append(p);
+    this.log.scrollTop = this.log.scrollHeight;
+    return p;
+  }
+
+  narrate(text: string): void {
+    for (const para of text.split(/\n{2,}/)) if (para.trim()) this.append('narr', para.trim());
+  }
+  you(text: string): void {
+    this.append('you', text);
+  }
+  system(text: string): void {
+    this.append('sys', text);
+  }
+  /** Ereignis: Protokollzeile + kurzer Hinweis oben. */
+  event(e: GameEvent): void {
+    if (e.kind !== 'discovery') this.append(`ev ${e.kind}`, e.text); // Entdeckungen stehen schon in der Erzählung
+    const t = el('div', `toast ${e.kind}`, e.text);
+    this.toasts.append(t);
+    window.setTimeout(() => (t.style.opacity = '0'), 4500);
+    window.setTimeout(() => t.remove(), 5100);
+    while (this.toasts.children.length > 4) this.toasts.firstElementChild?.remove();
+  }
+
+  /** Ladeanzeige: Eingabe gesperrt, solange der Server antwortet. */
+  busy(on: boolean): void {
+    this.input.disabled = on;
+    this.send.disabled = on;
+    this.waitEl?.remove();
+    this.waitEl = null;
+    if (on) {
+      const w = el('p', 'wait');
+      w.append('Einen Moment', el('span', undefined, '.'), el('span', undefined, '.'), el('span', undefined, '.'));
+      this.log.append(w);
+      this.waitEl = w;
+      this.log.scrollTop = this.log.scrollHeight;
+    } else if (document.body.classList.contains('playing')) this.input.focus();
+  }
+
+  setState(s: State): void {
+    const st = s.status;
+    const chip = (label: string, v: string, cls = '') => {
+      const c = el('span', `chip ${cls}`);
+      c.append(el('b', undefined, label), v);
+      return c;
+    };
+    // Alle Statuswerte: 0..1, 1 = bestmöglich (satt, ausgeruht, gesund, gefasst)
+    const level = (l: string, x: Labelled) => chip(l, x.label, x.value < 0.2 ? 'bad' : x.value < 0.4 ? 'warn' : '');
+    const time = el('span', 'time', `Tag ${s.time.day + 1}, ${s.time.clock}`);
+    const nodes: HTMLElement[] = [
+      time,
+      chip('Ort', s.player.node_name),
+      level('Hunger', st.hunger),
+      level('Durst', st.thirst),
+      level('Müde', st.fatigue),
+      level('Stimmung', st.mood),
+      level('Gesundheit', st.health),
+    ];
+    if (st.illness) nodes.push(chip('Krank', st.illness, 'bad'));
+    nodes.push(
+      chip('Last', `${st.load_kg.toFixed(1)}/${st.capacity_kg.toFixed(0)} kg`, st.load_kg > st.capacity_kg * 0.9 ? 'warn' : ''),
+      chip('Strom', st.power ? 'ja' : 'aus', st.power ? 'good' : 'warn'),
+      chip('Wasser', st.water ? 'ja' : 'aus', st.water ? 'good' : 'warn'),
+    );
+    const grow = el('span', 'grow');
+    const ib = el('button', 'btn inv', 'Inventar (I)');
+    ib.addEventListener('click', () => this.h.onInventory());
+    const nb = el('button', 'btn', 'Neues Spiel');
+    nb.addEventListener('click', () => this.h.onNewGame());
+    this.bar.replaceChildren(...nodes, grow, ib, nb);
+  }
+}

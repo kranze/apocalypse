@@ -37,3 +37,23 @@ als lazy gerenderte Chunk-Texturen mit 3 LOD-Stufen, `src/props.ts` Objekte, Sch
 Daecher, `src/nav.ts` Begehbarkeit/A*/Kollision (Port von `proto/worldgen/nav.py`), `src/world.ts` JSON-Modell + Raster-Lookups, `src/assets.ts` Asset-Index.
 Bekannte Grenzen: Objekte werden nur gedreht, wenn Footprint-/Sprite-Format abweichen
 (Blickrichtung ist im Generator nicht abgelegt); autotile-Assets werden wie Texturen behandelt.
+
+## Spielbarer Client (Issue #72)
+Vertrag: `docs/CLIENT_API.md`. Server und Client starten:
+```
+python -m proto.housesim.server --port 8160 --backend stub     # im Repo-Root (Server: Issue #71)
+cd client && npm run dev                                       # http://127.0.0.1:5173, /api -> :8160 (Vite-Proxy)
+```
+Ablauf: Charaktererstellung (Overlay) -> Spiel (Protokoll + Freitext rechts, Statusleiste oben). Klick-Laufen meldet
+bei Raumwechsel bzw. Ankunft `POST /api/move`; bei `ok:false` springt die Figur auf `state.player.tile` zurueck.
+Vom Sim-Kern per Freitext bewegte Figuren laufen mit der Wegfindung zu `state.player.tile`.
+Leichen/Tiere: Sprites `corpse_*`, `pet_*` (`mapping.extra.state_sprites` bzw. Manifest-Name), sonst Platzhalter.
+Ohne Server: Kartenansicht mit Hinweis. `?mock=1` (z. B. `http://127.0.0.1:5173/?mock=1`) nutzt `src/mock.ts`
+statt des Servers (Testtext: "Ich gehe in die Kueche", "Bello komm her"; Wohnzimmer betreten entdeckt eine
+Leiche, das Bad ist verschlossen). Neue Dateien: `api.ts`, `mock.ts`, `creation.ts`, `ui.ts`/`ui.css`, `entities.ts`.
+
+## Klickbare Objekte und Inventar (#73)
+Objekte (Behälter, Türen, Leichen, Tiere, Wasserhahn) sind anklickbar: Hover hebt sie hervor, Klick öffnet ein Menü mit
+den Optionen des Sim-Kerns (`src/interact.ts`, Server: `docs/CLIENT_API.md` „Interaktion“). Inventar: Taste I bzw. Knopf in
+der Statusleiste; Gegenstand anklicken = „Benutzen mit …“. Für Tests parallel zum Spiel:
+`API_TARGET=http://127.0.0.1:8161 VITE_PORT=5174 npm run dev` (Launch-Einträge `sim-server-test`, `client-test`).

@@ -13,7 +13,7 @@ export interface Mapping {
   ground?: Record<string, string>;
   struct?: Record<string, string>;
   objects?: Record<string, string>;
-  extra?: { objects_variants?: Record<string, string[]> };
+  extra?: { objects_variants?: Record<string, string[]>; state_sprites?: Record<string, string> };
   figures?: Record<string, string[]>; // z. B. player: [Stand, Gehen]
 }
 export interface AssetRef {
@@ -36,6 +36,7 @@ const DEV_OBJECTS: Record<string, string> = {
   car: 'auto',
 };
 const DEV_PLAYER = 'figur_a';
+const STATE_KEYS = ['corpse_covered', 'corpse_fresh', 'corpse_decayed', 'corpse_skeleton', 'pet_dog', 'pet_cat', 'pet_cage'];
 
 async function fetchJson<T>(url: string): Promise<T | null> {
   try {
@@ -64,6 +65,8 @@ export class AssetIndex {
   objects = new Map<string, AssetRef>();
   /** Varianten pro Objekt-Typ (z. B. Autofarben); Auswahl stabil ueber die Objekt-ID. */
   objectVariants = new Map<string, AssetRef[]>();
+  /** Zustands-Sprites (corpse_*, pet_*) aus mapping.extra.state_sprites bzw. direkt per Manifest-Name. */
+  stateSprites = new Map<string, AssetRef>();
   player: AssetRef | null = null;
   playerWalk: AssetRef | null = null; // Schrittbild (zweites Bild von mapping.figures.player)
   roof: AssetRef | null = null;
@@ -73,6 +76,7 @@ export class AssetIndex {
     const m = new Map<string, AssetRef>();
     for (const g of [this.ground, this.struct, this.objects]) for (const a of g.values()) m.set(a.key, a);
     for (const vs of this.objectVariants.values()) for (const a of vs) m.set(a.key, a);
+    for (const a of this.stateSprites.values()) m.set(a.key, a);
     if (this.player) m.set(this.player.key, this.player);
     if (this.playerWalk) m.set(this.playerWalk.key, this.playerWalk);
     if (this.roof) m.set(this.roof.key, this.roof);
@@ -93,6 +97,7 @@ export class AssetIndex {
       if (left.length) this.objectVariants.set(k, left);
       else this.objectVariants.delete(k);
     }
+    for (const [k, a] of this.stateSprites) if (keys.has(a.key)) this.stateSprites.delete(k);
     if (this.player && keys.has(this.player.key)) this.player = null;
     if (this.playerWalk && keys.has(this.playerWalk.key)) this.playerWalk = null;
     if (this.roof && keys.has(this.roof.key)) this.roof = null;
@@ -139,6 +144,10 @@ export async function loadAssetIndex(): Promise<AssetIndex> {
   idx.player = firstOf(...pf.slice(0, 1), 'figur_spieler', 'player', 'figur_a', 'figure');
   idx.playerWalk = firstOf(...pf.slice(1, 2), 'figur_spieler_geh');
   idx.roof = firstOf('roof', 'dach');
+  for (const k of STATE_KEYS) {
+    const r = firstOf(mapping?.extra?.state_sprites?.[k] ?? k);
+    if (r) idx.stateSprites.set(k, r);
+  }
 
   // Dev-Fallback fuer fehlende Objekt-Sprites und Figur
   let dev = 0;
