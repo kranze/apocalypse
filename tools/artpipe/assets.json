@@ -322,6 +322,48 @@
   "height_m": 4.2,
   "keep_aspect": true
  },
+ "corpse_covered": {
+  "kind": "sprite",
+  "width_m": 0.6,
+  "height_m": 1.8,
+  "keep_aspect": true
+ },
+ "corpse_fresh": {
+  "kind": "sprite",
+  "width_m": 0.6,
+  "height_m": 1.8,
+  "keep_aspect": true
+ },
+ "corpse_decayed": {
+  "kind": "sprite",
+  "width_m": 0.6,
+  "height_m": 1.8,
+  "keep_aspect": true
+ },
+ "corpse_skeleton": {
+  "kind": "sprite",
+  "width_m": 0.6,
+  "height_m": 1.8,
+  "keep_aspect": true
+ },
+ "pet_dog": {
+  "kind": "sprite",
+  "width_m": 0.35,
+  "height_m": 0.9,
+  "keep_aspect": true
+ },
+ "pet_cat": {
+  "kind": "sprite",
+  "width_m": 0.25,
+  "height_m": 0.6,
+  "keep_aspect": true
+ },
+ "pet_cage": {
+  "kind": "sprite",
+  "width_m": 0.8,
+  "height_m": 0.45,
+  "keep_aspect": true
+ },
  "figur_spieler": {
   "kind": "sprite",
   "width_m": 0.5,

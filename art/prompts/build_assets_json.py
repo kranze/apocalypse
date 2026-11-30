@@ -16,6 +16,9 @@ TARGET = Path(__file__).resolve().parents[2] / "tools/artpipe/assets.json"
 REUSE = {
     "bed_double": (1.6, 2.0), "sofa": (2.0, 0.9), "fridge": (0.6, 0.6),
     "wardrobe": (1.5, 0.6), "car_orange": (1.8, 4.2),
+    # Runde 5: Leichen und Haustiere (make_state_refs.py, Kopf oben)
+    "corpse_covered": (0.6, 1.8), "corpse_fresh": (0.6, 1.8), "corpse_decayed": (0.6, 1.8),
+    "corpse_skeleton": (0.6, 1.8), "pet_dog": (0.35, 0.9), "pet_cat": (0.25, 0.6), "pet_cage": (0.8, 0.45),
 }
 FIGURES = ["figur_spieler", "figur_spieler_geh", "figur_gefaehrte", "figur_gefaehrte_geh", "figur_ueberlebender"]
 KEEP_ASPECT_FILE = Path(__file__).with_name("keep_aspect.json")  # Liste von Namen, per Hand nach Pipeline-Bericht

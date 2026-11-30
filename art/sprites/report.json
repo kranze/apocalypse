@@ -1488,5 +1488,165 @@
   "touches_border": false,
   "warnings": [],
   "file": "workbench.jpg"
+ },
+ {
+  "name": "corpse_covered",
+  "kind": "sprite",
+  "key_color": "#DE04DE",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   77,
+   211
+  ],
+  "target_px": [
+   77,
+   230
+  ],
+  "aspect_dev_pct": 8.9,
+  "fringe_score": 0.0,
+  "transparent_share": 0.043,
+  "touches_border": false,
+  "warnings": [],
+  "file": "corpse_covered.jpg"
+ },
+ {
+  "name": "corpse_decayed",
+  "kind": "sprite",
+  "key_color": "#DE02DB",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   77,
+   151
+  ],
+  "target_px": [
+   77,
+   230
+  ],
+  "aspect_dev_pct": 52.0,
+  "fringe_score": 0.0,
+  "transparent_share": 0.2476,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 52.0% > 15%"
+  ],
+  "file": "corpse_decayed.jpg"
+ },
+ {
+  "name": "corpse_fresh",
+  "kind": "sprite",
+  "key_color": "#DF05D6",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   77,
+   219
+  ],
+  "target_px": [
+   77,
+   230
+  ],
+  "aspect_dev_pct": 4.9,
+  "fringe_score": 0.0,
+  "transparent_share": 0.3198,
+  "touches_border": false,
+  "warnings": [],
+  "file": "corpse_fresh.jpg"
+ },
+ {
+  "name": "corpse_skeleton",
+  "kind": "sprite",
+  "key_color": "#DD02DD",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   77,
+   201
+  ],
+  "target_px": [
+   77,
+   230
+  ],
+  "aspect_dev_pct": 14.2,
+  "fringe_score": 0.003,
+  "transparent_share": 0.3105,
+  "touches_border": false,
+  "warnings": [],
+  "file": "corpse_skeleton.jpg"
+ },
+ {
+  "name": "pet_cage",
+  "kind": "sprite",
+  "key_color": "#DD02E0",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   102,
+   57
+  ],
+  "target_px": [
+   102,
+   58
+  ],
+  "aspect_dev_pct": 2.1,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0,
+  "touches_border": false,
+  "warnings": [],
+  "file": "pet_cage.jpg"
+ },
+ {
+  "name": "pet_cat",
+  "kind": "sprite",
+  "key_color": "#DD05E1",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   23,
+   77
+  ],
+  "target_px": [
+   32,
+   77
+  ],
+  "aspect_dev_pct": 26.8,
+  "fringe_score": 0.0,
+  "transparent_share": 0.2434,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 26.8% > 15%"
+  ],
+  "file": "pet_cat.jpg"
+ },
+ {
+  "name": "pet_dog",
+  "kind": "sprite",
+  "key_color": "#DD03E0",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   33,
+   115
+  ],
+  "target_px": [
+   45,
+   115
+  ],
+  "aspect_dev_pct": 26.3,
+  "fringe_score": 0.0,
+  "transparent_share": 0.2964,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 26.3% > 15%"
+  ],
+  "file": "pet_dog.jpg"
  }
 ]

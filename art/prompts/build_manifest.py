@@ -66,6 +66,9 @@ mapping = {
         "figures": {"player": ["figur_spieler", "figur_spieler_geh"],
                     "companion": ["figur_gefaehrte", "figur_gefaehrte_geh"], "survivor": ["figur_ueberlebender"]},
         "props": ["trash_bin"],
+        "state_sprites": {"corpse_covered": "corpse_covered", "corpse_fresh": "corpse_fresh",
+                          "corpse_decayed": "corpse_decayed", "corpse_skeleton": "corpse_skeleton",
+                          "pet_dog": "pet_dog", "pet_cat": "pet_cat", "pet_cage": "pet_cage"},
         "figure_facing": "alle Figuren schauen zum oberen Bildrand (Norden); Client rotiert",
         "car_facing": "Front oben (Norden); Generator-Autos 1,8 x 4,5 m hochkant",
     },
@@ -86,7 +89,7 @@ def walk(v):
     elif isinstance(v, list):
         for x in v:
             yield from walk(x)
-for k in ("objects_variants", "struct_variants", "floor_variants", "roof", "figures"):
+for k in ("objects_variants", "struct_variants", "floor_variants", "roof", "figures", "state_sprites"):
     refs |= set(walk(mapping["extra"][k]))
 refs |= set(mapping["extra"]["props"])
 missing = sorted(r for r in refs if r not in manifest or not (SP / manifest[r]["file"]).exists())

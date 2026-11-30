@@ -1,0 +1,5 @@
+Edit the single reference sketch ref_pet_cage.png in this working directory with the tool image_edit. Use no other tool. Call image_edit exactly once and name the result pet_cage.jpg. The result must show EXACTLY ONE subject (the one in the sketch), nothing else. Finally report the file name.
+
+The sketch shows a small-animal cage (about 0.8 x 0.45 m) seen exactly from above: light wood shavings bedding, thin metal bars as a grid over it, a small wooden house in one corner, a blue water bowl, and a golden-brown hamster in the middle. Clean and cared for.
+
+Instruction for image_edit: "Paint this sketch as finished game art. Keep composition, outline, proportions, size and position of every part exactly. Drawn clean illustration style for a 2D survival game, clear dark outlines, flat colours with subtle shading, no pixel art, no photorealism, muted palette. Exact top-down orthographic view like from the ceiling, no perspective. Even light from above, NO cast shadow. Background stays completely flat pure magenta #FF00FF without gradient; the subject contains no magenta or pink."

@@ -1,0 +1,5 @@
+Edit the single reference sketch ref_pet_cat.png in this working directory with the tool image_edit. Use no other tool. Call image_edit exactly once and name the result pet_cat.jpg. The result must show EXACTLY ONE subject (the one in the sketch), nothing else. Finally report the file name.
+
+The sketch shows a grey tabby cat (about 0.5 m long without tail) seen exactly from above, sitting/lying calmly, head at the top: pointed ears, grey fur with darker stripes, tail curled at the bottom. Alive and calm.
+
+Instruction for image_edit: "Paint this sketch as finished game art. Keep composition, outline, proportions, size and position of every part exactly. Drawn clean illustration style for a 2D survival game, clear dark outlines, flat colours with subtle shading, no pixel art, no photorealism, muted palette. Exact top-down orthographic view like from the ceiling, no perspective. Even light from above, NO cast shadow. Background stays completely flat pure magenta #FF00FF without gradient; the subject contains no magenta or pink."

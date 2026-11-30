@@ -1,0 +1,5 @@
+Edit the single reference sketch ref_corpse_covered.png in this working directory with the tool image_edit. Use no other tool. Call image_edit exactly once and name the result corpse_covered.jpg. The result must show EXACTLY ONE subject (the one in the sketch), nothing else. Finally report the file name.
+
+The sketch shows a human body lying on its back, seen exactly from above, completely covered by a plain beige-grey woollen blanket with soft folds. Nothing of the person is visible, only the calm shape under the blanket. Quiet and respectful, nothing disturbing.
+
+Instruction for image_edit: "Paint this sketch as finished game art. Keep composition, outline, proportions, size and position of every part exactly. Drawn clean illustration style for a 2D survival game, clear dark outlines, flat colours with subtle shading, no pixel art, no photorealism, muted palette. Exact top-down orthographic view like from the ceiling, no perspective. Even light from above, NO cast shadow. Background stays completely flat pure magenta #FF00FF without gradient; the subject contains no magenta or pink."

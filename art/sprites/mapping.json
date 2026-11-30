@@ -116,6 +116,15 @@
   "props": [
    "trash_bin"
   ],
+  "state_sprites": {
+   "corpse_covered": "corpse_covered",
+   "corpse_fresh": "corpse_fresh",
+   "corpse_decayed": "corpse_decayed",
+   "corpse_skeleton": "corpse_skeleton",
+   "pet_dog": "pet_dog",
+   "pet_cat": "pet_cat",
+   "pet_cage": "pet_cage"
+  },
   "figure_facing": "alle Figuren schauen zum oberen Bildrand (Norden); Client rotiert",
   "car_facing": "Front oben (Norden); Generator-Autos 1,8 x 4,5 m hochkant"
  }

@@ -186,6 +186,34 @@
   "height_m": 0.797,
   "anchor": "center"
  },
+ "corpse_covered": {
+  "file": "corpse_covered.png",
+  "kind": "sprite",
+  "width_m": 0.602,
+  "height_m": 1.648,
+  "anchor": "center"
+ },
+ "corpse_decayed": {
+  "file": "corpse_decayed.png",
+  "kind": "sprite",
+  "width_m": 0.602,
+  "height_m": 1.18,
+  "anchor": "center"
+ },
+ "corpse_fresh": {
+  "file": "corpse_fresh.png",
+  "kind": "sprite",
+  "width_m": 0.602,
+  "height_m": 1.711,
+  "anchor": "center"
+ },
+ "corpse_skeleton": {
+  "file": "corpse_skeleton.png",
+  "kind": "sprite",
+  "width_m": 0.602,
+  "height_m": 1.57,
+  "anchor": "center"
+ },
  "counter": {
   "file": "counter.png",
   "kind": "sprite",
@@ -408,6 +436,27 @@
   "kind": "sprite",
   "width_m": 3.0,
   "height_m": 0.82,
+  "anchor": "center"
+ },
+ "pet_cage": {
+  "file": "pet_cage.png",
+  "kind": "sprite",
+  "width_m": 0.797,
+  "height_m": 0.445,
+  "anchor": "center"
+ },
+ "pet_cat": {
+  "file": "pet_cat.png",
+  "kind": "sprite",
+  "width_m": 0.18,
+  "height_m": 0.602,
+  "anchor": "center"
+ },
+ "pet_dog": {
+  "file": "pet_dog.png",
+  "kind": "sprite",
+  "width_m": 0.258,
+  "height_m": 0.898,
   "anchor": "center"
  },
  "post": {
