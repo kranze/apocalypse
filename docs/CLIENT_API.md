@@ -1,0 +1,192 @@
+# Client-API v0 (Phaser-Client ↔ Haus-Sim)
+
+Vertrag zwischen `proto/housesim/server.py` (Sim-Kern hinter HTTP) und dem Phaser-Client in
+`client/`. Der Sim-Kern bleibt die einzige Wahrheit: Der Client zeigt an und schickt Absichten
+(Freitext, Klick-Ziel). Er bucht nie selbst Zeit, Ressourcen oder Zustände.
+
+- Server: FastAPI, `python -m proto.housesim.server --port 8160 [--backend claude|stub] [--narrate llm|template]`
+- Client-Dev-Server leitet `/api/*` per Vite-Proxy an `http://127.0.0.1:8160` weiter.
+- Eine Sitzung pro Server-Prozess (Single-Player). Jede Sitzung schreibt wie `play.py` ein
+  Diagnose-Log nach `proto/housesim/sessions/` (gleiches Format, damit Auswertung/Replay gehen).
+- Karte: Der Client lädt weiter `client/public/data/start_area.json`. Der Server erzeugt die Welt mit
+  demselben Seed (Standard 42) und prüft beim Start, dass `seed` übereinstimmt (sonst Fehler 409).
+- Koordinaten: immer Kachel-Koordinaten des Generators `[x, y]` (0,25-m-Raster). Räume heißen
+  `r<room.id>` wie in `world.py`.
+
+## Endpunkte
+
+### `GET /api/profile/options`
+Fragen der Charaktererstellung aus `profile.py` (eine Quelle für CLI und GUI):
+```json
+{"questions": [{"key": "sex", "label": "Geschlecht", "kind": "choice",
+                "choices": [{"value": "w", "label": "weiblich"}, ...], "allow_random": true},
+               {"key": "name", "label": "Name", "kind": "text", "suggestion": "Lena Hofmann"},
+               {"key": "kinder", "label": "Kinder", "kind": "children", ...}]}
+```
+Abhängige Fragen (Kinder-Altersgruppen, Filter nach Alter) beschreibt der Server; der Client rendert
+nur. `POST /api/profile/preview` mit `{"answers": {...}}` liefert das fertige Profil (inkl. Korrekturen)
+für die Zusammenfassung, ohne eine Sitzung zu starten.
+
+### `POST /api/new`
+`{"seed": 42, "answers": {...} | null}` (`null` = Zufallsprofil) → `{"narration": "<Intro>", "state": State}`
+
+### `GET /api/state` → `State`
+
+### `POST /api/act`
+`{"text": "Ich schaue in den Kühlschrank"}` → `{"narration": "...", "events": [Event], "state": State}`
+Derselbe Ablauf wie ein Zug in `play.py` (Übersetzer → Sim-Kern → Erzähler, Fragen ohne
+Seiteneffekte, Lücken notiert). `play.py` und Server teilen sich diese Funktion.
+
+### `POST /api/move`
+`{"tile": [x, y]}`: Der Spieler ist im Client dorthin gelaufen bzw. will dorthin. Der Server
+bestimmt den Knoten (Raum, der die Kachel enthält, sonst nächster Außenknoten) und bewegt die Figur
+über die normale Sim-Kern-Bewegung (Zeit, Türen, Schlösser, Entdeckungen). Innerhalb desselben
+Knotens kostet Laufen vorerst keine Spielzeit.
+→ `{"ok": true|false, "narration": "..."|null, "events": [Event], "state": State}`
+Bei `ok: false` (z. B. verschlossene Tür) bleibt die Figur, `state.player.tile` ist die gültige Position.
+
+## State
+```json
+{
+  "seed": 42,
+  "time": {"day": 0, "clock": "07:12", "minutes": 12.0},
+  "player": {"node": "r3", "node_name": "Küche", "tile": [417, 263], "alive": true},
+  "status": {"hunger": {"label": "satt", "value": 0.1}, "thirst": {...}, "fatigue": {...},
+             "mood": {"label": "ruhig", "value": 0.5}, "health": {"label": "gesund", "value": 1.0},
+             "illness": null | "Durchfall", "load_kg": 3.2, "capacity_kg": 17.0,
+             "power": true, "water": true, "indoor_temp_c": 20.1},
+  "profile": {"name": "Lena Hofmann", "age": 34, "beruf": "Pflegekraft", "wohnort": "Kleinstadt"},
+  "corpses": [{"id": "corpse:1", "tile": [430, 250], "name": "Jonas" | null, "stage": 3,
+               "stage_name": "beginnende Verwesung", "visual": "fresh|decayed|skeleton",
+               "covered": false}],
+  "pets": [{"id": "pet:1", "species": "hund|katze|kleintier", "name": "Bello" | null,
+            "tile": [436, 258], "alive": true, "following": false, "own": true}],
+  "inventory": [{"item": "Taschenlampe", "qty": 1}],
+  "log_tail": ["07:05 Du stehst auf.", "..."]
+}
+```
+- `corpses`: nur entdeckte Leichen (vorher nicht im State, auch nicht als Sprite). `name` erst nach
+  Entdeckung. `visual`: Stufe 1–3 `fresh`, 4–8 `decayed`, 9–10 `skeleton`; `covered` hat Vorrang in der
+  Darstellung.
+- `tile` von Leichen/Tieren ist Darstellung, kein Sim-Zustand: der Server wählt deterministisch eine
+  freie Kachel im Raum des Objekts (Partner bevorzugt neben dem Bett). Ein folgender Hund steht neben dem
+  Spieler.
+- `pets`: eigene Tiere, sobald gesehen; Nachbartiere erst, wenn gesehen/gehört (gehört = ohne `tile`).
+
+## Event
+`{"kind": "discovery|pet|smell|status|travel|info", "text": "..."}` für Hinweise im Client (Toast/Log).
+`discovery` gibt es genau einmal je entdecktem Raum und trägt zusätzlich `"names": [...]` (alle dort
+Entdeckten; leer bei Nachbarhaus/unbekannt). Der Text steht schon in `narration`; der Client zeigt ihn
+nur als Hinweis, nicht doppelt im Protokoll.
+
+## Fehler
+HTTP 400 (ungültige Eingabe), 404 (keine Sitzung), 409 (Seed passt nicht), 500 mit `{"error": "..."}`.
+
+## Umsetzungsstand / Abweichungen (Server #71)
+- Optionen: Werte sind die Schlüssel aus `profile.py` (`sex`: `weiblich|maennlich|divers`, `age_range`:
+  Index 0-3, `kinder`: 0-3 + `kind_groups`: Liste je Kind, `haustiere`: `keine|hund|katze|hund_katze|kleintier`,
+  `ausbildung`, `beruf`). Fragen: `choice`, `text` (mit `suggestion`/`suggestions` je Geschlecht),
+  `children` (`group_key`, `group_choices` je Alters-Index). `beruf.valid_for[ausbildung][age_range]`
+  nennt gültige Berufe. Fehlende/ungültige Antworten = Zufall per Seed (nie Fehler); `preview` liefert
+  das Profil plus `summary` und `beruf_label`.
+- `/api/new`: `seed` optional; weicht er vom Server-Seed ab, 409. Intro ohne CLI-Meta-Hinweis.
+- Zugbestätigungen („Das ist folgenreich … Wirklich?“) gibt es im Server nicht (`confirm=False`);
+  Folgenreiches (Aufbrechen) bleibt ein Schritt mit konkretem Ziel.
+- State: `status.*.value` 0..1, 1 = bestmöglich (satt, ausgeruht, gesund, gefasst). Auch `mood.value`
+  ist 0..1 (`(mood + 1) / 2` aus der Sim-Kern-Skala -1..1; Start 0.5 = "ruhig").
+  `status.water` ist bool. `profile.wohnort` ist das Anzeigelabel. Zusätzlich `ended`
+  (`null|"tod"|"tag7"`) und bei nur gehörten Tieren `heard: true` mit `tile: null`, `name: null`.
+- Event-`kind` hier: `discovery`, `pet`, `smell`, `status`, `info`.
+- `/api/move`: Kachel im selben Raum = gratis; Kachel auf Möbel im selben Raum -> `ok: false`.
+  Kacheln in fremden Gebäuden werden auf den nächsten Außenknoten abgebildet. `player.tile` nach
+  einem Freitext-Zug mit Raumwechsel = Raummitte (freie Kachel), nach Move auf das Klickziel.
+- Darstellungs-Kacheln (reine Präsentation): deterministisch je (ID, Knoten) gewählt, frei von
+  blockierenden Möbeln; Partner-Leiche neben dem Bett; folgender Hund neben dem Spieler;
+  Tiere in Nachbarhäusern liegen auf dem Knotenpunkt des Hauses.
+
+## Charaktererstellung: Antwortformat und Zusammenfassung
+- Der Client schickt exakt die `value`-Werte aus `/api/profile/options`. **Zufall = Schlüssel weglassen**
+  (oder einen beliebigen ungültigen Marker wie `"zufall"`); der Server wählt per Seed. Zusätzlich
+  `answers.reroll` (int, optional) würfelt den Zufall neu (Vorschau und `/api/new` mit denselben
+  Antworten liefern dasselbe Profil).
+- `kinder`: Zahl 0-3, `kind_groups`: Liste je Kind (`kleinkind|schulkind|jugendlich`, `null` = Zufall).
+- `name`: nur senden, wenn der Spieler wirklich einen eingegeben hat. Ohne Name wählt der Server einen
+  zum (ggf. zufälligen) Geschlecht passenden; Vorschläge je Geschlecht in `suggestions`.
+- `POST /api/profile/preview` liefert zusätzlich `summary_rows`: `[{"label", "text", "keys": [Fragen]}]`
+  (Name, Alter, Wohnort, Familie mit Namen, Haustiere, Beruf). Das ist die einzige Quelle der
+  Zusammenfassung; der Client zeigt keine Rohdaten.
+- Haushaltsmitglieder haben `sex` (`weiblich|maennlich`, in altem JSON aus dem Namen abgeleitet, sonst
+  neutrale Formulierung). Erzählung: „deine Partnerin Heike“, „dein Sohn Markus“.
+- Entdeckungen: Leichen im Raum der Figur werden bei der ersten körperlichen Handlung dort bemerkt
+  (vor der Handlung, nie erst beim Verlassen) bzw. beim Betreten eines Raums; ein Satz je Raum.
+- Beim Laden: `GET /api/state` vorhanden -> Client bietet „Weiterspielen“ (Figur auf `player.tile`,
+  Leichen/Tiere aus dem State) oder „Neues Spiel“.
+
+## Interaktion: klickbare Objekte, Optionen, Ideen (#73)
+Der Client zeigt anklickbare Ziele und die Optionen dazu; **Optionen, Verfügbarkeit, Dauer und Gründe kommen
+aus dem Sim-Kern** (`proto/housesim/interact.py`), der Client berechnet nichts. Ausgeführt wird immer über den
+normalen Zugweg (`Game.interact`: Zeit, Ledger, Entdeckungen, Erzähler, Log wie ein Freitext-Zug).
+
+### `GET /api/objects` → `{"objects": [Object]}`
+Klickbare Ziele des Starthauses und des aktuellen Ortes:
+```json
+{"ref": {"kind": "container|door|corpse|pet|tap", "id": "o317"}, "name": "Kühlschrank",
+ "node": "r89", "node_name": "Küche", "rect": [421, 261, 2, 2], "tile": [421, 261],
+ "here": true, "state": "ungeöffnet|durchsucht|verschlossen|zu|zugedeckt|..."}
+```
+- `ref.id`: Behälter `o<id>`/`cel<n>`, Tür `door:<a>|<b>` (sortiert; `door:cellar|r91` = Kellertür), Leiche `corpse:N`
+  (nur entdeckte), Tier `pet:N` (nur gesehene, mit Kachel), Wasserhahn = Raumknoten (`r88`).
+- `rect` (Kacheln, `[x, y, w, h]`) ist die Trefferfläche; `null` ohne Kartenposition (Keller-Behälter, nur wenn
+  die Figur dort ist). Die Kellertür bekommt eine Markierungskachel im Flur (reine Darstellung). Leichen/Tiere:
+  `tile` wie im State, der Client nimmt für die Trefferfläche die tatsächliche Sprite-Position.
+- Nicht enthalten (Sim kennt dafür keine Aktion bzw. Position): Fenster, Autos, Möbel ohne Inhalt.
+
+### `POST /api/interact/options`
+`{"ref": {"kind", "id"}, "with_item": "crowbar" | null}` →
+```json
+{"ref": {...}, "name": "Kellertür", "with_item": null | {"item": "crowbar", "name": "Brecheisen/Brechstange"},
+ "prefix": "Kellertür: ", "note": null,
+ "options": [{"option_id": "door/door:cellar|r91/force.tool", "label": "...", "group": "Aktion|Inhalt|Idee",
+              "minutes": 5.2, "available": false, "reason": "Dafür fehlt ein Werkzeug – Brecheisen würde helfen",
+              "uses": [{"item": "crowbar", "name": "Brecheisen/Brechstange"}], "needs": ["Brecheisen/Brechstange"],
+              "idea": false}]}
+```
+- Quellen: (1) Aktions-JSONs (`actions/`), deren Objekt-Parameter zur Ziel-Klasse passt (corpse, pet, door, Hahn),
+  Gegenstands-Parameter mit Eigenschaft (`cover`, `force`) je Kandidat aus dem Inventar, Aufzählungen je Wert
+  („in den Garten“/„in den Nebenraum“); (2) Grundbausteine: Behälter durchsuchen, **bekannten** Inhalt einzeln/alle
+  nehmen, Tür durchgehen/aufschließen/aufbrechen (mit passendem Werkzeug bzw. ohne, mit Risiko im Label), Hahn
+  trinken, Inventar-Gegenstand essen/anziehen/ablegen (`kind: "item"`).
+- `available`/`minutes`/`reason` stammen aus dem **Trockenlauf**: Snapshot → `execute.run_plan` → Restore. Der Zustand
+  ändert sich nie; `minutes` enthält den Weg zum Objekt. Nicht verfügbare Optionen bleiben mit Grund und `needs`
+  (fehlende Gegenstände) sichtbar. Zustandswidersprüche („bereits zugedeckt“, Hund nicht eingesperrt) werden
+  ausgeblendet. Sortierung: verfügbar zuerst, dann Gruppe (Aktion, Inhalt), dann Dauer.
+- `with_item` (Benutzen-mit): nur Optionen, die diesen Gegenstand benutzen (`uses`); sonst leer mit `note`.
+  Unbekannter/nicht getragener Gegenstand: 400. `prefix` füllt „Eigene Idee…“ im Freitextfeld vor.
+
+### `POST /api/interact/ideas` („Mehr Ideen…“)
+Gleicher Body → `{"ref", "options": [Option mit idea=true], "proposed": n, "dropped": n, "note"}`.
+Das LLM (`planner.ideas`, Stub deterministisch) schlägt bis zu 5 Pläne vor. Jeder Vorschlag wird wie Freitext
+geparst (`intent.parse_plan`: nur bekannte Bausteine/IDs/Aktionen) und verworfen, wenn: ungültige Schritte, `declare`
+oder neue Aktionsdefinitionen, kein Bezug zum Objekt, schon als Standardoption vorhanden, **der Trockenlauf scheitert**
+oder nichts bewirkt (0 min). Nur bestätigte Ideen kommen zurück; die Verwerfungsgründe stehen im Sitzungs-Log
+(`kind: "ideas"`). LLM-Fehler → leere Liste. Ideen leben bis zur nächsten Anfrage zu diesem Ziel im Sitzungs-Cache.
+
+### `POST /api/interact/do`
+`{"option_id": "..."}` → `{"ok": true|false, "reason": null|"...", "narration": "...", "events": [Event], "state": State}`.
+Der Server prüft die Option vor der Ausführung erneut im Trockenlauf; ist sie nicht (mehr) verfügbar, gibt es
+`ok: false` mit Grund und **nichts wird gebucht**. Sonst läuft sie als Zug (inkl. Gehen zum Objekt, falls die Figur nicht
+am Knoten ist). Unbekannte ID: 404; veraltete Option/Idee: 409. Hat der Sim-Kern die Figur umgesetzt, steht
+`state.player.tile` neben dem Objekt.
+
+### State: Inventar
+`inventory[]` hat zusätzlich zu `item` (deutscher Name, `qty`): `id` (Katalog-ID), `unit_kg`, `mass_kg`,
+`quality` (0..1, nur Verderbliches, sonst `null`), `state` (`frisch|noch gut|angegangen`|`null`), `edible`.
+
+### Client-Bedienung
+Hover über ein Objekt: Hervorhebung + Name/Zustand; Klick öffnet das Menü am Cursor (Boden-Klick läuft wie bisher).
+Menü: verfügbare Optionen (Zeit, benutzter Gegenstand), ausgegraut mit Grund/„benötigt“, Gruppe „Inhalt“, „Mehr Ideen …“
+(lädt die vom Sim-Kern geprüften Ideen nach), „Eigene Idee …“ (füllt die Freitextzeile, z. B. „Kühlschrank + Milch: “).
+Option wählen: Figur läuft hin (Wegfindung, Raumwechsel werden wie üblich gemeldet), dann `do`. Inventar-Panel
+(Taste I / Knopf in der Statusleiste): Menge, Masse, Zustand; Klick = Benutzen-mit-Modus (nächster Objekt-Klick zeigt die
+Optionen für diese Kombination, Esc/Boden-Klick bricht ab); „⋯“ = Optionen des Gegenstands selbst.
+Dev: `API_TARGET` (Proxy-Ziel, Standard `http://127.0.0.1:8160`) und `VITE_PORT` (Standard 5173) in `vite.config.ts`.

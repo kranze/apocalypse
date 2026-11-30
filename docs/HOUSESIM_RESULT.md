@@ -242,3 +242,42 @@ verbindlich. Das Netz-Proto enthält keine Vorab-Krise mehr (Daten und Notruf um
 überregionale Kanäle mit Entfernung, höchstens 2 offene Bitten). Auch das ändert **keine**
 Simulationsbalance (Bots unberührt, Tabelle nach #63 gilt weiter). Details: ACTION_FRAMEWORK §10.
 
+
+## Nachtrag: Charaktererstellung und Profil (Issue #68)
+
+Neues Modul `proto/housesim/profile.py`: `Profile` (Name, Geschlecht, Alter, Wohnort, Familienstand,
+Ausbildung, Beruf, `household` = Liste `Member(name, age, relation, group, room)`, `pets` = Liste
+`Pet(species, name)`, `skills`, `body`), `to_dict/from_dict/validate/compact`, `build_profile(seed,
+antworten)` (fehlende Antworten = Zufall per Seed, Unplausibles wird sanft korrigiert),
+`random_profile(seed)` (deterministischer Standard fuer Bots/Tests/Replay) und `dialog(inp, out,
+seed)`. `play.py`: ohne `--profile` startet der Dialog, `--profile random` oder `--profile <json>`
+ueberspringt ihn; das Profil steht im Start-Eintrag des Logs, `replay.py` stellt es wieder her.
+
+Sim-Kern (`Sim(seed, world, profile=None)`; ohne Profil bleibt alles beim Alten, die Bots sind
+unberuehrt und die Bot-Tabelle gilt weiter):
+- Haushalt: je Mitglied eine Leiche `corpse:N` (Objekt traegt `member`-Index); Partner im
+  Schlafzimmer der Figur, Kinder im zweiten Schlafzimmer, sonst im Wohnzimmer. Namen erst bei der
+  Entdeckung (`Sim.corpse_member`, Entdeckungstext in `play.discover`); Chronik/Planer sehen das
+  Profil kompakt, Angehoerige nur nach Entdeckung.
+- Start-Gegenstaende des Berufs liegen beim ersten Durchsuchen im passenden Behaelter des eigenen
+  Hauses (Ledger-Quelle `profile`, Bilanz bleibt gruen).
+- Koerperwerte wirken: Tragkraft ersetzt `CARRY_BASE_KG`, Erholung skaliert die HP-Regeneration;
+  Faehigkeiten und Ausdauer stehen vorerst nur im Profil.
+- Wohnort skaliert die erwarteten Ueberlebenden je Entfernungsring (`profile.WOHNORT_DICHTE`) und
+  die Kanalnamen (Stadtforum/Dorfforum); die Karte bleibt die Kleinstadt.
+
+
+## Nachtrag: Haustiere (Issue #70)
+
+Neues Modul `proto/housesim/pets.py`; Zustand `sim.pets["pet:N"]`, Kernfunktionen
+`sim.feed_pet/water_pet/free_pet/take_pet/stroke_pet`, Wirkungen und Kanon-Aktionen gleichen Namens
+(`proto/housesim/actions/`). Eigene Tiere aus dem Profil leben im Haus (Hund folgt bei der
+Begegnung, Katze bleibt im Haus, Kleintier im Käfig); Nachbartiere je Haus per Seed (20/25/5 %)
+sind eingesperrt. Überleben ohne Hilfe deterministisch: ohne Wasser 3-5 Tage (Kleintier 4-8), mit
+Wasserquelle etwa 1-3 Wochen. Hunde bellen (hörbar draußen/in Nachbargrundstücken, schwächer mit der
+Zeit, Ende bei Tod/Rettung), Katzen sind am Fenster sichtbar. Füttern/Tränken buchen als Senke
+`("pet", item)` (neuer Gegenstand `pet_food`; Bilanz bleibt grün); Stimmung über `sim.mood`
+(Begleitung +, Retten/Streicheln +, Verlust -). Zusätzlich: `sim.strength` aus der Profil-Tragkraft
+und `sim.known_members()` (begrabene Angehörige bleiben der Chronik bekannt). Details:
+ACTION_FRAMEWORK "Haustiere (#70)". Tests: `tests/test_pets_proto.py`. Bots unberührt (kein
+Profil = keine eigenen Tiere; Nachbartiere beeinflussen die Bot-Bilanz nicht).

@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from collections import Counter, deque
 
+from . import bodies as BODIES
+from . import pets as PETS
 from . import sources as SRC
 from .names import DE_OTYPE, HUNGER, SLEEPY, THIRST, de, de_text, stage
 from .sim import DAY
@@ -344,7 +346,13 @@ class Chronicle:
         fam = (f"Familie tot aufgefunden ({len(d['corpses'])})" if d["corpses"]
                else "Familie noch nicht entdeckt")
         nb = "Nachbarn tot aufgefunden" if d["neighbours"] else "Nachbarn unbekannt"
-        return f"Wissen: {fam}; {nb}."
+        body = BODIES.knowledge_line(sim)
+        pets = PETS.knowledge_line(sim)
+        out = f"Wissen: {fam}; {nb}." + (f" {body}" if body else "") + (f" {pets}" if pets else "")
+        prof = getattr(sim, "profile", None)
+        if prof is not None:
+            out = prof.compact(sim.known_members()) + chr(10) + out
+        return out
 
     def reads_block(self, sim, n=6):
         """Gelesenes im WORTLAUT (nicht nur Titel) + offene Bitten mit Frist, aus dem Sim-Kern:

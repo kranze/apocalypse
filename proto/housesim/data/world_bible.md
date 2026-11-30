@@ -75,6 +75,17 @@ schwere Lasten) und das Alleinsein. Infrastruktur verfällt:
 - **Später:** Die Natur holt sich Straßen und Gärten zurück; Vorräte werden knapp oder
   verderben; Wissen (Handwerk, Medizin, Landwirtschaft) wird wertvoller als Gegenstände.
 
+## Die Toten und die Zeit
+
+Die Toten verwesen, schneller bei Wärme, langsamer im Kalten, im Frost gar nicht. Es zeigt sich
+über Tage und Wochen: erst Stille und Kälte, dann Geruch und Fliegen, später lässt beides nach,
+bis nur noch Knochen bleiben. Erzählt wird zurückhaltend – Geruch, Fliegen, Stille, Trauer, nie
+Körperdetails; die Stufe kommt als Fakt vom Sim-Kern („der Geruch ist kaum noch auszuhalten“).
+Gefährlich ist nicht die bloße Nähe der Toten, sondern **Anfassen ohne Handschuhe** und
+**verunreinigtes Wasser** (Darmkeime, Durchfall, Schwäche – heilbar mit Ruhe, Wasser,
+Medikamenten). Das Virus selbst steckt nicht mehr an. Geruch drückt auf Schlaf, Appetit und
+Stimmung, aber nicht direkt auf die Gesundheit. Lüften hilft; Begraben im Garten erleichtert.
+
 ## Ton der Erzählung
 
 - Nüchtern, atmosphärisch, nah an der Figur, Du-Form. Nie heroisch, nie reißerisch.

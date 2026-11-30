@@ -1,0 +1,36 @@
+{
+  "id": "carry_corpse",
+  "name": "Leiche tragen",
+  "beschreibung": "Einen Leichnam in den Nebenraum oder in den Garten tragen. Schwer und langsam; wie viel du schaffst, hängt von deiner Kraft und deiner Last ab. Ab fortgeschrittener Verwesung ist Anfassen riskant (Handschuhe und Maske helfen).",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "leiche": {
+      "typ": "object",
+      "klasse": "corpse"
+    },
+    "ziel": {
+      "typ": "enum",
+      "werte": [
+        "garten",
+        "nebenan"
+      ],
+      "default": "garten"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "objekt_im_raum",
+      "klasse": "corpse"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "carry_body",
+      "params": {
+        "object": "$leiche",
+        "to": "$ziel"
+      }
+    }
+  ]
+}

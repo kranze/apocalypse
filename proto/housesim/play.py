@@ -24,18 +24,22 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from . import actions as ACT
 from . import ask as ASK
 from . import bible as BIBLE
+from . import bodies as BODIES
+from . import pets as PETS
 from . import chronicle as CHR
 from . import items as IT
+from . import profile as PROF
 from . import review as REV
 from . import sources as SRC
 from .execute import describe, run_plan
-from .intent import get_planner, interpret
+from .intent import Plan, Step, get_planner, interpret
 from . import names as NAMES
 from .names import (DE_ITEM, DE_OTYPE, HUNGER, SLEEPY, THIRST, de, de_text,  # noqa: F401
                     stage)
@@ -112,25 +116,80 @@ PHONE_ONLY = ("social_media", "post_social", "reply_social", "call_number", "pho
               "phone_charge")
 
 
-def discover(sim, out, pos0):
-    """Entdeckungen (#64): Die Figur weiss beim Aufwachen nichts. Erst wenn sie koerperlich etwas
-    tut (Raeume betreten, ansehen, Dinge nehmen ...), bemerkt sie Tote im Raum bzw. im Nachbarhaus.
-    Rueckgabe (Faktensaetze, Chronik-Zeilen); schreibt nur ueber ``sim.discover``."""
-    physical = [c for c in out.calls if c.ok and not (
-        c.prim == "action" and c.args and c.args[0] in PHONE_ONLY)]
-    if not physical:
-        return [], []
-    nodes = {pos0, sim.pos} | {c.args[0] for c in out.calls if c.ok and c.prim == "move"}
-    facts, lines = [], []
-    for kind, ident, node in sim.discover(nodes):
+def _discovery_fact(sim, node, members, unknown):
+    """EINE zurueckhaltende Erzaehlung je Raum (alle dort Entdeckten); Rueckgabe (Fakt, Chronik)."""
+    r = room(sim, node)
+    total = len(members) + unknown
+    kids = [m for m in members if m.relation == "kind"]
+    if total == 1 and members:
+        m = members[0]
+        return (f"Im {r} liegt {m.role()} {m.name}. {m.subj()} rührt sich nicht.",
+                f"entdeckte im {r}, dass {m.name} tot ist")
+    if total == 1:
+        return (f"Im {r} liegt ein Mensch aus deiner Familie. Er rührt sich nicht.",
+                f"entdeckte im {r}, dass ein Familienmitglied tot ist")
+    names = [(f"{m.role()} {m.name}" if m.relation == "partner" or len(kids) == 1 else m.name)
+             for m in members] + ["ein Familienmitglied"] * unknown
+    lst = ", ".join(names[:-1]) + " und " + names[-1]
+    tail = "Keins der Kinder rührt sich." if len(kids) == len(members) and not unknown         else "Keiner von ihnen rührt sich."
+    plain = [m.name for m in members] + ["ein Familienmitglied"] * unknown
+    return (f"Im {r} liegen {lst}. {tail}",
+            f"entdeckte im {r}, dass " + ", ".join(plain[:-1]) + " und " + plain[-1] + " tot sind")
+
+
+def discover_nodes(sim, nodes):
+    """Entdeckungen (#64) in den Knoten ``nodes`` (Raum, in dem die Figur ist bzw. den sie betritt).
+    Rueckgabe (Faktensaetze, Chronik-Zeilen, Namen je Fakt): EIN Satz je Raum, alle dort
+    Entdeckten zusammen. Schreibt nur ueber ``sim.discover``."""
+    found = sim.discover(set(nodes))
+    facts, lines, names = [], [], []          # names: parallel zu facts (Namen der Entdeckten)
+    per_room = {}
+    for kind, ident, node in found:
         if kind == "corpse":
-            facts.append(f"Im {room(sim, node)} liegt ein Mensch aus deiner Familie, regungslos. "
-                         "Du brauchst nicht lange, um zu begreifen, dass er nicht mehr lebt.")
-            lines.append(f"entdeckte im {room(sim, node)}, dass ein Familienmitglied tot ist")
+            per_room.setdefault(node, []).append(ident)
+            BODIES.mark_told(sim, ident)
         else:
             facts.append("Im Nachbarhaus meldet sich niemand. Drinnen ist es still, und die "
                          "Menschen, die du findest, leben nicht mehr.")
             lines.append("entdeckte, dass die Nachbarn im Haus tot sind")
+            names.append([])
+    for node, ids in per_room.items():
+        ms = [m for m in (sim.corpse_member(i) for i in ids) if m is not None]
+        f, ln = _discovery_fact(sim, node, ms, len(ids) - len(ms))
+        facts.append(f)
+        lines.append(ln)
+        names.append([m.name for m in ms])
+    return facts, lines, names
+
+
+def _is_physical(prim, args):
+    return not (prim == "action" and args and args[0] in PHONE_ONLY)
+
+
+def discover_before(sim, plan):
+    """Vor der Handlung: jede koerperliche Handlung beginnt in einem Raum - was dort liegt, bemerkt
+    die Figur sofort (nie erst beim Verlassen des Raums)."""
+    if any(_is_physical(st.prim, [st.action]) for st in plan.steps):
+        return discover_nodes(sim, {sim.pos})
+    return [], [], []
+
+
+def discover_after(sim, out, pos0):
+    """Nach der Handlung: Raeume, die die Figur betreten hat (nie der Startraum, der gilt schon)."""
+    physical = [c for c in out.calls if c.ok and _is_physical(c.prim, c.args)]
+    if not physical:
+        return [], [], []
+    entered = {sim.pos} | {c.args[0] for c in out.calls if c.ok and c.prim == "move"}
+    return discover_nodes(sim, entered - {pos0})
+
+
+def discover(sim, out, pos0):
+    """Altes Verhalten (Startraum und betretene Raeume zusammen), Rueckgabe (Fakten, Chronik)."""
+    physical = [c for c in out.calls if c.ok and _is_physical(c.prim, c.args)]
+    if not physical:
+        return [], []
+    nodes = {pos0, sim.pos} | {c.args[0] for c in out.calls if c.ok and c.prim == "move"}
+    facts, lines, _n = discover_nodes(sim, nodes)
     return facts, lines
 
 
@@ -453,14 +512,25 @@ def estimate(sim, plan):
 
 
 # ------------------------------------------------------------------ Spiel
+@dataclass
+class TurnResult:
+    """Ergebnis eines Zugs fuer Clients: Erzaehltext (ohne Statuszeile), Einzelzeilen, Hinweise."""
+    narration: str = ""
+    lines: list = field(default_factory=list)
+    events: list = field(default_factory=list)      # [{"kind", "text"}]
+    ok: bool = True                                  # bei move_to: Ziel erreicht
+    rejected: bool = False                           # Sim-Kern hat einen Schritt abgelehnt
+
+
 class Game:
     def __init__(self, seed=42, planner=None, narrator=None, inp=input, out=print,
                  log_dir=SESSIONS, confirm=True, backend="stub", narrate="template",
-                 registry=None, hide_actions=(), review_dir=None):
+                 registry=None, hide_actions=(), review_dir=None, profile=None):
         self.seed = seed
         self.registry = registry or ACT.ActionRegistry(hidden=hide_actions)
         self.review = REV.ReviewList(review_dir)
-        self.sim = Sim(seed, get_world(seed))
+        self.profile = profile
+        self.sim = Sim(seed, get_world(seed), profile)
         self.planner = planner or get_planner("stub")
         self.narrator = narrator
         self.chron = CHR.Chronicle(self._summarize if hasattr(narrator, "summarize") else None)
@@ -471,6 +541,8 @@ class Game:
         self.gaps = []
         self.cost = 0.0
         self.pending_clarify = None
+        self._cap = None                 # eingesammelte Zeilen des laufenden Zugs (turn())
+        self._events = None              # Ereignisse des laufenden Zugs (turn()/move_to())
         self.ended = None
         self.decisions = 0
         d = Path(log_dir)
@@ -482,7 +554,8 @@ class Game:
             n += 1
             self.log_path = d / f"{base}_{seed}_{n}.jsonl"
         self._log({"kind": "start", "seed": seed, "backend": backend, "narrate": narrate,
-                   "planner": getattr(self.planner, "name", "?")})
+                   "planner": getattr(self.planner, "name", "?"),
+                   "profile": profile.to_dict() if profile else None})
 
     # -- Log
     def _log(self, rec):
@@ -490,13 +563,21 @@ class Game:
         with open(self.log_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
 
-    def say(self, text):
-        self.out(NAMES.scrub(text, self.sim.world))
+    def say(self, text, status=False):
+        text = NAMES.scrub(text, self.sim.world)
+        if self._cap is not None and not status:
+            self._cap.append(text)           # Server/Client: Zugtext einsammeln (Statuszeile nicht)
+        self.out(text)
+
+    def _event(self, kind, text, **extra):
+        """Hinweis fuer Clients (Toast/Log); reine Darstellung, kein Zustand."""
+        if self._events is not None and text:
+            self._events.append({"kind": kind, "text": NAMES.scrub(text, self.sim.world), **extra})
 
     # -- Hauptschleife
     def run(self):
         self.say(INTRO)
-        self.say(status_line(self.sim))
+        self.say(status_line(self.sim), status=True)
         while not self.ended:
             try:
                 line = self.inp("> ")
@@ -689,7 +770,16 @@ class Game:
                     self._log(rec)
                     return
 
+        self._execute(text, plan, rec, t0, chron_ctx)
+
+    def _execute(self, text, plan, rec, t0, chron_ctx, llm=True):
+        """Plan im Sim-Kern ausfuehren -> Entdeckungen/Ereignisse -> Erzaehler -> Log. Gemeinsam fuer
+        Freitext-Zuege (``play``) und Klick-Bewegung (``move_to``)."""
+        sim = self.sim
         pos0 = sim.pos
+        # Entdeckung (#64): jede koerperliche Handlung beginnt in einem Raum - was dort liegt, bemerkt
+        # die Figur sofort (vor der Handlung, nie erst beim Verlassen des Raums).
+        pre = discover_before(sim, plan)
         out = run_plan(sim, plan)
         sim.audit()                                  # Erhaltung: nach jedem Zug aktiv
         self.decisions += 1 if out.calls else 0
@@ -698,13 +788,24 @@ class Game:
             self.review.add_gap(g, text, self._gap_context(), seed=self.seed,
                                 session=self.log_path.name, turn=self.turn)
 
-        ev = events(sim, out)
-        found, found_lines = discover(sim, out, pos0)
+        ev = list(pre[0]) + events(sim, out)
+        found, found_lines, found_names = discover_after(sim, out, pos0)
         ev += found
+        found = list(pre[0]) + found
+        found_lines = list(pre[1]) + found_lines
+        for f, nm in zip(found, list(pre[2]) + found_names):
+            self._event("discovery", f, names=nm)
+        body_facts = BODIES.state_facts(sim)        # Verwesung/Geruch (#69)
+        pet_facts = PETS.state_facts(sim)           # Haustiere: Bellen, Begegnung (#70)
+        for f in body_facts:
+            self._event("smell" if "Geruch" in f else ("status" if "übel" in f else "info"), f)
+        for f in pet_facts:
+            self._event("pet", f)
+        ev += body_facts + pet_facts
         plain = any(c.prim == "action" and c.args and c.args[0] in ("post_social", "reply_social")
                     for c in out.calls)
         sep = "\n" if any(c.prim == "action" for c in out.calls) else " "
-        text_out, nmeta = self.narration(ev, sep, chron_ctx, plain)
+        text_out, nmeta = self.narration(ev, sep, chron_ctx, plain or not llm)
         rec["narration_llm"] = nmeta.get("used", False)
         rec["cost_usd"] = round(rec["cost_usd"] + nmeta.get("cost_usd", 0.0), 5)
         self.cost += nmeta.get("cost_usd", 0.0)
@@ -728,9 +829,12 @@ class Game:
         if not sim.alive:
             self.say(f"Du bist gestorben: {CAUSE.get(sim.cause, sim.cause)} "
                      f"({clock(sim.death_t)}).")
+            self._event("status", f"Du bist gestorben: {CAUSE.get(sim.cause, sim.cause)}.")
         elif sim.done:
             self.say("Die erste Woche ist überstanden.")
-        self.say(status_line(sim))
+            self._event("status", "Die erste Woche ist überstanden.")
+        self.say(status_line(sim), status=True)
+        self._out = out
         rec.update(status=out.status, minutes=round(sim.t - t0, 1), t_end=sim.t,
                    calls=[{"prim": c.prim, "args": list(c.args), "ok": c.ok,
                            "min": round(c.minutes, 1), "reason": c.reason} for c in out.calls],
@@ -742,6 +846,59 @@ class Game:
             self.chron.add(sim.t, ln)
         self.chron.add_narration(text_out)                          # Wortlaut fuers Gedaechtnis
         self._log(rec)
+
+    # -- Gemeinsamer Zug-Ablauf fuer CLI und Server
+    def submit(self, text):
+        """Ein Zug (Freitext oder /Meta) -> ``TurnResult`` (``submit``). Derselbe Ablauf wie in der CLI
+        (``play``); der Text wird zusaetzlich eingesammelt statt nur ausgegeben."""
+        return self._run_turn(lambda: self.meta(text) if text.startswith("/") else self.play(text))
+
+    def move_to(self, node, label=None):
+        """Klick-Bewegung zu einem Weltknoten (Server, #71): ein ``move``-Plan im Sim-Kern (Route,
+        Tueren, Schluessel, Zeit, Entdeckungen) ohne LLM. Rueckgabe ``TurnResult`` (``ok`` = Ziel
+        erreicht)."""
+        def go():
+            sim = self.sim
+            self.turn += 1
+            t0, day0 = sim.t, int(sim.t // DAY)
+            plan = Plan(text=label or f"[gehe zu {node}]", steps=[Step("move", target=node)],
+                        understanding="Klick-Bewegung")
+            rec = {"kind": "turn", "turn": self.turn, "t": t0, "day": day0, "input": plan.text,
+                   "understanding": plan.understanding, "plan": [s.brief() for s in plan.steps],
+                   "gaps": [], "ambiguous": None, "invalid": [], "proposals": [],
+                   "latency_s": 0.0, "cost_usd": 0.0, "llm_error": None, "input_kind": "move"}
+            self._execute(plan.text, plan, rec, t0, "", llm=False)
+        res = self._run_turn(go)
+        res.ok = (node == self.sim.pos)
+        return res
+
+    def interact(self, label, steps):
+        """Klick-Interaktion (#73): vom Sim-Kern geprueftes Schrittpaket wie ein Zug ausfuehren (Zeit,
+        Ledger, Entdeckungen, Erzaehler, Log) - nur ohne Planer-LLM. ``rejected`` = Sim-Kern lehnte ab."""
+        def go():
+            sim = self.sim
+            self.turn += 1
+            t0, day0 = sim.t, int(sim.t // DAY)
+            plan = Plan(text=label, steps=list(steps), understanding="Klick-Interaktion")
+            rec = {"kind": "turn", "turn": self.turn, "t": t0, "day": day0, "input": label,
+                   "understanding": plan.understanding, "plan": [s.brief() for s in plan.steps],
+                   "gaps": [], "ambiguous": None, "invalid": [], "proposals": [],
+                   "latency_s": 0.0, "cost_usd": 0.0, "llm_error": None, "input_kind": "interact"}
+            self._execute(label, plan, rec, t0, self.chron.render(sim, CHR_TOKENS, ids=False))
+        return self._run_turn(go)
+
+    def _run_turn(self, fn):
+        self._cap, self._events, self._out = [], [], None
+        try:
+            fn()
+            if not self.ended and self.sim.done:
+                self.ended = "tod" if not self.sim.alive else "tag7"
+            out = self._out
+            return TurnResult(narration="\n".join(self._cap), lines=list(self._cap),
+                              events=list(self._events), ok=True,
+                              rejected=bool(out and out.rejections))
+        finally:
+            self._cap = self._events = None
 
     def narration(self, ev, sep=" ", chronicle="", plain=False):
         template = sep.join(ev)
@@ -824,12 +981,21 @@ def main(argv=None, inp=input, out=print):
     ap.add_argument("--backend", choices=("stub", "claude"), default="stub")
     ap.add_argument("--narrate", choices=("template", "llm"), default="template")
     ap.add_argument("--report", metavar="DATEI", help="Sitzungslog zusammenfassen und beenden")
+    ap.add_argument("--profile", metavar="random|DATEI",
+                    help="Charakterprofil: random (deterministisch per Seed) oder JSON-Datei; "
+                         "ohne Angabe startet der Dialog")
     ap.add_argument("--no-confirm", action="store_true", help="keine Rückfragen bei Folgenreichem")
     ap.add_argument("--log-dir", default=str(SESSIONS))
     a = ap.parse_args(argv)
     if a.report:
         out(report(a.report))
         return 0
+    if a.profile is None:
+        profile = PROF.dialog(inp, out, a.seed)
+    elif a.profile == "random":
+        profile = PROF.random_profile(a.seed)
+    else:
+        profile = PROF.Profile.from_dict(json.loads(Path(a.profile).read_text(encoding="utf-8")))
     planner = get_planner(a.backend)
     narrator = None
     if a.narrate == "llm":
@@ -838,7 +1004,7 @@ def main(argv=None, inp=input, out=print):
         else:
             out("Hinweis: --narrate llm braucht --backend claude; es bleibt bei der Vorlage.")
     g = Game(a.seed, planner, narrator, inp=inp, out=out, log_dir=a.log_dir,
-             confirm=not a.no_confirm, backend=a.backend, narrate=a.narrate)
+             confirm=not a.no_confirm, backend=a.backend, narrate=a.narrate, profile=profile)
     g.run()
     out(f"Diagnose-Log: {g.log_path}")
     return 0

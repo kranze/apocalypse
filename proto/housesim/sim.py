@@ -14,6 +14,8 @@ import random
 from collections import Counter
 
 from app.sim import constants as C
+from . import bodies as BODIES
+from . import pets as PETS
 from . import items as IT
 from .names import de, de_text
 from .world import LOCKS, SPEED_M_MIN, build
@@ -85,8 +87,11 @@ def get_world(seed):
 
 
 class Sim:
-    def __init__(self, seed, world=None):
+    def __init__(self, seed, world=None, profile=None):
         self.seed = seed
+        self.profile = profile            # Charakterprofil (#68) oder None = Altverhalten
+        self.wohnort = profile.wohnort if profile else "kleinstadt"
+        self.profile_pending = {}        # cid -> [(item, qty)] Start-Gegenstaende (#68)
         self.world = world or get_world(seed)
         r = random.Random(f"{seed}|infra")
         self.power_off_day = POWER_OFF_MIN + r.random() * (POWER_OFF_MAX - POWER_OFF_MIN)
@@ -136,8 +141,13 @@ class Sim:
         self.objects = {}                                # id -> dict(klasse, node)
         self.obj_state = {}                              # id -> {"zustand": ...}
         self.action_log = []                             # (t, action_id, outcome)
+        # Kraft fuers Tragen/Begraben (#69): Profil-Tragkraft relativ zur Basis (1.0 = Durchschnitt)
+        self.strength = (self.profile.body["tragkraft_kg"] / CARRY_BASE_KG
+                         if self.profile else 1.0)
         self._init_personal()
         self._init_objects()
+        self.pets = PETS.create(self)                    # Haustiere (#70), eingesperrt/eigene
+        PETS.stock_food(self)
 
     def _init_personal(self):
         """Am Koerper: Handy (Akku), Schluesselbund, Geldbeutel, Kleidung. Das Handy liegt je
@@ -154,15 +164,100 @@ class Sim:
             self.ledger["source"][("start", item)] += 1
 
     def _init_objects(self):
-        """Leichen der Familie in Wohnraeumen (je Seed 1-2), Zustand 'unberuehrt'."""
-        r = random.Random(f"{self.seed}|corpses")
+        """Leichen der Familie in Wohnraeumen, Zustand 'unberuehrt'. Ohne Profil je Seed 1-2
+        (Altverhalten); mit Profil genau die Haushaltsmitglieder (#68), Partner im Schlafzimmer,
+        Kinder im zweiten Schlafzimmer bzw. Wohnzimmer. Objekt-IDs bleiben ``corpse:N``."""
         w = self.world
-        cands = sorted(i for i in w.home_rooms if w.nodes[i].rtype in CORPSE_RTYPES)
-        n = min(len(cands), 1 + (r.random() < 0.4))
-        for k, nid in enumerate(sorted(r.sample(cands, n)) if cands else []):
+        if self.profile is None:
+            r = random.Random(f"{self.seed}|corpses")
+            cands = sorted(i for i in w.home_rooms if w.nodes[i].rtype in CORPSE_RTYPES)
+            n = min(len(cands), 1 + (r.random() < 0.4))
+            for k, nid in enumerate(sorted(r.sample(cands, n)) if cands else []):
+                oid = f"corpse:{k + 1}"
+                self.objects[oid] = {"klasse": "corpse", "node": nid}
+                self.obj_state[oid] = {"zustand": "unberuehrt"}
+            return
+        beds = [i for i in w.home_rooms if w.nodes[i].rtype.startswith("schlaf")]
+        wohn = [i for i in w.home_rooms if w.nodes[i].rtype == "wohnzimmer"]
+        parent_room = self.pos
+        kid_rooms = [b for b in beds if b != parent_room] or wohn or [parent_room]
+        ki = 0
+        for k, m in enumerate(self.profile.household):
+            if m.relation == "partner":
+                nid = parent_room
+            else:
+                nid = kid_rooms[ki % len(kid_rooms)]
+                ki += 1
             oid = f"corpse:{k + 1}"
-            self.objects[oid] = {"klasse": "corpse", "node": nid}
+            self.objects[oid] = {"klasse": "corpse", "node": nid, "member": k}
             self.obj_state[oid] = {"zustand": "unberuehrt"}
+        self._init_profile_items()
+
+    def _init_profile_items(self):
+        """Start-Gegenstaende des Berufs: werden beim ersten Durchsuchen des passenden Behaelters
+        im EIGENEN Haus ueber den regulaeren Generierungspfad angelegt (Ledger-Quelle 'profile')."""
+        w = self.world
+        place = {"werkzeug": ("tool_box", "workbench", "tool_chest", "garage_shelf", "cellar_crate"),
+                 "medizin": ("bathroom_cabinet",),
+                 "kueche": ("kitchen_cabinet", "kitchen_counter"),
+                 "wohnzimmer": ("living_room_shelf", "tv_stand")}
+        for ort, item, qty in self.profile.start_items():
+            cid = next((c.id for ot in place[ort]
+                        for c in sorted(w.containers.values(), key=lambda c: c.id)
+                        if c.otype == ot and (c.node in w.home_rooms or c.node in ("cellar", "garage"))),
+                       None)
+            if cid is None:
+                continue
+            self.profile_pending.setdefault(cid, []).append((item, qty))
+
+    def corpse_member(self, oid):
+        """Haushaltsmitglied (``profile.Member``) hinter einer Leiche, sonst None."""
+        o = self.objects.get(oid)
+        if self.profile is None or not o or "member" not in o:
+            return None
+        return self.profile.household[o["member"]]
+
+    def known_members(self):
+        """Indizes der Haushaltsmitglieder, deren Tod die Figur entdeckt hat. Bleibt auch nach dem
+        Begraben bekannt (das Objekt ist dann weg, ``discovered`` und die ID ``corpse:N`` bleiben)."""
+        if self.profile is None:
+            return set()
+        out = set()
+        for oid in self.discovered["corpses"]:
+            o = self.objects.get(oid)
+            k = o["member"] if o and "member" in o else int(oid.split(":")[1]) - 1
+            if 0 <= k < len(self.profile.household):
+                out.add(k)
+        return out
+
+    def init_corpse_state(self, oid, died_at=None, indoor=None):
+        """Verwesungszustand einer Leiche anlegen (#69); fuer jede Leiche aufrufbar."""
+        return BODIES.init_corpse_state(self, oid, died_at, indoor)
+
+    # ------------------------------------------------------------------ Haustiere (#70)
+    def feed_pet(self, pid, portions=1):
+        """Tier fuettern (Ledger-Senke 'pet') - Kernfunktion, Logik in pets.py."""
+        return PETS.feed(self, pid, portions)
+
+    def water_pet(self, pid):
+        return PETS.water(self, pid)
+
+    def free_pet(self, pid):
+        return PETS.free(self, pid)
+
+    def take_pet(self, pid):
+        return PETS.take(self, pid)
+
+    def stroke_pet(self, pid):
+        return PETS.stroke(self, pid)
+
+    def carry_body(self, oid, to):
+        """Leiche tragen (#69) - Kernfunktion, Logik in bodies.py."""
+        return BODIES.carry(self, oid, to)
+
+    def bury_body(self, oid):
+        """Leiche im Garten begraben (#69) - Kernfunktion, Logik in bodies.py."""
+        return BODIES.bury(self, oid)
 
     # ------------------------------------------------------------------ Objekte/Tueren
     @staticmethod
@@ -186,6 +281,8 @@ class Sim:
         if klasse in (None, "corpse"):
             out += [o for o, d in self.objects.items()
                     if d["klasse"] == "corpse" and d["node"] == self.pos]
+        if klasse in (None, "pet"):
+            out += PETS.here(self)
         if klasse in (None, "window"):
             from .sources import has_window
             if has_window(self):
@@ -193,6 +290,8 @@ class Sim:
         return sorted(out)
 
     def obj_get(self, oid, key="zustand"):
+        if oid.startswith("pet:"):
+            return PETS.state_word(self, oid)
         default = {"door": "zu", "window": "zu", "corpse": "unberuehrt"}.get(oid.split(":")[0])
         return self.obj_state.get(oid, {}).get(key, default)
 
@@ -276,7 +375,8 @@ class Sim:
     # ------------------------------------------------------------------ Inventar-Sicht
     def capacity(self, pos=None):
         flat = self.world.nodes[pos or self.pos].cart_ok
-        return CARRY_BASE_KG + sum(IT.info(s["item"]).get("cap", 0.0) * s["qty"]
+        base = self.profile.body["tragkraft_kg"] if self.profile else CARRY_BASE_KG
+        return base + sum(IT.info(s["item"]).get("cap", 0.0) * s["qty"]
                                    for s in self.inv
                                    if flat or not IT.info(s["item"]).get("cart"))
 
@@ -313,7 +413,7 @@ class Sim:
         return out
 
     # ------------------------------------------------------------------ Verfall (lazy)
-    def _decay_stack(self, s):
+    def _decay_stack(self, s, node=None):
         t1 = self.t
         t0 = s["t"]
         if t1 <= t0:
@@ -326,15 +426,17 @@ class Sim:
             else:
                 dcold, dwarm = 0.0, t1 - t0
             expo = (dcold / DAY) / (hl * IT.COLD_FACTOR) + (dwarm / DAY) / hl
+            if node is not None and not s["cold"]:      # Fliegen (#69): offenes Essen verdirbt schneller
+                expo *= BODIES.decay_factor(self, node)
             s["q"] *= 0.5 ** expo
         s["t"] = t1
 
     def _sweep(self):
         """Verfall bis jetzt anwenden; Verdorbenes verlaesst die Welt (Senke 'spoiled')."""
-        def clean(lst):
+        def clean(lst, node=None):
             keep = []
             for s in lst:
-                self._decay_stack(s)
+                self._decay_stack(s, node)
                 if s["q"] < SPOIL_THRESHOLD and IT.info(s["item"]).get("hl"):
                     self.ledger["sink"][("spoiled", s["item"])] += s["qty"]
                     self.stats_f["spoiled_kcal"] += s["qty"] * IT.info(s["item"]).get("kcal", 0.0)
@@ -342,10 +444,10 @@ class Sim:
                     keep.append(s)
             lst[:] = keep
         clean(self.inv)
-        for lst in self.floors.values():
-            clean(lst)
-        for lst in self.contents.values():
-            clean(lst)
+        for nid, lst in self.floors.items():
+            clean(lst, nid)
+        for cid, lst in self.contents.items():
+            clean(lst, self.world.containers[cid].node)
 
     # ------------------------------------------------------------------ Zeit/Biologie
     def _perf(self):
@@ -367,6 +469,7 @@ class Sim:
         # 1. Physik/Welt: Zeit, Laerm
         self.t += dt
         self.noise *= 0.5 ** (dt / NOISE_HALF_MIN)
+        BODIES.tick_world(self, dt)          # Verwesung (Temperatur-Tage), #69
         # 3. Biologie
         f = dt / DAY
         self.hunger -= HUNGER_LOSS_PER_DAY * f
@@ -385,8 +488,11 @@ class Sim:
         ph["battery"] = max(0.0, ph["battery"] - rate * dt / 60.0)
         self.thirst = min(1.0, max(0.0, self.thirst))
         self.sleep_need = min(1.0, max(0.0, self.sleep_need))
+        BODIES.tick_bio(self, dt, act)       # Geruch, Trauer, Krankheit (#69)
+        PETS.tick(self, dt)                  # Haustiere: Beduerfnisse, Stimmung (#70)
         if self.hunger > 0.3 and self.thirst > 0.3:
-            self.hp = min(1.0, self.hp + HP_REGEN_PER_DAY * f)
+            self.hp = min(1.0, self.hp + HP_REGEN_PER_DAY * f * (
+                self.profile.body["erholung"] if self.profile else 1.0))
         # Sterbe-Check
         if self.hp <= 0:
             self._die("injury")
@@ -421,6 +527,7 @@ class Sim:
         return Result(False, 0.0, reason)
 
     def _ok(self, prim, args, minutes, **info):
+        PETS.sync(self)
         self._sweep()
         self.audit()
         self.log.append((self.t, prim, args, True))
@@ -515,6 +622,9 @@ class Sim:
         for item, n in self.declared_pending.pop(cid, []):     # Spielerwissen (#63)
             stacks.append(self._stack(item, n, 1.0, 0.0, c.fridge))
             self.ledger["source"][("player_declared", item)] += n
+        for item, n in self.profile_pending.pop(cid, []):      # Beruf des Profils (#68)
+            stacks.append(self._stack(item, n, 1.0, 0.0, c.fridge))
+            self.ledger["source"][("profile", item)] += n
         for s in stacks:
             self._decay_stack(s)
         return stacks
@@ -755,13 +865,14 @@ class Sim:
             q = s["q"]
             n = s["qty"]
             self.hunger = min(1.0, self.hunger + n * inf.get("kcal", 0) * (0.5 + 0.5 * q)
-                              / IT.KCAL_PER_HUNGER)
+                              / IT.KCAL_PER_HUNGER * BODIES.appetite_factor(self))
             self.thirst = min(1.0, self.thirst + n * inf.get("water", 0) * IT.THIRST_PER_LITER)
             if q < 0.5 and (food or drink):
                 self.hp -= (0.5 - q) * 0.4 * n
                 self.stats["sick_meals"] += n
             self.hp = min(1.0, self.hp + n * inf.get("heal", 0))
         self.ledger["sink"][("consumed", item)] += qty
+        BODIES.on_consume(self, item)
         if inf.get("by"):
             self._add_inv(self._stack(inf["by"], qty))
             self.ledger["source"][("byproduct", inf["by"])] += qty
@@ -867,7 +978,7 @@ class Sim:
         ``auskunft`` der echte Stand). ``kind``: zusagen | auskunft | ablehnen | nachricht."""
         from . import survivors as SURV
         args = (sid, kind)
-        s = SURV.by_id(self.seed, sid)
+        s = SURV.by_id(self.seed, sid, self.wohnort)
         if s is None or kind not in SURV.ANSWERS:
             return self._fail("reply", args, "unbekannter Empfaenger oder Antwortart")
         bad = self._social_ready("reply", args)
@@ -901,6 +1012,7 @@ class Sim:
         for oid, o in sorted(self.objects.items()):
             if o["klasse"] == "corpse" and o["node"] in nodes and oid not in self.discovered["corpses"]:
                 self.discovered["corpses"].append(oid)
+                BODIES.on_discover(self, oid)        # Trauer (#69)
                 new.append(("corpse", oid, o["node"]))
         for n in ("n1", "n2"):
             if n in nodes and n not in self.discovered["neighbours"]:
@@ -1117,6 +1229,8 @@ class Sim:
                 sum(d["qty"] * IT.info(d["item"])["mass"] for d in self.declared) \
                 > DECLARE_MAX_KG + 1e-6:
             raise LedgerError("Festlegungen ueber dem Budget")
+        BODIES.audit(self)
+        PETS.audit(self)
         return True
 
     # ------------------------------------------------------------------ options

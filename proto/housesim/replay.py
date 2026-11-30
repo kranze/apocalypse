@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .execute import run_plan
 from .intent import Plan, Step
+from .play import discover_after, discover_before
 from .sim import Sim, get_world
 
 
@@ -16,14 +17,19 @@ def replay(path):
     recs = [json.loads(ln) for ln in Path(path).read_text(encoding="utf-8").splitlines()
             if ln.strip()]
     start = next(r for r in recs if r.get("kind") == "start")
-    sim = Sim(start["seed"], get_world(start["seed"]))
+    from .profile import Profile
+    prof = Profile.from_dict(start["profile"]) if start.get("profile") else None
+    sim = Sim(start["seed"], get_world(start["seed"]), prof)
     for r in recs:
         if r.get("kind") != "turn" or r.get("status") in ("cancelled", "clarify") \
                 or not r.get("plan"):
             continue
         plan = Plan(text=r.get("input", ""), steps=[Step(**d) for d in r["plan"]])
-        run_plan(sim, plan)
+        pos0 = sim.pos
+        discover_before(sim, plan)    # wie im Spiel: Startraum vor der Handlung
+        out = run_plan(sim, plan)
         sim.audit()
+        discover_after(sim, out, pos0)  # Entdeckungen wirken auf Trauer/Stimmung (#69)
     return sim
 
 

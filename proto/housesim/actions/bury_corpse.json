@@ -1,0 +1,31 @@
+{
+  "id": "bury_corpse",
+  "name": "Leiche begraben",
+  "beschreibung": "Einen Leichnam im Garten begraben. Braucht eine Schaufel und zwei bis vier Stunden harte Arbeit, je nach Kraft. Hilft gegen die Trauer.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "leiche": {
+      "typ": "object",
+      "klasse": "corpse"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "hat_item",
+      "item": "shovel"
+    },
+    {
+      "art": "ort",
+      "typ": "outside"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "bury_body",
+      "params": {
+        "object": "$leiche"
+      }
+    }
+  ]
+}

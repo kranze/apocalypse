@@ -52,6 +52,7 @@ class Node:
         self.looted_base = 0.0  # Anteil bereits gepluenderter Behaelter bei t=0
         self.looted_per_day = 0.0
         self.rtype = ""
+        self.rects = []         # Raum-Rechtecke (x, y, w, h) in Kacheln (nur Raeume des Starthauses)
 
 
 class Container:
@@ -73,6 +74,9 @@ class World:
         self.key_container = None   # Behaelter, in dem der Kellerschluessel liegt
         self.locks_init = {}
         self.meta = {}
+        self.home_objs = []         # Moebel/Objekte des Starthauses: dict(type,x,y,w,h,blocks,node)
+        self.player_start = None    # Start-Kachel der Figur (Generator)
+        self.door_rects = {}        # (Knoten, Knoten) sortiert -> [x, y, w, h] der Tuer (Darstellung, #73)
 
     def add_node(self, node):
         self.nodes[node.id] = node
@@ -89,6 +93,18 @@ class World:
         self.containers[c.id] = c
         self.nodes[c.node].containers.append(c.id)
         self.nodes[c.node].containers.sort()
+
+    def node_at_tile(self, x, y):
+        """Kachel -> Knoten (Darstellung/Klick-Bewegung, #71): der Raum des Starthauses, dessen
+        Rechteck die Kachel enthaelt, sonst der naechste Aussenknoten (outside/outdoor) nach
+        Luftlinie zwischen Kachel und Knotenposition."""
+        for nid in self.home_rooms:
+            for (rx, ry, rw, rh) in self.nodes[nid].rects:
+                if rx <= x < rx + rw and ry <= y < ry + rh:
+                    return nid
+        outs = [n for n in self.nodes.values() if n.kind in ("outside", "outdoor") and n.pos]
+        best = min(outs, key=lambda n: (math.hypot(n.pos[0] - x, n.pos[1] - y), n.id))
+        return best.id
 
     def container_name(self, cid):
         c = self.containers.get(cid)
@@ -220,9 +236,15 @@ def build(seed, wd=None):
         n = Node(f"r{r['id']}", r["name"], "room", pos=_center(r["rects"]),
                  tap=r["type"] in ("kueche", "bad"))
         n.rtype = r["type"]
+        n.rects = [tuple(rc) for rc in r["rects"]]
         n.zone = "home"
         w.add_node(n)
         w.home_rooms.append(n.id)
+    w.player_start = tuple(wd["player_start"]) if wd.get("player_start") else None
+    for o in wd["objects"]:
+        if o["building"] == sb["id"] and o["room"] in {r["id"] for r in rooms}:
+            w.home_objs.append(dict(type=o["type"], x=o["x"], y=o["y"], w=o["w"], h=o["h"],
+                                    blocks=bool(o.get("blocks")), node=f"r{o['room']}"))
     out = Node("outside", "Vor dem Haus", "outside", pos=_outside_point(sb))
     out.zone = "home"
     w.add_node(out)
@@ -239,11 +261,13 @@ def build(seed, wd=None):
         if na and nb:
             m = (_dist_m(w.nodes[na].pos, dc) + _dist_m(dc, w.nodes[nb].pos)) / SPEED_M_MIN
             w.add_edge(na, nb, max(0.1, m) + DOOR_MIN)
+            w.door_rects[tuple(sorted((na, nb)))] = [x, y, dw, dh]
         else:
             room = na or nb
             if room:
                 m = (_dist_m(w.nodes[room].pos, dc) + _dist_m(dc, out.pos)) / SPEED_M_MIN
                 w.add_edge(room, "outside", max(0.1, m) + DOOR_MIN)
+                w.door_rects.setdefault(tuple(sorted((room, "outside"))), [x, y, dw, dh])
     # ---- Behaelter des Starthauses (Inhalt entsteht erst beim Oeffnen)
     room_node = {r["id"]: f"r{r['id']}" for r in rooms}
     for o in wd["objects"]:
@@ -404,7 +428,7 @@ def build(seed, wd=None):
     w.locks_init = locks_init
     w.finalize_names()
     r_super = w.route("outside", "super")
-    w.meta = {"start_building": sb["id"], "template": sb["template"],
+    w.meta = {"size": W, "start_building": sb["id"], "template": sb["template"],
               "garage": "garage" in w.nodes, "key_container": w.key_container,
               "n_home_containers": sum(1 for c in w.containers.values()
                                        if c.node in w.home_rooms),

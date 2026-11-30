@@ -1,0 +1,519 @@
+"""HTTP-API fuer den Phaser-Client (#71): der Haus-Sim-Kern hinter FastAPI.
+
+    python -m proto.housesim.server --port 8160 [--backend claude|stub] [--narrate llm|template]
+                                    [--seed 42]
+
+Vertrag: ``docs/CLIENT_API.md``. Eine Sitzung pro Prozess; der Zug-Ablauf ist derselbe wie in der
+CLI (``play.Game``: Uebersetzer -> Sim-Kern -> Erzaehler -> Diagnose-Log).
+
+Eisernes Prinzip: Dieses Modul LIEST nur den Sim-Zustand und schreibt ihn nie. Bewegung, Zeit,
+Entdeckungen laufen ueber ``Game.move_to``/``Game.submit`` und damit ueber Sim-Kern-Funktionen. Die
+Kacheln von Leichen/Tieren sind reine Darstellung (deterministisch gewaehlt, nie Sim-Zustand).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import threading
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from . import bodies as BODIES
+from . import interact as IA
+from . import climate as CLIM
+from . import items as IT
+from . import pets as PETS
+from . import profile as PROF
+from .intent import get_planner
+from .names import DE_ITEM, HUNGER, SLEEPY, THIRST, de, de_text, stage  # noqa: F401
+from .play import INTRO, SESSIONS, Game, LLMNarrator, clock
+
+DEFAULT_PORT = 8160
+RECENT_LOG = 8                       # Zeilen "log_tail"
+# Stimmung im Sim-Kern: -1 (Schock) .. +1 (gefasst), Start 0.0. Der Client bekommt wie bei allen
+# Statuswerten 0..1 mit 1 = bestmoeglich ((mood + 1) / 2) und ein dazu passendes Wort.
+MOOD = [(0.3, "gefasst"), (-0.15, "ruhig"), (-0.45, "gedrückt"), (-0.75, "niedergeschlagen"),
+        (-9.0, "verzweifelt")]
+HEALTH = [(0.9, "gesund"), (0.6, "angeschlagen"), (0.3, "verletzt"), (-9.0, "schwer verletzt")]
+GUI_INTRO = INTRO.split("\nSchreib einfach")[0]       # ohne Hinweis auf CLI-Meta-Befehle
+
+
+def visual_of(stage_no):
+    """Darstellungsstufe einer Leiche: 1-3 frisch, 4-8 verwest, 9-10 Skelett."""
+    return "fresh" if stage_no <= 3 else ("decayed" if stage_no <= 8 else "skeleton")
+
+
+def mood_value(mood):
+    """Stimmung -1..1 (Sim-Kern) -> 0..1, 1 = bestmoeglich (wie alle Statuswerte)."""
+    return round((max(-1.0, min(1.0, mood)) + 1.0) / 2.0, 2)
+
+
+def _word(v, table):
+    for lim, w in table:
+        if v > lim:
+            return w
+    return table[-1][1]
+
+
+# ------------------------------------------------------------------ Darstellungs-Kacheln
+class Layout:
+    """Kacheln fuer Spielfigur, Leichen und Tiere: reine Darstellung (kein Sim-Zustand). Die Wahl
+    ist deterministisch (Seed + ID) und wird je (ID, Knoten) gemerkt, damit nichts springt."""
+
+    def __init__(self, world, seed):
+        self.w, self.seed = world, seed
+        self.cache = {}
+
+    # -- freie Kacheln eines Knotens
+    def _blocked(self, node):
+        out = set()
+        for o in self.w.home_objs:
+            if o["node"] == node and o["blocks"]:
+                out |= {(x, y) for x in range(o["x"], o["x"] + o["w"])
+                        for y in range(o["y"], o["y"] + o["h"])}
+        for cid in self.w.nodes[node].containers:
+            xy = self.w.containers[cid].xy
+            if xy:
+                out.add((int(xy[0]), int(xy[1])))
+        return out
+
+    def _tiles(self, node):
+        n = self.w.nodes[node]
+        return sorted({(x, y) for (rx, ry, rw, rh) in n.rects
+                       for x in range(rx, rx + rw) for y in range(ry, ry + rh)})
+
+    def room_tile(self, node, key, taken=(), near_rect=None):
+        """Freie Kachel im Raum. ``near_rect`` (x,y,w,h): bevorzugt direkt daneben (z. B. Bett)."""
+        n = self.w.nodes[node]
+        if not n.rects:                                  # Aussenknoten/Nachbarhaus: Knotenpunkt
+            return (int(n.pos[0]), int(n.pos[1]))
+        blocked = self._blocked(node) | set(taken)
+        tiles = [t for t in self._tiles(node) if t not in blocked]
+        if not tiles:
+            return (int(n.pos[0]), int(n.pos[1]))
+        if near_rect:
+            bx, by, bw, bh = near_rect
+            cx, cy = bx + bw / 2.0, by + bh / 2.0
+
+            def gap(t):                                   # Abstand zum Rechteck (0 = anliegend)
+                dx = max(bx - t[0], 0, t[0] - (bx + bw - 1))
+                dy = max(by - t[1], 0, t[1] - (by + bh - 1))
+                return (max(dx, dy), (t[0] - cx) ** 2 + (t[1] - cy) ** 2, t[1], t[0])
+            return min(tiles, key=gap)
+        inner = [t for t in tiles if all((t[0] + dx, t[1] + dy) not in blocked
+                                         for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+                 and any(rx + 1 <= t[0] < rx + rw - 1 and ry + 1 <= t[1] < ry + rh - 1
+                         for (rx, ry, rw, rh) in n.rects)]
+        pool = inner or tiles
+        return random.Random(f"{self.seed}|{key}|tile").choice(pool)
+
+    def beside(self, node, ref, taken=()):
+        """Freie Kachel moeglichst nah an ``ref`` (folgender Hund neben dem Spieler)."""
+        n = self.w.nodes[node]
+        if not n.rects:
+            return (ref[0] + 1, ref[1])
+        blocked = self._blocked(node) | set(taken) | {tuple(ref)}
+        tiles = [t for t in self._tiles(node) if t not in blocked]
+        if not tiles:
+            return tuple(ref)
+        return min(tiles, key=lambda t: ((t[0] - ref[0]) ** 2 + (t[1] - ref[1]) ** 2, t[1], t[0]))
+
+    def bed_rect(self, node):
+        for o in self.w.home_objs:
+            if o["node"] == node and o["type"].startswith("bed"):
+                return (o["x"], o["y"], o["w"], o["h"])
+        return None
+
+    def anchor(self, node, taken=()):
+        """Standard-Kachel der Figur in einem Knoten (Mitte des Raums bzw. Knotenpunkt)."""
+        n = self.w.nodes[node]
+        if not n.rects:
+            return (int(n.pos[0]), int(n.pos[1]))
+        c = (int(n.pos[0]), int(n.pos[1]))
+        blocked = self._blocked(node) | set(taken)
+        tiles = [t for t in self._tiles(node) if t not in blocked]
+        return min(tiles, key=lambda t: ((t[0] - c[0]) ** 2 + (t[1] - c[1]) ** 2, t[1], t[0])) \
+            if tiles else c
+
+    def contains(self, node, tile):
+        n = self.w.nodes[node]
+        if not n.rects:
+            return True
+        return tuple(tile) in set(self._tiles(node)) and tuple(tile) not in self._blocked(node)
+
+    # -- Objekte
+    def object_tile(self, oid, node, near_bed=False, taken_ids=()):
+        key = (oid, node)
+        if key not in self.cache:
+            taken = {t for (o, nd), t in self.cache.items() if nd == node and o != oid}
+            near = self.bed_rect(node) if near_bed else None
+            self.cache[key] = self.room_tile(node, oid, taken, near)
+        return self.cache[key]
+
+
+# ------------------------------------------------------------------ Sitzung
+class Session:
+    """Eine laufende Partie: ``play.Game`` + Darstellungszustand (Kachel der Figur)."""
+
+    def __init__(self, seed, profile, backend, narrate, log_dir):
+        planner = get_planner(backend)
+        narrator = LLMNarrator(planner) if narrate == "llm" and hasattr(planner, "client") \
+            else None
+        self.game = Game(seed, planner, narrator, inp=lambda _p="": "n", out=lambda _t: None,
+                         log_dir=log_dir, confirm=False, backend=backend, narrate=narrate,
+                         profile=profile)
+        self.seed = seed
+        self.layout = Layout(self.game.sim.world, seed)
+        w = self.game.sim.world
+        start = w.player_start
+        if start and self.game.sim.pos in w.home_rooms and \
+                w.node_at_tile(*start) == self.game.sim.pos:
+            self.tile = (int(start[0]), int(start[1]))
+        else:
+            self.tile = self.layout.anchor(self.game.sim.pos)
+        self.node = self.game.sim.pos
+        self.idea_cache = {}                 # LLM-Ideen der letzten Anfrage (interact.ideas)
+        self.lock = threading.Lock()
+
+    @property
+    def sim(self):
+        return self.game.sim
+
+    def _resync_tile(self):
+        """Nach einem Freitext-Zug: hat der Sim-Kern die Figur umgesetzt, Kachel im neuen Knoten."""
+        if self.sim.pos != self.node:
+            self.node = self.sim.pos
+            self.tile = self.layout.anchor(self.node, self._occupied(self.node))
+
+    def _occupied(self, node):
+        return {t for (_o, nd), t in self.layout.cache.items() if nd == node}
+
+    # -- Aktionen
+    def act(self, text):
+        res = self.game.submit(text)
+        self._resync_tile()
+        return {"narration": res.narration, "events": res.events, "state": self.state()}
+
+    def move(self, tile):
+        sim, w = self.sim, self.sim.world
+        if not sim.alive:
+            return {"ok": False, "narration": "Du bist tot.", "events": [], "state": self.state()}
+        tile = (int(tile[0]), int(tile[1]))
+        target = w.node_at_tile(*tile)
+        if target == sim.pos:                     # gleicher Knoten: Laufen kostet keine Spielzeit
+            if self.layout.contains(target, tile):
+                self.tile = tile
+                return {"ok": True, "narration": None, "events": [], "state": self.state()}
+            return {"ok": False, "narration": None, "events": [], "state": self.state()}
+        res = self.game.move_to(target)
+        self.node = sim.pos
+        if res.ok:
+            self.tile = tile if self.layout.contains(target, tile) \
+                else self.layout.anchor(target, self._occupied(target))
+        else:
+            self.tile = self.layout.anchor(self.node, self._occupied(self.node))
+        return {"ok": res.ok, "narration": res.narration or None, "events": res.events,
+                "state": self.state()}
+
+    # -- Interaktion (#73): Optionen/Ausfuehrung ueber interact.py, Ausfuehrung ueber Game.interact
+    def interact_do(self, option_id):
+        cand = IA.resolve(self, option_id)
+        ok, why, _m = IA.check(self, cand)
+        if not ok:
+            return {"ok": False, "reason": why, "narration": f"Das geht gerade nicht: {why}",
+                    "events": [], "state": self.state()}
+        tgt = IA.info(self, cand.ref)
+        res = self.game.interact(cand.label, cand.steps)
+        if self.sim.pos != self.node:                  # Figur wurde vom Sim-Kern umgesetzt
+            self.node = self.sim.pos
+            occ = self._occupied(self.node)
+            self.tile = self.layout.beside(self.node, tgt["tile"], occ) if tgt.get("tile")                 and tgt.get("node") == self.node else self.layout.anchor(self.node, occ)
+        return {"ok": not res.rejected, "reason": None, "narration": res.narration,
+                "events": res.events, "state": self.state()}
+
+    def _inventory(self):
+        sim = self.sim
+        out = []
+        for it, n in sim.inv_counts().items():
+            inf = IT.info(it)
+            q = None
+            if inf.get("hl"):
+                qs = []
+                for s in sim.inv:
+                    if s["item"] == it:
+                        cp = dict(s)
+                        sim._decay_stack(cp)          # Kopie: Anzeige veraendert nichts
+                        qs.append(cp["q"])
+                q = round(min(qs), 2)
+            out.append({"id": it, "item": de(it), "qty": n, "unit_kg": inf["mass"],
+                        "mass_kg": round(inf["mass"] * n, 2), "quality": q,
+                        "state": None if q is None else
+                        ("frisch" if q > 0.7 else "noch gut" if q > 0.4 else "angegangen"),
+                        "edible": bool(inf.get("kcal") or inf.get("water") or inf.get("heal"))})
+        return out
+
+    # -- State
+    def state(self):
+        sim, g = self.sim, self.game
+        prof = sim.profile
+        m = int(sim.t + _start_min())
+        day = int(m // 1440)
+        inv = sim.inv_counts()
+        indoor = sim.pos in sim.world.home_rooms or sim.world.nodes[sim.pos].kind == "room"
+        temp = CLIM.temp_at(sim, sim.t, indoor)
+        corpses = self._corpses()
+        return {
+            "seed": self.seed,
+            "time": {"day": day, "clock": f"{m % 1440 // 60:02d}:{m % 60:02d}",
+                     "minutes": round(sim.t, 1)},
+            "player": {"node": sim.pos, "node_name": de_text(sim.world.nodes[sim.pos].name),
+                       "tile": list(self.tile), "alive": bool(sim.alive)},
+            "status": {
+                "hunger": {"label": stage(sim.hunger, HUNGER), "value": round(sim.hunger, 2)},
+                "thirst": {"label": stage(sim.thirst, THIRST), "value": round(sim.thirst, 2)},
+                "fatigue": {"label": stage(sim.sleep_need, SLEEPY),
+                            "value": round(sim.sleep_need, 2)},
+                "mood": {"label": _word(sim.mood, MOOD), "value": mood_value(sim.mood)},
+                "health": {"label": _word(sim.hp, HEALTH), "value": round(max(0.0, sim.hp), 2)},
+                "illness": "Durchfall" if BODIES.is_ill(sim) else None,
+                "load_kg": round(sim.load(), 1), "capacity_kg": round(sim.capacity(), 1),
+                "power": bool(sim.power_ok()), "water": bool(sim.water_pressure() > 0.5),
+                "indoor_temp_c": round(temp, 1)},
+            "profile": ({"name": prof.name, "age": prof.age, "beruf": prof.beruf_label(),
+                         "wohnort": PROF.WOHNORT_LABEL[prof.wohnort]} if prof else None),
+            "corpses": corpses,
+            "pets": self._pets(),
+            "inventory": self._inventory(),
+            "log_tail": [ln for _d, ln in g.chron.lines][-RECENT_LOG:],
+            "ended": g.ended,
+        }
+
+    def _corpses(self):
+        sim = self.sim
+        out = []
+        for oid in sorted(sim.discovered.get("corpses", [])):
+            o = sim.objects.get(oid)
+            if o is None:                              # begraben/entfernt
+                continue
+            m = sim.corpse_member(oid)
+            st = BODIES.body_stage(sim, oid)
+            tile = self.layout.object_tile(oid, o["node"],
+                                           near_bed=bool(m and m.relation == "partner"))
+            out.append({"id": oid, "tile": list(tile), "name": m.name if m else None,
+                        "stage": st, "stage_name": BODIES.stage_name(st), "visual": visual_of(st),
+                        "covered": sim.obj_get(oid) == "zugedeckt"})
+        return out
+
+    def _pets(self):
+        sim = self.sim
+        out = []
+        taken = {tuple(self.tile)}
+        for pid, p in sorted(sim.pets.items()):
+            seen = p["met"] or p["found_dead"]
+            heard = (not seen) and PETS.alive(p) and PETS.can_hear(sim, p)
+            if not (seen or heard):
+                continue
+            ent = {"id": pid, "species": p["species"], "name": p["name"] if seen else None,
+                   "tile": None, "alive": PETS.alive(p), "following": p["status"] == "folgt",
+                   "own": bool(p["own"])}
+            if seen:
+                node = PETS.node_of(sim, p)
+                if ent["following"]:
+                    tile = self.layout.beside(node, self.tile, taken)
+                    taken.add(tile)
+                else:
+                    tile = self.layout.object_tile(pid, node)
+                ent["tile"] = list(tile)
+            else:
+                ent["heard"] = True
+            out.append(ent)
+        return out
+
+
+def _start_min():
+    from .sources import START_MIN
+    return float(START_MIN)
+
+
+# ------------------------------------------------------------------ App
+class NewReq(BaseModel):
+    seed: int | None = None
+    answers: dict | None = None
+
+
+class ActReq(BaseModel):
+    text: str
+
+
+class MoveReq(BaseModel):
+    tile: list[int]
+
+
+class RefReq(BaseModel):
+    kind: str
+    id: str
+
+
+class InteractReq(BaseModel):
+    ref: RefReq
+    with_item: str | None = None
+
+
+class DoReq(BaseModel):
+    option_id: str
+
+
+class PreviewReq(BaseModel):
+    answers: dict | None = None
+    seed: int | None = None
+
+
+def _err(status, msg):
+    return JSONResponse(status_code=status, content={"error": msg})
+
+
+def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
+    app = FastAPI(title="Haus-Sim API (v2-Prototyp)")
+    holder = app.state.holder = {"session": None}
+    glock = threading.Lock()
+
+    @app.exception_handler(HTTPException)
+    async def _http(_r, e):
+        return _err(e.status_code, str(e.detail))
+
+    @app.exception_handler(RequestValidationError)
+    async def _val(_r, e):
+        return _err(400, "ungültige Eingabe: " + "; ".join(
+            f"{'.'.join(str(x) for x in er['loc'][1:])}: {er['msg']}" for er in e.errors()))
+
+    @app.exception_handler(Exception)
+    async def _boom(_r, e):
+        return _err(500, f"{type(e).__name__}: {e}")
+
+    def need():
+        s = holder["session"]
+        if s is None:
+            raise HTTPException(404, "keine Sitzung – zuerst POST /api/new")
+        return s
+
+    @app.get("/api/profile/options")
+    def profile_options():
+        return PROF.options(seed)
+
+    @app.post("/api/profile/preview")
+    def profile_preview(req: PreviewReq):
+        try:
+            return PROF.preview(req.seed if req.seed is not None else seed, req.answers or {})
+        except (PROF.ProfileError, KeyError, TypeError, ValueError) as e:
+            raise HTTPException(400, f"ungültiges Profil: {e}")
+
+    @app.post("/api/new")
+    def new(req: NewReq):
+        if req.seed is not None and req.seed != seed:
+            raise HTTPException(409, f"Seed {req.seed} passt nicht zur Karte des Servers "
+                                     f"(Seed {seed})")
+        try:
+            profile = PROF.build_profile(seed, req.answers) if req.answers is not None \
+                else PROF.random_profile(seed)
+        except (PROF.ProfileError, KeyError, TypeError, ValueError, IndexError) as e:
+            raise HTTPException(400, f"ungültiges Profil: {e}")
+        with glock:
+            holder["session"] = s = Session(seed, profile, backend, narrate, log_dir)
+        with s.lock:
+            return {"narration": GUI_INTRO, "state": s.state()}
+
+    @app.get("/api/state")
+    def state():
+        s = need()
+        with s.lock:
+            return s.state()
+
+    @app.post("/api/act")
+    def act(req: ActReq):
+        s = need()
+        text = req.text.strip()
+        if not text:
+            raise HTTPException(400, "leere Eingabe")
+        with s.lock:
+            return s.act(text)
+
+    @app.post("/api/move")
+    def move(req: MoveReq):
+        s = need()
+        if len(req.tile) != 2:
+            raise HTTPException(400, "tile muss [x, y] sein")
+        x, y = req.tile
+        size = s.sim.world.meta.get("size", 800)
+        if not (0 <= x < size and 0 <= y < size):
+            raise HTTPException(400, "Kachel liegt außerhalb der Karte")
+        with s.lock:
+            return s.move((x, y))
+
+    @app.get("/api/objects")
+    def objects():
+        s = need()
+        with s.lock:
+            return {"objects": IA.targets(s)}
+
+    def _ia(fn):
+        try:
+            return fn()
+        except IA.InteractError as e:
+            raise HTTPException(e.status, str(e))
+
+    @app.post("/api/interact/options")
+    def interact_options(req: InteractReq):
+        s = need()
+        with s.lock:
+            return _ia(lambda: IA.options(s, (req.ref.kind, req.ref.id), req.with_item))
+
+    @app.post("/api/interact/ideas")
+    def interact_ideas(req: InteractReq):
+        s = need()
+        with s.lock:
+            return _ia(lambda: IA.ideas(s, (req.ref.kind, req.ref.id), req.with_item))
+
+    @app.post("/api/interact/do")
+    def interact_do(req: DoReq):
+        s = need()
+        with s.lock:
+            return _ia(lambda: s.interact_do(req.option_id))
+
+    return app
+
+
+def _check_client_map(seed):
+    """Warnung, wenn die Karte des Clients zu einem anderen Seed gehoert (nur Lesen)."""
+    p = Path(__file__).resolve().parents[2] / "client" / "public" / "data" / "start_area.json"
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if d.get("seed") not in (None, seed):
+        print(f"WARNUNG: client/public/data/start_area.json hat Seed {d.get('seed')}, "
+              f"der Server laeuft mit Seed {seed}.")
+
+
+def main(argv=None):
+    import uvicorn
+    ap = argparse.ArgumentParser(description="Haus-Sim als HTTP-API (v2-Prototyp, #71)")
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--backend", choices=("stub", "claude"), default="stub")
+    ap.add_argument("--narrate", choices=("template", "llm"), default="template")
+    ap.add_argument("--log-dir", default=str(SESSIONS))
+    a = ap.parse_args(argv)
+    _check_client_map(a.seed)
+    app = create_app(a.seed, a.backend, a.narrate, a.log_dir)
+    uvicorn.run(app, host=a.host, port=a.port, log_level="info")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

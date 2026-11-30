@@ -42,6 +42,7 @@ OBJ_CLASSES = {
     "door": ("offen", "zu", "verschlossen", "kaputt", "verbarrikadiert"),
     "corpse": ("unberuehrt", "zugedeckt"),
     "window": ("offen", "zu", "verhangen"),
+    "pet": (),                       # Tiere (#70): Zustand nur durch den Sim-Kern, nie per set_state
 }
 TOOL_AFFORDANCES = ("force", "stove", "cover")
 CONSERVED = ("kcal", "water", "heal", "force", "cap", "stove", "gas")   # Summe Out <= In
@@ -666,7 +667,7 @@ class PostE(Effect):
     def describe(self, res, sim):
         from . import survivors as SURV
         m = res.info["message"]
-        wo = ", ".join(SURV.channel_name(c) for c in m["channels"])
+        wo = ", ".join(SURV.channel_name(c, sim.wohnort) for c in m["channels"])
         sprache = {"en": " auf Englisch", "other": " in einer anderen Sprache"}.get(m["language"], "")
         out = [f"Du schreibst{sprache} in {wo}: „{m['text']}“"]
         if m.get("wortlaut"):
@@ -742,9 +743,166 @@ class SleepE(Effect):
         return sim.sleep()
 
 
+class CarryBodyE(Effect):
+    name = "carry_body"
+    doc = ("Leiche in den Nachbarraum oder in den Garten tragen (#69): langsam, Last nach Kraft, "
+           "erschoepfend; ab Stufe 5 Infektionsrisiko (Handschuhe/Maske senken es)")
+    params = {"object": dict(t="str"), "to": dict(t="enum", values=("garten", "nebenan"))}
+
+    def check(self, p, decl=None):
+        why = super().check(p, decl)
+        if why:
+            return why
+        if not is_ref(p["object"]) and not p["object"].startswith("corpse:"):
+            return "carry_body: nur Leichen (corpse:N)"
+        return None
+
+    def check_state(self, p, sim):
+        if p["object"] not in sim.objects_here("corpse"):
+            return f"{p['object']} ist hier nicht"
+        return None
+
+    def apply(self, p, sim):
+        r = sim.carry_body(p["object"], p["to"])
+        r.info.update(object=p["object"], to=p["to"])
+        return r
+
+    def describe(self, res, sim):
+        if res.info.get("died"):
+            return []
+        out = ["Du trägst den Leichnam " + ("in den Garten." if res.info.get("to") == "garten"
+                                              else "in den Nebenraum.")]
+        if res.info.get("infected"):
+            out.append("Später wird dir flau; du hast dir etwas eingefangen.")
+        return out
+
+
+class BuryBodyE(Effect):
+    name = "bury_body"
+    doc = "Leiche im Garten begraben (#69): Schaufel, 2-4 h je nach Kraft, erschoepfend"
+    params = {"object": dict(t="str")}
+
+    def check(self, p, decl=None):
+        why = super().check(p, decl)
+        if why:
+            return why
+        if not is_ref(p["object"]) and not p["object"].startswith("corpse:"):
+            return "bury_body: nur Leichen (corpse:N)"
+        return None
+
+    def check_state(self, p, sim):
+        if p["object"] not in sim.objects_here("corpse"):
+            return f"{p['object']} ist hier nicht"
+        return None
+
+    def apply(self, p, sim):
+        r = sim.bury_body(p["object"])
+        r.info.update(object=p["object"])
+        return r
+
+    def describe(self, res, sim):
+        if res.info.get("died"):
+            return []
+        out = ["Du hast den Leichnam begraben. Es ist still im Garten."]
+        if res.info.get("infected"):
+            out.append("Später wird dir flau; du hast dir etwas eingefangen.")
+        return out
+
+
+class _PetE(Effect):
+    """Basis der Haustier-Wirkungen (#70): das Tier muss hier sein; alles Weitere im Sim-Kern."""
+    verb = ""
+
+    def check(self, p, decl=None):
+        why = super().check(p, decl)
+        if why:
+            return why
+        if not is_ref(p["pet"]) and not p["pet"].startswith("pet:"):
+            return f"{self.name}: nur Tiere (pet:N)"
+        return None
+
+    def check_state(self, p, sim):
+        if p["pet"] not in sim.objects_here("pet"):
+            return f"{p['pet']} ist hier nicht"
+        return None
+
+    def apply(self, p, sim):
+        return getattr(sim, self.name)(p["pet"], *self._extra(p))
+
+    def _extra(self, p):
+        return ()
+
+
+class FeedPetE(_PetE):
+    name = "feed_pet"
+    doc = ("Tier fuettern (#70): verbraucht Tierfutter (oder Konserven bei Hund/Katze) aus dem "
+           "Gepaeck, Ledger-Senke 'pet'")
+    params = {"pet": dict(t="str"), "portions": dict(t="int", lo=1, hi=3)}
+
+    def _extra(self, p):
+        return (p["portions"],)
+
+    def describe(self, res, sim):
+        if res.info.get("died"):
+            return []
+        return [f"Du gibst {res.info['name']} zu fressen."]
+
+
+class WaterPetE(_PetE):
+    name = "water_pet"
+    doc = "Tier traenken (#70): Wasser vom Hahn oder aus einer Flasche (Ledger-Senke 'pet')"
+    params = {"pet": dict(t="str")}
+
+    def describe(self, res, sim):
+        if res.info.get("died"):
+            return []
+        return [f"{res.info['name']} trinkt gierig."]
+
+
+class FreePetE(_PetE):
+    name = "free_pet"
+    doc = ("eingesperrtes Tier befreien (#70): Hund folgt danach, Katze bleibt im Haus; "
+           "hebt die Stimmung")
+    params = {"pet": dict(t="str")}
+
+    def describe(self, res, sim):
+        if res.info.get("died"):
+            return []
+        n = res.info["name"]
+        if res.info.get("species") == "hund":
+            return [f"{n} springt an dir hoch, winselt vor Freude und folgt dir nicht mehr "
+                    "von der Seite."]
+        return [f"{n} schleicht vorsichtig näher und lässt sich zum ersten Mal wieder "
+                "streicheln."]
+
+
+class TakePetE(_PetE):
+    name = "take_pet"
+    doc = "Kleintier im Kaefig mitnehmen (#70): braucht freie Traglast, folgt dann dir"
+    params = {"pet": dict(t="str")}
+
+    def describe(self, res, sim):
+        if res.info.get("died"):
+            return []
+        return [f"Du nimmst den Käfig mit {res.info['name']} an dich."]
+
+
+class StrokePetE(_PetE):
+    name = "stroke_pet"
+    doc = "Tier streicheln (#70): kleiner Stimmungsschub, alle 2 Stunden pro Tier"
+    params = {"pet": dict(t="str")}
+
+    def describe(self, res, sim):
+        if res.info.get("died"):
+            return []
+        return [f"Du streichelst {res.info['name']} eine Weile. Es tut euch beiden gut."]
+
+
 EFFECTS = {e.name: e for e in (TimeE(), MoveItemE(), SetStateE(), TransformE(), DrainE(),
                                InfoE(), RiskE(), MoodE(), ObserveE(), ChargeE(), PostE(), ReplyE(), TravelE(),
-                               OpenE(), BreachE(), ConsumeE(), SleepE())}
+                               OpenE(), BreachE(), ConsumeE(), SleepE(),
+                               CarryBodyE(), BuryBodyE(),
+                               FeedPetE(), WaterPetE(), FreePetE(), TakePetE(), StrokePetE())}
 
 
 def vocabulary_text():

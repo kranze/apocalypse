@@ -58,6 +58,8 @@ ITEMS = {
     "candle": dict(mass=0.1),
     "pliers": dict(mass=0.4, force=0.8),
     "work_gloves": dict(mass=0.2, wearable=True),
+    "pet_food": dict(mass=0.4),                     # Tierfutter-Portion (#70), nur fuer Tiere
+    "face_mask": dict(mass=0.02),                  # Atemschutz (#69), senkt das Infektionsrisiko
     "first_aid_kit": dict(mass=0.5, heal=0.3),
     "lighter": dict(mass=0.02),
     "blanket": dict(mass=1.2, cover=True),
@@ -113,7 +115,8 @@ LOOT = {
     "nightstand": [("flashlight", 1, 1, .5), ("book", 1, 2, .5), ("batteries", 1, 4, .4),
                    ("painkillers", 1, 1, .15), ("lighter", 1, 1, .2), ("candle", 1, 1, .2)],
     "bathroom_cabinet": [("bandages", 1, 3, .6), ("painkillers", 1, 2, .5), ("soap", 1, 3, .6),
-                         ("toothpaste", 1, 2, .5), ("disinfectant", 1, 1, .2), ("first_aid_kit", 1, 1, .35)],
+                         ("toothpaste", 1, 2, .5), ("disinfectant", 1, 1, .2), ("first_aid_kit", 1, 1, .35),
+                         ("face_mask", 1, 3, .3)],
     "living_room_shelf": [("book", 2, 8, .9), ("candle", 1, 3, .5), ("board_game", 1, 1, .4), ("lighter", 1, 1, .2), ("first_aid_kit", 1, 1, .1)],
     "tv_stand": [("remote_control", 1, 1, .9), ("dvd", 1, 6, .7), ("batteries", 1, 2, .5)],
     "hallway_cabinet": [("shoes", 1, 3, .8), ("umbrella", 1, 1, .5), ("house_key", 1, 1, .5),

@@ -41,7 +41,7 @@ TOP_KEYS = {"id", "name", "beschreibung", "version", "herkunft", "params", "bedi
 MAX_PARAMS, MAX_CONDITIONS, MAX_EFFECTS, MAX_OUTCOMES, MAX_MODIFIERS = 5, 8, 12, 4, 4
 MAX_ACTION_MIN = 240
 RESOURCES = ("phone_battery", "hunger", "thirst", "sleep", "health", "power", "water")
-OBJECT_CLASSES_COND = ("door", "corpse", "window", "moebel", "hahn")
+OBJECT_CLASSES_COND = ("door", "corpse", "window", "pet", "moebel", "hahn")
 AFFORDANCES = ("force", "stove", "cover")
 
 
@@ -179,7 +179,7 @@ def _check_params(decl):
         elif t == "object":
             allowed |= {"klasse"}
             if p.get("klasse") not in FX.OBJ_CLASSES:
-                why.append(f"params.{name}: klasse muss door/corpse/window sein")
+                why.append(f"params.{name}: klasse muss door/corpse/window/pet sein")
         else:
             why.append(f"params.{name}: typ muss int|num|enum|item|object|message sein")
             continue
@@ -253,6 +253,12 @@ def _minutes(calls, decl):
                     else max(s["minutes"] for s in SRC.SOURCES.values()))
         elif name == "transform":
             tot += 1.0
+        elif name == "carry_body":
+            tot += 60.0
+        elif name == "bury_body":
+            tot += 240.0
+        elif name in ("feed_pet", "water_pet", "free_pet", "take_pet", "stroke_pet"):
+            tot += 10.0
         elif name in ("sleep", "breach", "open", "travel", "consume", "move_item"):
             tot += 15.0
     return tot

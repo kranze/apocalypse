@@ -1,0 +1,27 @@
+{
+  "id": "stroke_pet",
+  "name": "Tier streicheln",
+  "beschreibung": "Ein Tier im Raum streicheln. Das tut gut, hebt die Stimmung ein wenig.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "tier": {
+      "typ": "object",
+      "klasse": "pet"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "objekt_im_raum",
+      "klasse": "pet"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "stroke_pet",
+      "params": {
+        "pet": "$tier"
+      }
+    }
+  ]
+}

@@ -3,7 +3,7 @@ effects/sources sie ohne Importzyklus nutzen koennen)."""
 from __future__ import annotations
 
 DE_ITEM = {
-    "canned_food": "Konserven/Dosen", "pasta": "Nudeln", "rice": "Reis", "flour": "Mehl",
+    "pet_food": "Tierfutter", "canned_food": "Konserven/Dosen", "pasta": "Nudeln", "rice": "Reis", "flour": "Mehl",
     "cooking_oil": "Speiseoel", "coffee": "Kaffee", "milk": "Milch", "butter": "Butter",
     "cheese": "Kaese", "eggs": "Eier", "yoghurt": "Joghurt", "sausage": "Wurst",
     "bread": "Brot", "rolls": "Broetchen", "cake": "Kuchen", "chocolate": "Schokolade",
@@ -24,7 +24,7 @@ DE_ITEM = {
     "tap_water": "Leitungswasser (nur am Hahn)",
     "phone": "Handy", "key_ring": "Schluesselbund", "wallet": "Geldbeutel",
     "clothes": "Kleidung (getragen)",
-    "pliers": "Zange", "work_gloves": "Arbeitshandschuhe", "first_aid_kit": "Erste-Hilfe-Set",
+    "pliers": "Zange", "work_gloves": "Arbeitshandschuhe", "face_mask": "Atemschutzmaske", "first_aid_kit": "Erste-Hilfe-Set",
     "lighter": "Feuerzeug", "blanket": "Decke", "bed_sheet": "Bettlaken",
     "shopping_cart": "Einkaufswagen",
 }

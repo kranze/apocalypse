@@ -1,0 +1,40 @@
+{
+  "id": "ventilate",
+  "name": "Lüften",
+  "beschreibung": "Das Fenster öffnen und den Raum lüften. Das mildert Gerüche.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "fenster": {
+      "typ": "object",
+      "klasse": "window"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "zustand",
+      "objekt": "$fenster",
+      "key": "zustand",
+      "wert": "offen",
+      "nicht": true
+    }
+  ],
+  "kosten": [
+    {
+      "effect": "time",
+      "params": {
+        "minutes": 2
+      }
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "set_state",
+      "params": {
+        "object": "$fenster",
+        "key": "zustand",
+        "value": "offen"
+      }
+    }
+  ]
+}

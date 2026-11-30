@@ -1,0 +1,27 @@
+{
+  "id": "take_pet",
+  "name": "Kleintier mitnehmen",
+  "beschreibung": "Ein Kleintier im Käfig an dich nehmen. Du brauchst etwas freie Traglast; es folgt dir dann.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "tier": {
+      "typ": "object",
+      "klasse": "pet"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "objekt_im_raum",
+      "klasse": "pet"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "take_pet",
+      "params": {
+        "pet": "$tier"
+      }
+    }
+  ]
+}

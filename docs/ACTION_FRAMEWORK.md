@@ -394,3 +394,41 @@ Feed lesen (info social) -> Neues ausfuehrlich, Bekanntes kurz; Wortlaut in sim.
 - **Erzählung eigener Nachrichten:** nie durch das LLM, immer die Vorlage: „Du schreibst [auf Englisch]
   in <Kanäle>: „<Wortlaut>“ / Bisher hat niemand geantwortet.“
 
+
+## Leichen (#69)
+
+Verwesung, Geruch und Gesundheitsrisiken liegen im Sim-Kern (`bodies.py`, Temperatur in
+`climate.py`). Neue Wirkungen: `carry_body(object, to=garten|nebenan)` und `bury_body(object)`;
+neue Kanon-Aktionen `carry_corpse`, `bury_corpse`, `ventilate`. Verwesung läuft über
+Temperatur-Tage (ADD); Hook für die Profil-Kraft: `sim.strength` (1.0 = Durchschnitt).
+
+
+## Haustiere (#70)
+
+Das Virus befällt nur Menschen: Tiere leben, sind aber in Häusern eingesperrt. Logik in
+`pets.py` (Zustand `sim.pets["pet:N"]`), Kernfunktionen `sim.feed_pet/water_pet/free_pet/
+take_pet/stroke_pet`. Neue Wirkungen `feed_pet(pet, portions)`, `water_pet`, `free_pet`,
+`take_pet`, `stroke_pet`; Kanon-Aktionen mit denselben Namen. Objektklasse `pet` (`objekt_im_raum`,
+Parameter `klasse: pet`); `set_state` auf Tiere ist nicht erlaubt (leere Zustandsmenge).
+
+- **Eigene Tiere** (`profile.pets`): Hund wartet vor dem Schlafzimmer und folgt bei der Begegnung,
+  Katze versteckt sich in einem Wohnraum und bleibt im Haus, Kleintier im Käfig im Wohnzimmer.
+  Tierfutter (`pet_food`) liegt als Vormerkung (Ledger-Quelle `profile`) in Küche/Keller.
+- **Nachbartiere:** je Haus (n1, n2) per Seed 20 % Hund, 25 % Katze, 5 % Kleintier, eingesperrt.
+- **Überleben ohne Hilfe** (deterministisch je Seed/Tier): ohne Wasserzugang 3-5 Tage (Kleintier im
+  Käfig 4-8); mit Wasserquelle (Napf/Toilette, 75-85 %) entfällt der Durst, dann entscheidet das
+  Futter: etwa 1-3 Wochen. Futter: normaler Verbrauch bis `FLOOR` 0,3, danach langsames Hungern.
+- **Bellen:** nur eingesperrter lebender Hund; hörbar auf Straße/Nachbargrundstücken (Zone
+  home/n1/n2) oder bei offenem Fenster, Lautstärke folgt dem Zustand (3 Stufen, dann still);
+  Ende bei Tod oder Rettung. Katzen leise, am Fenster sichtbar. Hinweise über `pets.state_facts`
+  (play.py), Wissen über `pets.knowledge_line` (Chronik).
+- **Retten:** Haus betreten (Schloss/Tür wie gehabt), `free_pet` (Hund folgt, Katze bleibt frei im
+  Haus) bzw. `take_pet` (Kleintier, braucht 1,5 kg freie Traglast).
+- **Vorräte:** Füttern/Tränken buchen als Senke `("pet", item)` (Tierfutter, bei Hund/Katze auch
+  Konserven; Wasser vom Hahn oder aus einer Flasche mit Leerflaschen-Nebenprodukt).
+- **Stimmung** (über `sim.mood`, wie `bodies.py`): Tier bei dir +0,025/h je gesundem Tier (max 2),
+  Retten +0,12, Streicheln +0,06 (2 h Pause); gestorbenes bekanntes Tier -0,20, eigenes -0,30,
+  unbekannt tot aufgefunden -0,10.
+- **Integration #68/#69:** `sim.strength` kommt aus `profile.body["tragkraft_kg"] / 15` (ohne Profil
+  1,0). `sim.known_members()` hält begrabene Familienmitglieder für die Chronik "bekannt".
+

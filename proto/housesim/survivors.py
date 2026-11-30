@@ -23,6 +23,8 @@ from pathlib import Path
 from app.sim import constants as C
 from app.sim import decay_world
 
+from .profile import WOHNORT_DICHTE, WOHNORT_KANAL
+
 DATA = Path(__file__).with_name("data")
 DAY = float(C.MINUTES_PER_DAY)
 ONLINE_MIN = 0.1                 # Internet-Timeline: darunter sendet niemand mehr
@@ -95,14 +97,14 @@ def label(s):
     return f"{s['name']} ({s['km']} km Richtung {s['richtung']}, {s['ortname']})"
 
 
-def kanal(s):
+def kanal(s, wohnort="kleinstadt"):
     if s.get("intl"):
-        return channel_name("international")
-    return channel_name("regional") if s["km"] <= 25 else channel_name("ueberregional")
+        return channel_name("international", wohnort)
+    return channel_name("regional", wohnort) if s["km"] <= 25 else channel_name("ueberregional", wohnort)
 
 
 @lru_cache(maxsize=64)
-def roster(seed):
+def roster(seed, wohnort="kleinstadt"):
     """Die erreichbaren Ueberlebenden (nur ONLINE-Menschen kommen vor; alle anderen sind fuer
     das Spiel stumm). Dichtemodell: je Entfernungsring Poisson-verteilte Bewohner
     (``dichte.ringe``), jeder mit ``online_anteil`` online, nur ein Teil schreibt oeffentlich.
@@ -111,11 +113,12 @@ def roster(seed):
     ersten Tag nicht tot ist; er ist weit weg, nie aus der Strasse."""
     D = _data()
     C_ = D["dichte"]
+    fak = WOHNORT_DICHTE.get(wohnort, WOHNORT_DICHTE["kleinstadt"])   # Wohnort (#68)
     r = random.Random(f"{seed}|survivors")
     p_on = C_["online_anteil"][0] + r.random() * (C_["online_anteil"][1] - C_["online_anteil"][0])
     kms = []
-    for lo, hi, lam in C_["ringe"]:
-        for _ in range(_poisson(r, lam)):
+    for (lo, hi, lam), fk in zip(C_["ringe"], fak):
+        for _ in range(_poisson(r, lam * fk)):
             km = (lo * lo + r.random() * (hi * hi - lo * lo)) ** 0.5      # flaechengleich
             if r.random() < p_on:
                 kms.append(km)
@@ -189,8 +192,8 @@ def _international(seed, r, D, arch_names):
     return out
 
 
-def by_id(seed, sid):
-    return next((s for s in roster(seed) if s["id"] == sid), None)
+def by_id(seed, sid, wohnort="kleinstadt"):
+    return next((s for s in roster(seed, wohnort) if s["id"] == sid), None)
 
 
 def sender_ok(s, t):
@@ -217,13 +220,13 @@ def _ambient():
 
 
 @lru_cache(maxsize=64)
-def survivor_posts(seed):
+def survivor_posts(seed, wohnort="kleinstadt"):
     """Alle Beitraege der Woche (Zeit, Art, Text): reine Funktion des Seeds. Feste Beitraege
     (Nachbarschaft/Zeitzonen/Automatik) + Beitraege der oeffentlich schreibenden Ueberlebenden,
     letztere nur solange Netz und Strom da sind."""
     D = _data()
     out = [dict(a) for a in _ambient()]
-    for s in roster(seed):
+    for s in roster(seed, wohnort):
         if not s["posts"]:
             continue
         r = random.Random(f"{seed}|post|{s['id']}")
@@ -236,7 +239,7 @@ def survivor_posts(seed):
                 pool = (D["international"]["posts"][s["arch"]] if s.get("intl")
                         else D["posts"][s["arch"]][kinds[k]])
                 out.append({"id": f"{s['id']}:p{k}", "kind": "post", "sid": s["id"],
-                            "von": label(s), "kanal": kanal(s), "t": t,
+                            "von": label(s), "kanal": kanal(s, wohnort), "t": t,
                             "text": _fill(pool[r.randrange(len(pool))], s)})
                 k += 1
             t += (0.4 + 0.8 * r.random()) * DAY
@@ -246,7 +249,7 @@ def survivor_posts(seed):
         if last > 0 and internet_at(last) >= ONLINE_MIN:
             pool = D["posts"][s["arch"]]["leise"]
             out.append({"id": f"{s['id']}:p9", "kind": "post", "sid": s["id"], "von": label(s),
-                        "kanal": kanal(s), "t": last,
+                        "kanal": kanal(s, wohnort), "t": last,
                         "text": _fill(pool[r.randrange(len(pool))], s)})
     out.sort(key=lambda p: (p["t"], p["id"]))
     return tuple(out)
@@ -313,8 +316,8 @@ TONES = ("ruhig", "hoffnungsvoll", "aengstlich", "traurig", "sachlich")
 MAX_MSG = 600
 
 
-def channel_name(ch):
-    return _data()["kanaele"][ch]
+def channel_name(ch, wohnort="kleinstadt"):
+    return WOHNORT_KANAL.get(wohnort, {}).get(ch) or _data()["kanaele"][ch]
 
 
 def home_place(seed):
@@ -486,7 +489,7 @@ def _bezug(s, msg):
     return ""
 
 
-def simulate(seed, my_posts, my_answers):
+def simulate(seed, my_posts, my_answers, wohnort="kleinstadt"):
     """Alle Antworten, Folgenachrichten und Bitten der Ueberlebenden auf das, was der Spieler
     getan hat. Reine Funktion; Ergebnis (events, requests).
 
@@ -522,7 +525,7 @@ def simulate(seed, my_posts, my_answers):
                    "language": it.get("language", "de"), "ort": it.get("ort", "keiner"),
                    "bietet_hilfe": it.get("bietet_hilfe", False),
                    "schlaegt_gruppe": it.get("schlaegt_gruppe", False)}
-            for s in roster(seed):
+            for s in roster(seed, wohnort):
                 if s["id"] in engaged or not sender_ok(s, it["t"]):
                     continue
                 vis = _reach(s, msg["channels"]) * _lang_factor(s, msg["language"])
@@ -552,7 +555,7 @@ def simulate(seed, my_posts, my_answers):
                 attach(s, ev, "reply", "treffen" if intent == "kommt" else None)
                 events.append(ev)
         else:
-            s = by_id(seed, it["sid"])
+            s = by_id(seed, it["sid"], wohnort)
             engaged.add(s["id"])
             rr = random.Random(f"{seed}|follow|{s['id']}|{it['idx']}")
             t = it["t"] + _delay(rr, s) * 0.6
@@ -570,7 +573,7 @@ def simulate(seed, my_posts, my_answers):
             events.append(ev)
     now_end = 99 * DAY
     for sid, req in sorted(reqs.items()):
-        s = by_id(seed, sid)
+        s = by_id(seed, sid, wohnort)
         if request_status(req, my_answers, now_end) == "verfallen" and sender_ok(s, req["deadline"] + 30):
             events.append({"id": f"n:{sid}", "kind": "nachtrag", "sid": sid, "von": label(s),
                            "t": req["deadline"] + 30, "text": D["verfallen"][s["arch"]]})
@@ -580,8 +583,8 @@ def simulate(seed, my_posts, my_answers):
 
 def timeline(sim):
     """Alle Feed-Eintraege (Beitraege + Antworten), nach Zeit, mit Anzeige-Feldern."""
-    events, reqs = simulate(sim.seed, sim.my_posts, sim.my_answers)
-    allev = list(survivor_posts(sim.seed)) + events
+    events, reqs = simulate(sim.seed, sim.my_posts, sim.my_answers, sim.wohnort)
+    allev = list(survivor_posts(sim.seed, sim.wohnort)) + events
     for e in allev:
         e["req"] = reqs.get(e.get("request")[4:]) if e.get("request") else None
     allev.sort(key=lambda e: (e["t"], e["id"]))
@@ -600,7 +603,7 @@ def seen_survivors(sim):
     """Ueberlebende, von denen der Spieler schon etwas gelesen hat (id -> Roster-Eintrag)."""
     allev, _ = timeline(sim)
     ids = {e["sid"] for e in allev if e["id"] in sim.social_seen}
-    return [s for s in roster(sim.seed) if s["id"] in ids]
+    return [s for s in roster(sim.seed, sim.wohnort) if s["id"] in ids]
 
 
 def requests_known(sim):

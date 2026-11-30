@@ -811,7 +811,7 @@ def test_family_death_is_discovered_in_play_not_assumed(tmp_path):
     g.run()
     txt = "\n".join(out)
     assert g.sim.discovered["corpses"], "durch das koerperliche Handeln entdeckt"
-    assert "nicht mehr lebt" in txt and txt.index("Feeds") < txt.index("nicht mehr lebt")
+    assert "rührt sich nicht" in txt and txt.index("Feeds") < txt.index("rührt sich nicht")
     assert any("entdeckte" in ln and "tot" in ln for _, ln in g.chron.lines)
     assert "Familie tot aufgefunden" in g.chron.render(g.sim, 900, ids=False)
 
