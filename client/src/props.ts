@@ -122,13 +122,18 @@ export class Props {
     for (const o of this.world.json.objects) {
       const fw = o.w * T, fh = o.h * T;
       const cx = o.x * T + fw / 2, cy = o.y * T + fh / 2;
-      const asset = this.assets.objects.get(o.type);
+      const asset = this.assets.objectFor(o.type, o.id);
       const img = asset ? this.texImage(asset) : null;
       if (asset && img) {
         const sw = asset.entry.width_m ?? img.width, sh = asset.entry.height_m ?? img.height;
         // Sprite-Ausrichtung gegen Footprint pruefen; bei Querformat/Hochformat-Unterschied 90 Grad drehen
         const rot = sw / sh > 1.15 !== fw / fh > 1.15 && Math.abs(sw / sh - 1) > 0.15 && Math.abs(fw / fh - 1) > 0.15;
-        const dw = rot ? fh : fw, dh = rot ? fw : fh; // Anzeigegroesse vor Drehung
+        const bw = rot ? fh : fw, bh = rot ? fw : fh; // Footprint in Sprite-Ausrichtung
+        // Echte Groesse aus dem Manifest, proportional in den Footprint eingepasst (nie gestreckt)
+        const hasM = asset.entry.width_m !== undefined && asset.entry.height_m !== undefined;
+        const nw = hasM ? sw * WORLD_PPM : bw, nh = hasM ? sh * WORLD_PPM : bh;
+        const fit = Math.min(1, bw / nw, bh / nh);
+        const dw = nw * fit, dh = nh * fit; // Anzeigegroesse vor Drehung
         const sk = this.shadowKey(asset, img);
         const pad = SHADOW_BLUR_PX * 2;
         sc.add

@@ -273,23 +273,26 @@
  "car_rot": {
   "kind": "sprite",
   "width_m": 1.8,
-  "height_m": 4.5
+  "height_m": 4.2,
+  "keep_aspect": true
  },
  "car_blau": {
   "kind": "sprite",
   "width_m": 1.8,
-  "height_m": 4.5,
+  "height_m": 4.2,
   "keep_aspect": true
  },
  "car_grau": {
   "kind": "sprite",
   "width_m": 1.8,
-  "height_m": 4.5
+  "height_m": 4.2,
+  "keep_aspect": true
  },
  "car_weiss": {
   "kind": "sprite",
   "width_m": 1.8,
-  "height_m": 4.5
+  "height_m": 4.2,
+  "keep_aspect": true
  },
  "bed_double": {
   "kind": "sprite",
@@ -316,7 +319,7 @@
  "car_orange": {
   "kind": "sprite",
   "width_m": 1.8,
-  "height_m": 4.5,
+  "height_m": 4.2,
   "keep_aspect": true
  },
  "figur_spieler": {

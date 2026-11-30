@@ -15,7 +15,7 @@ TARGET = Path(__file__).resolve().parents[2] / "tools/artpipe/assets.json"
 # vorhandene Assets aus Runde 2/3 (wiederverwendete Rohbilder: Mass wie im Generator)
 REUSE = {
     "bed_double": (1.6, 2.0), "sofa": (2.0, 0.9), "fridge": (0.6, 0.6),
-    "wardrobe": (1.5, 0.6), "car_orange": (1.8, 4.5),
+    "wardrobe": (1.5, 0.6), "car_orange": (1.8, 4.2),
 }
 FIGURES = ["figur_spieler", "figur_spieler_geh", "figur_gefaehrte", "figur_gefaehrte_geh", "figur_ueberlebender"]
 KEEP_ASPECT_FILE = Path(__file__).with_name("keep_aspect.json")  # Liste von Namen, per Hand nach Pipeline-Bericht

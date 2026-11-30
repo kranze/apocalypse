@@ -58,7 +58,7 @@ Industrie/Lager: storage_crate 0,8x0,8 · storage_rack 2,0x0,5 · workbench 2,0x
 high_rack 3,0x1,1 · lathe 2,4x1,0 · tool_chest 1,0x0,6 · car_lift 4,0x2,5 · tire_rack 3,0x0,6 ·
 assembly_line 6,0x1,0 · parts_bin_rack 3,0x1,1 · office_desk 1,6x0,8 · office_cabinet 0,8x0,4
 Außen: fuel_pump 0,6x1,2 · shed 2,0x2,5 · bench 1,8x0,5 · remains 0,5x0,5 (abstrakte Decke, nichts Drastisches) ·
-car 1,8x4,5 → car_grau; Varianten car_rot, car_blau, car_weiss, car_orange (R, Tür offen)
+car 1,8x4,5 → car_grau; Varianten car_rot, car_blau, car_weiss, car_orange (R; Runde 5: alle fünf neu per Referenzskizze, 4,2 m, `make_car_refs.py`)
 Zusatz ohne Generatortyp: trash_bin 0,6x0,6.
 Alle Objekt-Typen aus `OBJ` (39 inkl. `car`, `remains`) sind abgedeckt. Bei Rohbildern mit stark
 abweichendem Seitenverhältnis (>15 %) ist `keep_aspect` gesetzt: das Sprite ist dann in einer Achse kleiner als

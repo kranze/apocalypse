@@ -13,6 +13,7 @@ export interface Mapping {
   ground?: Record<string, string>;
   struct?: Record<string, string>;
   objects?: Record<string, string>;
+  extra?: { objects_variants?: Record<string, string[]> };
 }
 export interface AssetRef {
   name: string;
@@ -60,6 +61,8 @@ export class AssetIndex {
   ground = new Map<string, AssetRef>();
   struct = new Map<string, AssetRef>();
   objects = new Map<string, AssetRef>();
+  /** Varianten pro Objekt-Typ (z. B. Autofarben); Auswahl stabil ueber die Objekt-ID. */
+  objectVariants = new Map<string, AssetRef[]>();
   player: AssetRef | null = null;
   roof: AssetRef | null = null;
   source = 'Platzhalter';
@@ -67,14 +70,26 @@ export class AssetIndex {
   all(): AssetRef[] {
     const m = new Map<string, AssetRef>();
     for (const g of [this.ground, this.struct, this.objects]) for (const a of g.values()) m.set(a.key, a);
+    for (const vs of this.objectVariants.values()) for (const a of vs) m.set(a.key, a);
     if (this.player) m.set(this.player.key, this.player);
     if (this.roof) m.set(this.roof.key, this.roof);
     return [...m.values()];
   }
 
+  /** Sprite fuer ein Objekt: Variante (stabil ueber die ID) oder Standard-Eintrag. */
+  objectFor(type: string, id: number): AssetRef | undefined {
+    const vs = this.objectVariants.get(type);
+    return vs?.length ? vs[Math.abs(id) % vs.length] : this.objects.get(type);
+  }
+
   /** Entfernt Eintraege, deren Bild nicht geladen werden konnte. */
   drop(keys: Set<string>): void {
     for (const g of [this.ground, this.struct, this.objects]) for (const [k, a] of g) if (keys.has(a.key)) g.delete(k);
+    for (const [k, vs] of this.objectVariants) {
+      const left = vs.filter((a) => !keys.has(a.key));
+      if (left.length) this.objectVariants.set(k, left);
+      else this.objectVariants.delete(k);
+    }
     if (this.player && keys.has(this.player.key)) this.player = null;
     if (this.roof && keys.has(this.roof.key)) this.roof = null;
   }
@@ -104,6 +119,10 @@ export async function loadAssetIndex(): Promise<AssetIndex> {
         }
       }
     }
+    for (const [type, names] of Object.entries(mapping.extra?.objects_variants ?? {})) {
+      const refs = names.map(ref).filter((r): r is AssetRef => r !== null);
+      if (refs.length) idx.objectVariants.set(type, refs);
+    }
   }
   const firstOf = (...names: string[]): AssetRef | null => {
     for (const n of names) {
@@ -124,7 +143,7 @@ export async function loadAssetIndex(): Promise<AssetIndex> {
       : null;
   };
   for (const [type, name] of Object.entries(DEV_OBJECTS)) {
-    if (idx.objects.has(type)) continue;
+    if (idx.objects.has(type) || idx.objectVariants.has(type)) continue;
     const r = await devRef(name);
     if (r) {
       idx.objects.set(type, r);

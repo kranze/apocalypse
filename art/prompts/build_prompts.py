@@ -86,10 +86,10 @@ SPR = {
     "tree_c": ("autumn deciduous tree crown seen from above, 3.5 m across: irregular wide canopy in ochre, rust and olive leaf clusters with clear dark outline", "square", 3.5, 3.5),
     "hedge": ("short hedge piece seen from above, 0.5 x 0.5 m: dense square-trimmed leafy bush in dark olive green with clear dark outline", "square", 0.5, 0.5),
     "trash_bin": ("wheelie rubbish bin 0.6 x 0.6 m seen from above: round-cornered dark green plastic lid with a handle, slightly dusty", "square", 0.6, 0.6),
-    "car_rot": ("compact car 1.8 m wide, 4.5 m long seen exactly from above, nose pointing to the top of the image, brick red paint, dusty, all doors closed, windscreen and rear window dark blue-grey", "portrait", 1.8, 4.5),
-    "car_blau": ("compact car 1.8 m wide, 4.5 m long seen exactly from above, nose pointing to the top of the image, petrol blue paint, dusty, all doors closed, windscreen and rear window dark grey", "portrait", 1.8, 4.5),
-    "car_grau": ("estate car 1.8 m wide, 4.5 m long seen exactly from above, nose pointing to the top of the image, silver-grey paint, dusty, roof rails, all doors closed, windows dark", "portrait", 1.8, 4.5),
-    "car_weiss": ("family car 1.8 m wide, 4.5 m long seen exactly from above, nose pointing to the top of the image, off-white paint with dirt streaks, all doors closed, windows dark", "portrait", 1.8, 4.5),
+    "car_rot": ("compact car 1.8 m wide, 4.2 m long seen exactly from above, nose pointing to the top of the image, brick red paint, dusty, all doors closed, windscreen and rear window dark blue-grey", "portrait", 1.8, 4.2),
+    "car_blau": ("compact car 1.8 m wide, 4.2 m long seen exactly from above, nose pointing to the top of the image, petrol blue paint, dusty, all doors closed, windscreen and rear window dark grey", "portrait", 1.8, 4.2),
+    "car_grau": ("estate car 1.8 m wide, 4.2 m long seen exactly from above, nose pointing to the top of the image, silver-grey paint, dusty, roof rails, all doors closed, windows dark", "portrait", 1.8, 4.2),
+    "car_weiss": ("family car 1.8 m wide, 4.2 m long seen exactly from above, nose pointing to the top of the image, off-white paint with dirt streaks, all doors closed, windows dark", "portrait", 1.8, 4.2),
 }
 
 LAYOUT = {"portrait": "portrait format (taller than wide)", "landscape": "landscape format (wider than tall)", "square": "square format"}

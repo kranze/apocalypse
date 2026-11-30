@@ -334,45 +334,43 @@
  {
   "name": "car_blau",
   "kind": "sprite",
-  "key_color": "#FA05CF",
-  "key_noise": 2.0,
-  "key_lo": 36,
-  "key_hi": 96,
-  "size_px": [
-   230,
-   495
-  ],
-  "target_px": [
-   230,
-   576
-  ],
-  "aspect_dev_pct": 16.3,
-  "fringe_score": 0.0,
-  "transparent_share": 0.1604,
-  "touches_border": false,
-  "warnings": [
-   "aspect deviation 16.3% > 15%"
-  ],
-  "file": "car_blau.jpg"
- },
- {
-  "name": "car_grau",
-  "kind": "sprite",
-  "key_color": "#FB04A8",
+  "key_color": "#DF04E0",
   "key_noise": 4.0,
   "key_lo": 36,
   "key_hi": 96,
   "size_px": [
    230,
-   576
+   512
   ],
   "target_px": [
    230,
-   576
+   538
   ],
-  "aspect_dev_pct": 0.6,
+  "aspect_dev_pct": 5.2,
   "fringe_score": 0.0,
-  "transparent_share": 0.1559,
+  "transparent_share": 0.0741,
+  "touches_border": false,
+  "warnings": [],
+  "file": "car_blau.jpg"
+ },
+ {
+  "name": "car_grau",
+  "kind": "sprite",
+  "key_color": "#E500E7",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   230,
+   488
+  ],
+  "target_px": [
+   230,
+   538
+  ],
+  "aspect_dev_pct": 10.2,
+  "fringe_score": 0.0,
+  "transparent_share": 0.132,
   "touches_border": false,
   "warnings": [],
   "file": "car_grau.jpg"
@@ -402,45 +400,43 @@
  {
   "name": "car_orange",
   "kind": "sprite",
-  "key_color": "#ED038B",
-  "key_noise": 2.0,
-  "key_lo": 36,
-  "key_hi": 96,
-  "size_px": [
-   230,
-   445
-  ],
-  "target_px": [
-   230,
-   576
-  ],
-  "aspect_dev_pct": 29.5,
-  "fringe_score": 0.0,
-  "transparent_share": 0.2645,
-  "touches_border": false,
-  "warnings": [
-   "aspect deviation 29.5% > 15%"
-  ],
-  "file": "car_orange.jpg"
- },
- {
-  "name": "car_rot",
-  "kind": "sprite",
-  "key_color": "#EC0583",
+  "key_color": "#DE02E0",
   "key_noise": 4.0,
   "key_lo": 36,
   "key_hi": 96,
   "size_px": [
    230,
-   576
+   504
   ],
   "target_px": [
    230,
-   576
+   538
   ],
-  "aspect_dev_pct": 10.8,
+  "aspect_dev_pct": 6.8,
   "fringe_score": 0.0,
-  "transparent_share": 0.1603,
+  "transparent_share": 0.0973,
+  "touches_border": false,
+  "warnings": [],
+  "file": "car_orange.jpg"
+ },
+ {
+  "name": "car_rot",
+  "kind": "sprite",
+  "key_color": "#DE02E0",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   230,
+   516
+  ],
+  "target_px": [
+   230,
+   538
+  ],
+  "aspect_dev_pct": 4.3,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0726,
   "touches_border": false,
   "warnings": [],
   "file": "car_rot.jpg"
@@ -448,21 +444,21 @@
  {
   "name": "car_weiss",
   "kind": "sprite",
-  "key_color": "#F906B9",
+  "key_color": "#E300E7",
   "key_noise": 2.0,
   "key_lo": 36,
   "key_hi": 96,
   "size_px": [
    230,
-   576
+   504
   ],
   "target_px": [
    230,
-   576
+   538
   ],
-  "aspect_dev_pct": 5.5,
+  "aspect_dev_pct": 6.7,
   "fringe_score": 0.0,
-  "transparent_share": 0.1404,
+  "transparent_share": 0.095,
   "touches_border": false,
   "warnings": [],
   "file": "car_weiss.jpg"

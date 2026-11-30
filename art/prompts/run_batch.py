@@ -21,7 +21,7 @@ if work.exists():
 work.mkdir(parents=True)
 if tool == "image_edit":
     # nur EINE Referenz pro Lauf (sonst vermischt image_edit alle Skizzen im Arbeitsordner)
-    shutil.copy(repo / "art/prompts/refs" / f"ref_{batch.split('batch8_')[1]}.png", work)
+    shutil.copy(repo / "art/prompts/refs" / f"ref_{batch.split('_', 1)[1]}.png", work)
 grok = Path(os.environ["USERPROFILE"]) / ".grok/bin/grok.exe"
 subprocess.run([str(grok), "--prompt-file", str(repo / f"art/prompts/{batch}.md"), "--cwd", str(work),
                 "--tools", tool, "--allow", tool, "--no-memory", "--disable-web-search",
@@ -34,6 +34,6 @@ dest.mkdir(parents=True, exist_ok=True)
 # image_edit nennt das Ergebnis 1.jpg; bei einer einzelnen Referenz ist der Name = Referenzname ohne "ref_".
 files = sorted((last / "images").glob("*.*"))
 for f in files:
-    target = batch.split("batch8_")[1] + f.suffix if tool == "image_edit" else f.name
+    target = batch.split("_", 1)[1] + f.suffix if tool == "image_edit" else f.name
     shutil.copy(f, dest / target)
     print("copied", f.name, "->", target)

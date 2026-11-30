@@ -134,14 +134,14 @@
   "file": "car_blau.png",
   "kind": "sprite",
   "width_m": 1.797,
-  "height_m": 3.867,
+  "height_m": 4.0,
   "anchor": "center"
  },
  "car_grau": {
   "file": "car_grau.png",
   "kind": "sprite",
   "width_m": 1.797,
-  "height_m": 4.5,
+  "height_m": 3.812,
   "anchor": "center"
  },
  "car_lift": {
@@ -155,21 +155,21 @@
   "file": "car_orange.png",
   "kind": "sprite",
   "width_m": 1.797,
-  "height_m": 3.477,
+  "height_m": 3.938,
   "anchor": "center"
  },
  "car_rot": {
   "file": "car_rot.png",
   "kind": "sprite",
   "width_m": 1.797,
-  "height_m": 4.5,
+  "height_m": 4.031,
   "anchor": "center"
  },
  "car_weiss": {
   "file": "car_weiss.png",
   "kind": "sprite",
   "width_m": 1.797,
-  "height_m": 4.5,
+  "height_m": 3.938,
   "anchor": "center"
  },
  "coffee_table": {
