@@ -859,8 +859,45 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Hintergrund-Takt: Ist der Tab verdeckt oder im Hintergrund, stoppt der Browser requestAnimationFrame
+   * (und Phaser pausiert seine Schleife). Damit ein Klick-Weg trotzdem zu Ende gelaufen wird, schreibt
+   * ein gedrosselter Timer die Figur weiter – in 100-ms-Schritten, damit Kollision/Portale/Sync gleich
+   * bleiben wie im Vordergrund. Rendering holt Phaser beim Zurueckkehren nach.
+   */
+  private bgTimer: number | null = null;
+  private bgHooked = false;
+  private bgLast = 0;
+  private onVisibility = (): void => {
+    if (document.hidden) {
+      if (this.bgTimer !== null) return;
+      this.bgLast = performance.now();
+      this.bgTimer = window.setInterval(() => {
+        const now = performance.now();
+        let left = Math.min(now - this.bgLast, 60_000);
+        this.bgLast = now;
+        if (!this.path.length && !this.arrive) return;
+        while (left > 0) {
+          const step = Math.min(left, 100);
+          this.moveFigure(step);
+          this.checkArrive();
+          left -= step;
+          if (!this.path.length && !this.arrive) break;
+        }
+      }, 250);
+    } else if (this.bgTimer !== null) {
+      window.clearInterval(this.bgTimer);
+      this.bgTimer = null;
+    }
+  };
+
   update(_t: number, dt: number): void {
     const cam = this.cameras.main;
+    if (this.bgTimer === null && !this.bgHooked) {
+      this.bgHooked = true;
+      document.addEventListener('visibilitychange', this.onVisibility);
+      this.events.once('destroy', () => document.removeEventListener('visibilitychange', this.onVisibility));
+    }
     this.moveFigure(dt);
     this.checkArrive();
     const fw = this.figWorld();
