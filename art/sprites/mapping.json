@@ -24,6 +24,13 @@
  "objects": {
   "bed_double": "bed_double",
   "bed_single": "bed_single",
+  "bed_kid": "bed_kid",
+  "kids_wardrobe": "kids_wardrobe",
+  "kids_desk": "kids_desk",
+  "desk_chair": "desk_chair",
+  "toy_chest": "toy_chest",
+  "kids_shelf": "kids_shelf",
+  "rug": "rug",
   "wardrobe": "wardrobe",
   "nightstand": "nightstand",
   "fridge": "fridge",

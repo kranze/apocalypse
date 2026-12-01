@@ -346,6 +346,48 @@
   "height_m": 1.8,
   "keep_aspect": true
  },
+ "bed_kid": {
+  "kind": "sprite",
+  "width_m": 0.8,
+  "height_m": 1.6,
+  "keep_aspect": true
+ },
+ "kids_wardrobe": {
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.5,
+  "keep_aspect": true
+ },
+ "kids_desk": {
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.55,
+  "keep_aspect": true
+ },
+ "desk_chair": {
+  "kind": "sprite",
+  "width_m": 0.4,
+  "height_m": 0.4,
+  "keep_aspect": true
+ },
+ "toy_chest": {
+  "kind": "sprite",
+  "width_m": 0.7,
+  "height_m": 0.4,
+  "keep_aspect": true
+ },
+ "kids_shelf": {
+  "kind": "sprite",
+  "width_m": 0.8,
+  "height_m": 0.3,
+  "keep_aspect": true
+ },
+ "rug": {
+  "kind": "sprite",
+  "width_m": 1.2,
+  "height_m": 0.9,
+  "keep_aspect": true
+ },
  "pet_dog": {
   "kind": "sprite",
   "width_m": 0.35,

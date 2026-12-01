@@ -20,6 +20,13 @@
   "height_m": 2.0,
   "anchor": "center"
  },
+ "bed_kid": {
+  "file": "bed_kid.png",
+  "kind": "sprite",
+  "width_m": 0.727,
+  "height_m": 1.602,
+  "anchor": "center"
+ },
  "bed_single": {
   "file": "bed_single.png",
   "kind": "sprite",
@@ -237,6 +244,13 @@
   "tile_m": 2.0,
   "anchor": "topleft"
  },
+ "desk_chair": {
+  "file": "desk_chair.png",
+  "kind": "sprite",
+  "width_m": 0.289,
+  "height_m": 0.398,
+  "anchor": "center"
+ },
  "door_broken": {
   "file": "door_broken.png",
   "kind": "sprite",
@@ -361,6 +375,27 @@
   "height_m": 0.844,
   "anchor": "center"
  },
+ "kids_desk": {
+  "file": "kids_desk.png",
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.547,
+  "anchor": "center"
+ },
+ "kids_shelf": {
+  "file": "kids_shelf.png",
+  "kind": "sprite",
+  "width_m": 0.797,
+  "height_m": 0.289,
+  "anchor": "center"
+ },
+ "kids_wardrobe": {
+  "file": "kids_wardrobe.png",
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.406,
+  "anchor": "center"
+ },
  "kitchen_cabinet": {
   "file": "kitchen_cabinet.png",
   "kind": "sprite",
@@ -473,6 +508,13 @@
   "height_m": 0.5,
   "anchor": "center"
  },
+ "rug": {
+  "file": "rug.png",
+  "kind": "sprite",
+  "width_m": 1.172,
+  "height_m": 0.898,
+  "anchor": "center"
+ },
  "shed": {
   "file": "shed.png",
   "kind": "sprite",
@@ -541,6 +583,13 @@
   "kind": "sprite",
   "width_m": 1.0,
   "height_m": 0.602,
+  "anchor": "center"
+ },
+ "toy_chest": {
+  "file": "toy_chest.png",
+  "kind": "sprite",
+  "width_m": 0.492,
+  "height_m": 0.398,
   "anchor": "center"
  },
  "trash_bin": {
