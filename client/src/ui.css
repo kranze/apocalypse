@@ -140,3 +140,25 @@ body.playing #game { top: var(--bar-h, 44px); right: 380px; }
 /* Smartphone-Knopf (#75) */
 .statusbar .btn.phonebtn.on { border-color: var(--accent); background: #5a4424; }
 .statusbar .btn.phonebtn.dim { opacity: .6; }
+
+/* Uebersichtskarte (#90): Papierkarten-Stil */
+.ovmap { position: fixed; inset: 0; z-index: 30; background: #efe8d6; font-family: system-ui, sans-serif; color: #3d3528; }
+.ovmap.hidden { display: none; }
+.ovcanvas { display: block; cursor: grab; touch-action: none; }
+.ovbar { position: fixed; left: 10px; top: 10px; display: flex; gap: 6px; align-items: center; background: rgba(250,246,234,.93);
+  border: 1px solid #c9bda4; border-radius: 6px; padding: 5px 8px; font-size: 13px; }
+.ovbar .btn { background: #f6f0df; color: #3d3528; border-color: #c9bda4; padding: 3px 10px; }
+.ovbar .btn:hover { border-color: #b07a2a; }
+.ovbar label { display: flex; gap: 4px; align-items: center; margin-left: 6px; }
+.ovinfo { color: #8a7d62; min-width: 50px; }
+.ovcard { position: fixed; left: 10px; bottom: 44px; width: 330px; max-height: 60vh; overflow: auto; background: rgba(250,246,234,.97);
+  border: 1px solid #c9bda4; border-radius: 6px; padding: 10px 14px; font-size: 13px; box-shadow: 0 2px 8px rgba(60,50,30,.2); }
+.ovcard.hidden { display: none; }
+.ovcard h3 { margin: 0 0 6px; font: 600 15px Georgia, serif; }
+.ovcard p { margin: 2px 0; }
+.ovacts { display: flex; gap: 8px; margin-top: 8px; }
+.ovacts .btn { background: #e9d9b0; color: #3d3528; border-color: #b8a36a; }
+.ovacts .btn:disabled { opacity: .5; }
+.ovout { margin-top: 8px; font-size: 12px; color: #5a4e38; }
+.ovmode { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-top: 1px solid #e0d6bd; }
+.ovmode .btn { background: #f6f0df; color: #3d3528; border-color: #c9bda4; padding: 1px 10px; }

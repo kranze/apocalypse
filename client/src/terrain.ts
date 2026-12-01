@@ -63,6 +63,8 @@ export class Terrain {
 
   private readonly layer: TerrainLayer;
   private readonly prefix: string;
+  /** Hex-Welt (#90): Versatz (Weltpixel) dieses Rasters gegenueber der aktiven Zelle; nur ohne eigenes `place`. */
+  off = { x: 0, y: 0 };
 
   constructor(
     private scene: Phaser.Scene,
@@ -99,6 +101,7 @@ export class Terrain {
   /** Sichtbare Chunks sicherstellen; view in Weltpixeln. */
   update(view: { x: number; y: number; w: number; h: number }, zoom: number): void {
     this.frame++;
+    if (this.off.x || this.off.y) view = { x: view.x - this.off.x, y: view.y - this.off.y, w: view.w, h: view.h };
     const lod = Terrain.lodFor(zoom);
     this.lod = lod;
     const cw = CHUNK_TILES * 8; // Chunk-Breite in Weltpixeln
@@ -155,8 +158,37 @@ export class Terrain {
       .setOrigin(0, 0)
       .setDisplaySize(this.layer.w * 8, this.layer.h * 8)
       .setDepth(0);
-    this.opts.place?.(img, 0, 0);
+    if (this.opts.place) this.opts.place(img, 0, 0);
+    else img.setPosition(this.off.x, this.off.y);
     this.whole = { img, key };
+  }
+
+  /** Alle Bilder um (dx, dy) Weltpixel verschieben (Mehrzellen-Ansicht, #90). */
+  moveImages(dx: number, dy: number): void {
+    for (const c of this.chunks.values()) c.img.setPosition(c.img.x + dx, c.img.y + dy);
+    if (this.whole) this.whole.img.setPosition(this.whole.img.x + dx, this.whole.img.y + dy);
+  }
+
+  /** Versatz aendern: vorhandene Bilder mitnehmen, neue entstehen schon dort. */
+  shift(dx: number, dy: number): void {
+    this.off = { x: this.off.x + dx, y: this.off.y + dy };
+    this.moveImages(dx, dy);
+  }
+
+  /** Alle Bilder und Texturen freigeben. */
+  destroy(): void {
+    for (const c of this.chunks.values()) {
+      c.img.destroy();
+      this.scene.textures.remove(c.key);
+    }
+    this.chunks.clear();
+    this.shown.clear();
+    this.bytes = 0;
+    if (this.whole) {
+      this.whole.img.destroy();
+      this.scene.textures.remove(this.whole.key);
+      this.whole = null;
+    }
   }
 
   /** Ganzbild verwerfen und mit anderer Aufloesung neu aufbauen (viele Frames, #81). */
@@ -313,7 +345,8 @@ export class Terrain {
       .setOrigin(0, 0)
       .setDisplaySize(world, world)
       .setDepth(0);
-    this.opts.place?.(img, (cx * CHUNK_TILES - PAD) * 8, (cy * CHUNK_TILES - PAD) * 8);
+    if (this.opts.place) this.opts.place(img, (cx * CHUNK_TILES - PAD) * 8, (cy * CHUNK_TILES - PAD) * 8);
+    else img.setPosition(img.x + this.off.x, img.y + this.off.y);
     const bytes = size * size * 4;
     this.bytes += bytes;
     return { img, key, bytes, used: this.frame };

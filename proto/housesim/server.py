@@ -768,6 +768,8 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
             except PHONE.PhoneError as e:
                 raise HTTPException(400, str(e))
 
+    from .overview_api import register
+    register(app, holder)
     return app
 
 

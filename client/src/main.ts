@@ -8,7 +8,9 @@ import { makeMock } from './mock';
 import { GameUI } from './ui';
 import { WorldScene } from './scene';
 import { World, type WorldJson } from './world';
-import { loadWorldJson, RESUME_KEY } from './cells';
+import { CellLoader, loadWorldJson, RESUME_KEY } from './cells';
+import { OverviewMap, realOverview, type TravelGo } from './overview';
+import { makeMockOverview } from './overview_mock';
 
 class BootScene extends Phaser.Scene {
   constructor(private world: World, private assets: AssetIndex, private onReady: (s: WorldScene) => void) {
@@ -33,7 +35,8 @@ class BootScene extends Phaser.Scene {
 async function main(): Promise<void> {
   const base = import.meta.env.BASE_URL;
   // Einzel-Ausschnitt: data/start_area.json; Hex-Welt (#88): Detail der Zelle der Figur (GET /api/cell/<id>)
-  const loaded = await loadWorldJson(base);
+  const mockMode = new URLSearchParams(location.search).get('mock') === '1';
+  const loaded = await loadWorldJson(base, mockMode);
   if (!loaded) {
     document.getElementById('hud')!.textContent =
       'Keine Weltdaten gefunden. Bitte "npm run worldgen" ausführen (siehe client/README.md).';
@@ -42,7 +45,7 @@ async function main(): Promise<void> {
   const world = new World(loaded.json as WorldJson);
   const cellId = loaded.cell; // angezeigte Zelle (null = Einzel-Ausschnitt)
   const assets = await loadAssetIndex();
-  const api: Api = new URLSearchParams(location.search).get('mock') === '1' ? makeMock(world) : realApi;
+  const api: Api = mockMode ? makeMock(world) : realApi;
   const sceneReady = new Promise<WorldScene>((resolve) => {
     new Phaser.Game({
       type: Phaser.AUTO,
@@ -78,17 +81,21 @@ async function main(): Promise<void> {
     return p;
   };
   const show = (events: GameEvent[]) => events.forEach((e) => ui.event(e));
-  const refresh = (st: State) => {
-    // Hex-Welt: ist die Figur in eine andere Zelle gewechselt, deren Detail laden (Seite neu, Sitzung laeuft weiter)
-    if (cellId && st.player.cell && st.player.cell !== cellId) {
-      try {
-        sessionStorage.setItem(RESUME_KEY, '1');
-      } catch {
-        /* ohne Speicher: Weiterspielen-Dialog */
-      }
-      location.reload();
-      return;
-    }
+  // Hex-Welt (#90): angelegte Zellen in der Naehe mitzeichnen; Zellwechsel ohne Neuladen
+  const loader = cellId ? new CellLoader(scene) : null;
+  /** Der Server hat die Figur in eine andere Zelle gesetzt (Reise, Freitext): Zelle laden/anlegen und dort hinstellen. */
+  const followCell = async (st: State) => {
+    const id = st.player.cell;
+    if (!loader || !id || id === scene.cellId) return;
+    if (!(await loader.ensure(id, true))) return;
+    if (scene.closeTo(id, st.player.tile, st.player.frame ?? null)) return; // Client steht schon dort (Grenzuebertritt zu Fuss)
+    scene.teleportCell(id, st.player.tile, st.player.frame ?? null, st.player.level ?? 0);
+    void loadObjects();
+  };
+  const refresh = (st: State, server = true) => {
+    // Zellwechsel durch den Server (nicht durch die eigene Positionsmeldung): Zelle nachladen, Figur dorthin
+    if (loader && server && st.player.cell && st.player.cell !== scene.cellId && !scene.syncPending) void followCell(st);
+    if (loader) void loader.update(st.world?.cells);
     ui.setState(st);
     scene.setEntities(st.corpses, st.pets);
     interact.setInventory(st.inventory);
@@ -125,6 +132,7 @@ async function main(): Promise<void> {
     onFocus: (f) => scene.setKeyboard(!f && !phone.isOpen()),
     onInventory: () => interact.togglePanel(),
     onPhone: () => phone.toggle(),
+    onMap: () => ovmap.toggle(),
     onNewGame: () => {
       ui.hide();
       interact.reset();
@@ -210,8 +218,10 @@ async function main(): Promise<void> {
     ui.clear();
     ui.show();
     hud.style.display = 'none';
-    scene.teleport(st.player.tile, st.player.frame ?? null, st.player.level ?? 0);
-    refresh(st);
+    if (loader && st.player.cell && st.player.cell !== scene.cellId) {
+      void loader.ensure(st.player.cell, true).then(() => scene.teleportCell(st.player.cell ?? null, st.player.tile, st.player.frame ?? null, st.player.level ?? 0));
+    } else scene.teleport(st.player.tile, st.player.frame ?? null, st.player.level ?? 0);
+    refresh(st, false);
     if (narration) ui.narrate(narration);
     else st.log_tail.forEach((l) => ui.system(l));
     ui.focusInput();
@@ -220,7 +230,7 @@ async function main(): Promise<void> {
     ? (tile) =>
         void queue(async () => {
           try {
-            const r = await api.move(tile, null, 0, cellId); // Server rechnet die Kachel in die Nachbarzelle um
+            const r = await api.move(tile, null, 0, scene.cellId); // Server rechnet die Kachel in die Nachbarzelle um
             if (r.narration) ui.narrate(r.narration);
             show(r.events);
             refresh(r.state);
@@ -231,13 +241,30 @@ async function main(): Promise<void> {
     : null;
   scene.enableSync((tile, frame, level) =>
     queue(async () => {
-      const r = await api.move(tile, frame, level, cellId);
+      const r = await api.move(tile, frame, level, scene.cellId);
       if (r.narration) ui.narrate(r.narration);
       show(r.events);
-      refresh(r.state);
-      return { ok: r.ok, tile: r.state.player.tile, frame: r.state.player.frame ?? null, level: r.state.player.level ?? 0 };
+      refresh(r.state, false); // eigene Positionsmeldung: der Client ist massgeblich
+      return { ok: r.ok, tile: r.state.player.tile, frame: r.state.player.frame ?? null, level: r.state.player.level ?? 0, cell: r.state.player.cell ?? null };
     }),
   );
+  // Uebersichtskarte (#90): Taste K bzw. Knopf in der Statusleiste; im Mock-Modus mit synthetischen Daten
+  const ovmap = new OverviewMap(mockMode ? makeMockOverview() : realOverview, {
+    onToggle: (open) => scene.setKeyboard(!open && !phone.isOpen()),
+    onMaterialized: () => void loader?.reload(),
+    onTravelled: (r: TravelGo) => {
+      if (r.narration) ui.narrate(r.narration);
+      if (r.state) refresh(r.state as State);
+    },
+  });
+  if (import.meta.env.DEV) (window as unknown as { __ov: OverviewMap }).__ov = ovmap; // Debug-Hook (Leistungsmessung)
+  window.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'k' || e.ctrlKey || e.metaKey || e.altKey || ovmap.isOpen) return;
+    if ((e.target as HTMLElement | null)?.matches?.('input, textarea, select')) return;
+    ovmap.toggle();
+  });
+  scene.onCellChange = () => void loader?.update();
+  if (loader) window.setInterval(() => void loader.update(), 3000);
   const creation = new Creation(api, async (answers) => {
     const r = await api.newGame(world.json.seed, answers);
     begin(r.state, r.narration);

@@ -93,7 +93,7 @@ export class FrameData {
 /** Alle Raster (Welt + Frames): Navigation, Koordinaten-Umrechnung fuer Darstellung, Portal-Routen. */
 export class Grids {
   constructor(
-    readonly worldNav: NavMap,
+    public worldNav: NavMap,
     readonly frames: FrameData[],
   ) {}
 

@@ -290,7 +290,14 @@ Spielstand gespeichert werden (`proto/worldgen/hexworld/cells.py`).
 **Client** (`client/src/cells.ts`): beim Start `GET /api/world`; im Zellmodus Detail der Zelle der Sitzung (`state.player.cell`, sonst
 Startzelle) per `GET /api/cell/<id>?create=1`. Klick auf eine `void`-Kachel (andere Zelle) → `POST /api/move {tile, cell}`; wechselt
 `state.player.cell`, lädt der Client die Seite neu (Sitzung läuft serverseitig weiter, `sessionStorage` überspringt den Dialog).
-Mehrzellen-Zusammensetzung in einer Ansicht (Nachbarzellen sichtbar zeichnen) ist noch offen (#89/#90).
+**Mehrzellen-Ansicht (#90)**: Der Client zeichnet alle angelegten Zellen in der Nähe der Figur (Mitte < 200 m, ab 450 m wieder verworfen) in
+einem Bild: je Zelle um `cell.origin_tile` versetzt, `void`-Kacheln übersprungen (`client/src/celllayer.ts`, `cells.ts: CellLoader`). Nachbarn
+laden Frames lazy und zeigen Dächer; Logik (Navigation, Objekte, Figur) hängt an der **aktiven** Zelle. Die Begehbarkeit der aktiven Zelle
+nimmt auf ihren `void`-Kacheln die Begehbarkeit der Nachbarzelle, die sie besitzt. Betritt die Figur (draußen, Ebene 0) eine Kachel, die eine
+geladene Nachbarzelle besitzt, wird diese aktiv (Koordinaten, Kamera und Versatz werden umgerechnet, kein Neuladen) und der Client meldet
+`POST /api/move {tile, cell: <neue Zelle>}`. Zellwechsel durch den Server (Reise, Freitext) ohne Zielposition in der Nähe laden/legen die Zelle
+an (`/api/cell/<id>?create=1`) und stellen die Figur auf `state.player.tile`. Klick auf ein Ziel jenseits der Grenze läuft bis zum Rand und
+setzt nach dem Wechsel zum Ziel fort. Übersichtskarte (Taste K / Knopf „Karte“): siehe „Übersichtskarte-API (#90)".
 
 ## Reisen über das Straßennetz (#89)
 
@@ -396,3 +403,30 @@ Tippen im Handy blockiert sie ebenfalls. Der Client holt `GET /api/phone` nach j
 Kanalwahl, Antworten, Zusagen/Auskunft/Ablehnen bei Bitten, „Meine Beiträge“), News, Taschenlampe, Einstellungen (Akku, Laden).
 Jede Aktion zeigt „…“, dann „Erledigt · n min · Akku −x %“ bzw. den Grund; die Erzählung steht zusätzlich im Protokoll.
 Mock (`?mock=1`) hat Handy-Endpunkte mit Scheindaten.
+
+## Übersichtskarte-API (#90)
+Vektordaten für eine Papierkarten-Ansicht (`proto/housesim/overview_api.py`, nur lesend, nur im Zellmodus; sonst 404 `{"error"}`).
+Alle Koordinaten sind **globale Meter** wie im Spiel (x Ost, y Süd, `GlobalFrame`). Gelesen wird die Übersichts-DB über eine **eigene**
+Nur-Lese-Verbindung (kein Konflikt mit dem Generator). Es gehen nur Typ-Vokabular und IDs raus, nie OSM-Namen oder andere Tag-Werte.
+
+- `GET /api/overview?x0=&y0=&x1=&y1=&z=` (Box in globalen Metern, `z` 0..3; Box-Kante je Stufe höchstens 600 / 2500 / 10000 / 60000 m,
+  sonst 400). Antwort (kompakt, `Cache-Control: max-age=60`, Server-LRU 64):
+  `{z, u, res, bbox, roads, buildings, areas, pois, cells}`; Koordinaten als **ganze Zahlen in Einheiten `u` Meter**
+  (`u` = 0,1 / 1 / 4 / 16 für z0..z3), außer POIs (Meter, 1 Nachkommastelle).
+  - `roads`: `{klasse: [[x,y,x,y,…], …]}`, Klassen `motorway trunk primary secondary tertiary minor service path`.
+  - `buildings`: `[{id: "w123", t, a: m², p: [x,y,…]}]`, Ring ohne wiederholten Schlusspunkt; `t` = `house apartments garage shed retail industrial public farm roof other`.
+  - `areas`: `{art: [[x,y,…], …]}`, Arten `water river stream wood grass farmland residential industrial park pitch scrub`; Flächen = Ringe,
+    `river`/`stream` = offene Linien.
+  - `pois`: `[{id, t: "<art>:<wert>", x, y}]` (shop/amenity/craft/office/man_made/power/entrance/water), nach Stufe gefiltert.
+  - `cells`: `[{id, p: [x,y × 6]}]` Hexfelder der Stufe `res` (10/9/8/8; bei z3 nur bis 2500 Felder, sonst leer).
+  - Detail je `z`: z0 alles (Vereinfachung 0,4 m); z1 ohne Fuß-/Dienstwege, Gebäude ≥ 40 m² (1,5 m), Flächen 4 m; z2 Gebäude ≥ 800 m²,
+    nur Wasser/Wald/Acker/Wiese/Siedlung/Gewerbe, POIs nur große Läden/Apotheke/Tankstelle/Klinik/Wasser (6 m / 25 m); z3 nur Hauptstraßen
+    (bis secondary), Wasser und große Flächen (120 m), keine Gebäude/POIs. Obergrenzen: 6000 Wege, 4000 Gebäude, 1500 Flächen, 800 POIs
+    (es fallen die kleinsten weg). Messwerte (Stadtgebiet, Radius 25 km): z0 ~90 KB / 0,1 s, z1 ~300 KB / 0,2 s, z2 ~180 KB / 0,5 s, z3 ~150 KB / 1 s.
+- `GET /api/overview/state` → `{player: {x, y, cell} | null, start_cell, cells: [angelegte Stufe-10-Zellen], c9, c8 (Eltern angelegter Zellen), pending}`.
+- `GET /api/overview/cell/<id>` (Stufe 8/9/10, sonst 400) → `{id, res, center: [x, y], type, counts: {buildings, roads, pois: {art: n}},
+  dist_m}` plus `materialized` (Stufe 10) bzw. `materialized_count`/`children` (angelegte Stufe-10-Kinder) und `children_total`.
+  `type`: `water`, sonst häufigste Gebäudegruppe, sonst Flächenart, `road` oder `open`.
+- `GET /api/overview/building/<bid>` → `{id, type (Spiel-Vokabular), group, area_m2, center, cell, cells, materialized (alle berührten
+  Zellen angelegt), dist_m, poi_types}`; unbekannt: 404. Anlegen weiterhin über `POST /api/cells/materialize {"building": bid}`.
+- `dist_m` = Luftlinie in Metern von der Figur, ohne Sitzung von der Mitte der Startzelle.

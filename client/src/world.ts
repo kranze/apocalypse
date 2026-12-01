@@ -92,6 +92,8 @@ export interface WorldJson {
   player_start_level?: number;
   /** Stockwerke/Keller (nur Ebenen != 0), siehe levels.ts. */
   levels?: LevelJson[];
+  /** Hex-Welt (#88/#90): Zelle dieses Exports; globale Kachel = lokale Kachel + origin_tile. */
+  cell?: { id: string; origin_tile: [number, number]; hex_m?: [number, number][] };
 }
 
 function b64(s: string): Uint8Array {

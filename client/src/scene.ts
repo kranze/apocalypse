@@ -5,9 +5,10 @@ import { Entities } from './entities';
 import { FrameView } from './frameview';
 import { Grids, type FrameId, type Step } from './frames';
 import { LevelView, levelName } from './levels';
-import { buildNav, nearestClear, stepMove } from './nav';
+import { CellLayer } from './celllayer';
+import { navFromWalk, nearestClear, stepMove, type NavMap } from './nav';
 import { Props } from './props';
-import { Terrain, WORLD_PPM } from './terrain';
+import { WORLD_PPM } from './terrain';
 import type { World } from './world';
 
 const TILE_W = 8; // Weltpixel pro Kachel
@@ -25,7 +26,7 @@ const PORTAL_R = 1.8; // Kacheln: so nah an einem Portal-Anker rastet die WASD-F
 const PORTAL_LOCK_MS = 450; // danach Hysterese: kein sofortiges Zurueckspringen
 
 /** Meldet dem Sim-Kern (POST /api/move) Kachel + Raster (null = Welt, sonst Frame); ok=false -> Figur geht zurueck auf `tile`. */
-export type MoveSync = (tile: Tile, frame: FrameId, level: number) => Promise<{ ok: boolean; tile: Tile; frame: FrameId; level: number }>;
+export type MoveSync = (tile: Tile, frame: FrameId, level: number) => Promise<{ ok: boolean; tile: Tile; frame: FrameId; level: number; cell?: string | null }>;
 
 /** Trefferflaeche im Raster `f` (Kachel-Koordinaten; Frame-lokal, wenn f != null). */
 interface Box {
@@ -38,7 +39,32 @@ interface Box {
 }
 
 export class WorldScene extends Phaser.Scene {
-  private terrain!: Terrain;
+  // Hex-Welt (#90): alle angelegten Zellen im Bild; die aktive Zelle (world) traegt Figur, Navigation und Objekte
+  private layers = new Map<string, CellLayer>();
+  private layer!: CellLayer;
+  /** Aktive Zelle (null = Einzel-Ausschnitt). */
+  cellId: string | null = null;
+  private multi = false;
+  private goalGlobal: [number, number] | null = null; // Klickziel in globalen Kacheln (ueber Zellgrenzen hinweg)
+  private syncCell: string | null = null;
+  private rawObjects: WorldObject[] = [];
+  private rawCorpses: Corpse[] = [];
+  private rawPets: Pet[] = [];
+  /** Wartet der Server noch auf die Meldung der aktuellen Zelle/Position? Dann zaehlt seine Zelle (noch) nicht. */
+  get syncPending(): boolean {
+    return this.syncBusy || this.cellId !== this.syncCell;
+  }
+
+  /** Liegt die vom Server gemeldete Position (Zelle, Kachel, Welt-Raster) nahe an der Figur? */
+  closeTo(cell: string | null, tile: Tile, frame: FrameId, tol = 8): boolean {
+    const L = this.layers.get(cell ?? '');
+    if (!L || frame !== null || this.fFrame !== null) return false;
+    const [wx, wy] = this.figWorld();
+    return Math.hypot(tile[0] + 1 + L.origin[0] - (wx + this.layer.origin[0]), tile[1] + 1 + L.origin[1] - (wy + this.layer.origin[1])) < tol;
+  }
+
+  /** Rueckruf: eine Zelle wurde aktiv (Nachbarn nachladen, Objekte neu holen). */
+  onCellChange: ((id: string) => void) | null = null;
   private props!: Props;
   private visibleM = 30; // aktuelle Sichtbreite in Metern
   private targetM = 30;
@@ -105,11 +131,12 @@ export class WorldScene extends Phaser.Scene {
 
   create(): void {
     if (import.meta.env.DEV) (window as unknown as { __scene: WorldScene }).__scene = this; // Debug-Hook
-    this.terrain = new Terrain(this, this.world, this.assets);
-    this.views = this.world.frames.map((fr) => new FrameView(this, this.world, this.assets, fr));
-    this.grids = new Grids(buildNav(this.world.json), this.world.frames);
-    this.props = new Props(this, this.world, this.assets, this.views);
-    this.entities = new Entities(this, this.assets, this.grids);
+    this.cellId = this.world.json.cell?.id ?? null;
+    this.multi = this.cellId !== null;
+    this.syncCell = this.cellId;
+    this.layer = new CellLayer(this, this.world, this.assets, this.cellId, this.multi, false);
+    this.layers.set(this.cellId ?? '', this.layer);
+    this.buildLogic();
     this.fFrame = this.world.json.player_start_frame ?? null;
     this.fx = this.world.json.player_start[0] + 1;
     this.fy = this.world.json.player_start[1] + 1;
@@ -162,7 +189,7 @@ export class WorldScene extends Phaser.Scene {
       }
       this.arrive = null;
       const loc = this.grids.locate(wx / TILE_W, wy / TILE_W); // Klick in einem gedrehten Grundstueck: in den Frame zurueckrechnen
-      if (loc.f === null && this.onVoidClick && this.isVoid(loc.x, loc.y)) {
+      if (loc.f === null && this.onVoidClick && this.isVoid(loc.x, loc.y) && !this.ownedByLoaded(loc.x, loc.y)) {
         this.onVoidClick([Math.floor(loc.x), Math.floor(loc.y)]);
         return;
       }
@@ -176,7 +203,7 @@ export class WorldScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.hint.remove());
     this.game.canvas.addEventListener('mouseleave', () => (this.tip.style.display = 'none'));
     document.getElementById('hud')!.textContent =
-      `Klick = hinlaufen, WASD/Pfeile = gehen (Shift = laufen), Mausrad = Zoom, Ziehen = Kamera, H = Figur, G = Gesamtkarte, P = Pfad   |   ${this.assets.source}`;
+      `Klick = hinlaufen, WASD/Pfeile = gehen (Shift = laufen), Mausrad = Zoom, Ziehen = Kamera, H = Figur, G = Gesamtkarte, K = Übersichtskarte, P = Pfad   |   ${this.assets.source}`;
   }
 
   private debugTip = false; // im Spielmodus ist der Kachel-Tooltip aus, T schaltet ihn zum Debuggen ein
@@ -206,6 +233,158 @@ export class WorldScene extends Phaser.Scene {
       this.path = this.path.slice(this.path.indexOf(s) + 1);
     }
     this.hop = null;
+  }
+
+  // ---- Mehrzellen-Ansicht (#90) ---------------------------------------------------------------
+
+  /** Logik der aktiven Zelle (Navigation, Objekte, Figur, Entitaeten) aufbauen. */
+  private buildLogic(): void {
+    this.views = this.layer.views;
+    this.grids = new Grids(this.compositeNav(), this.world.frames);
+    this.props = new Props(this, this.world, this.assets, this.views, this.cellId ?? '');
+    this.entities = new Entities(this, this.assets, this.grids);
+    this.levelViews = new Map();
+    this.levelBuilding = -1;
+    this.level = 0;
+    this.entities.setLevel(0);
+    this.entities.sync(this.myCorpses(), this.myPets());
+  }
+
+  private destroyLogic(): void {
+    this.entities.sync([], []);
+    this.props.destroy();
+    for (const v of this.levelViews.values()) v.destroy();
+    this.levelViews.clear();
+  }
+
+  /** Begehbarkeit der aktiven Zelle; `void`-Kacheln (Nachbarzellen) gelten dort, wo eine geladene Nachbarzelle begehbar ist. */
+  private compositeNav(): NavMap {
+    const w = this.world, n = w.n;
+    const walk = this.layer.walk().slice();
+    if (this.layers.size > 1) {
+      const voidCode = w.json.legend.ground.indexOf('void');
+      const [ax, ay] = this.layer.origin;
+      for (const L of this.layers.values()) {
+        if (L === this.layer) continue;
+        const dx = L.origin[0] - ax, dy = L.origin[1] - ay, ln = L.world.n;
+        const lw = L.walk(), lg = L.world.ground, lv = L.world.json.legend.ground.indexOf('void');
+        for (let y = Math.max(0, dy); y < Math.min(n, dy + ln); y++) {
+          for (let x = Math.max(0, dx); x < Math.min(n, dx + ln); x++) {
+            const i = y * n + x;
+            if (w.ground[i] !== voidCode) continue;
+            const li = (y - dy) * ln + (x - dx);
+            if (lg[li] !== lv) walk[i] = lw[li];
+          }
+        }
+      }
+    }
+    return navFromWalk(walk, n, n);
+  }
+
+  private rebuildNav(): void {
+    this.grids.worldNav = this.compositeNav();
+  }
+
+  hasCell(id: string): boolean {
+    return this.layers.has(id);
+  }
+
+  cellIds(): string[] {
+    return [...this.layers.keys()];
+  }
+
+  /** Zelle (Detail-Export) als Nachbarn dazunehmen; sie wird um den Zellversatz verschoben gezeichnet. */
+  addCell(world: World): void {
+    const id = world.json.cell?.id;
+    if (!this.multi || !id || this.layers.has(id)) return;
+    const L = new CellLayer(this, world, this.assets, id, true, true);
+    L.shift((L.origin[0] - this.layer.origin[0]) * TILE_W, (L.origin[1] - this.layer.origin[1]) * TILE_W);
+    this.layers.set(id, L);
+    this.rebuildNav();
+  }
+
+  removeCell(id: string): void {
+    const L = this.layers.get(id);
+    if (!L || L === this.layer) return;
+    L.destroy();
+    this.layers.delete(id);
+    this.rebuildNav();
+  }
+
+  /** Figurmitte in globalen Metern (x Ost, y Sued) - fuer das Nachladen der Nachbarzellen. */
+  figureMeters(): [number, number] {
+    const [wx, wy] = this.figWorld();
+    const tm = this.world.tileM;
+    return [(wx + this.layer.origin[0]) * tm, (wy + this.layer.origin[1]) * tm];
+  }
+
+  private myCorpses(): Corpse[] {
+    return this.rawCorpses.filter((c) => !this.cellId || !c.cell || c.cell === this.cellId);
+  }
+  private myPets(): Pet[] {
+    return this.rawPets.filter((c) => !this.cellId || !c.cell || c.cell === this.cellId);
+  }
+
+  /** Aktive Zelle wechseln: Koordinaten, Kamera und Nachbarversatz mitnehmen; Logik der neuen Zelle aufbauen. */
+  private switchTo(id: string): boolean {
+    const L = this.layers.get(id);
+    if (!L || L === this.layer) return false;
+    const dx = L.origin[0] - this.layer.origin[0], dy = L.origin[1] - this.layer.origin[1];
+    const walking = this.path.length > 0 && !this.scripted;
+    this.finishHop();
+    this.destroyLogic();
+    L.dropRoofs();
+    for (const l of this.layers.values()) l.shift(-dx * TILE_W, -dy * TILE_W);
+    this.layer = L;
+    this.world = L.world;
+    this.cellId = id;
+    const cam = this.cameras.main;
+    cam.scrollX -= dx * TILE_W;
+    cam.scrollY -= dy * TILE_W;
+    if (this.fFrame === null) {
+      this.fx -= dx;
+      this.fy -= dy;
+    }
+    this.buildLogic();
+    this.path = [];
+    this.arrive = null;
+    this.scripted = false;
+    this.hover = null;
+    this.world.player = [Math.round(this.fx - 1), Math.round(this.fy - 1)];
+    this.world.playerFrame = this.fFrame;
+    this.curKey = this.keyAt(this.fFrame, this.world.player);
+    this.applyLevel(0);
+    this.setObjects(this.rawObjects);
+    if (walking && this.goalGlobal) this.walkTo(null, this.goalGlobal[0] - L.origin[0], this.goalGlobal[1] - L.origin[1]);
+    this.onCellChange?.(id);
+    return true;
+  }
+
+  /** Vom Server angeordneter Zellwechsel (Reise, Freitext): Zelle (muss geladen sein) aktivieren, Figur auf die Kachel setzen. */
+  teleportCell(cell: string | null, tile: Tile, frame: FrameId = null, level = 0): void {
+    if (cell && cell !== this.cellId) this.switchTo(cell);
+    this.teleport(tile, frame, level);
+  }
+
+  /** Figur auf einer Kachel, die eine geladene Nachbarzelle besitzt? Dann dorthin wechseln (Grenzuebertritt zu Fuss). */
+  private checkBorder(): void {
+    if (this.layers.size < 2 || this.fFrame !== null || this.level !== 0 || this.hop) return;
+    const tx = Math.floor(this.fx), ty = Math.floor(this.fy);
+    if (!this.isVoid(tx, ty)) return;
+    const gx = tx + this.layer.origin[0], gy = ty + this.layer.origin[1];
+    for (const L of this.layers.values()) {
+      if (L !== this.layer && L.id && L.owns(gx, gy)) {
+        this.switchTo(L.id);
+        return;
+      }
+    }
+  }
+
+  /** Besitzt eine geladene Zelle die globale Kachel zur lokalen (x, y) der aktiven? */
+  private ownedByLoaded(x: number, y: number): boolean {
+    const gx = Math.floor(x) + this.layer.origin[0], gy = Math.floor(y) + this.layer.origin[1];
+    for (const L of this.layers.values()) if (L.owns(gx, gy)) return true;
+    return false;
   }
 
   private gotoStart(): void {
@@ -247,6 +426,11 @@ export class WorldScene extends Phaser.Scene {
   private walkTo(f: FrameId, tfx: number, tfy: number): void {
     if (this.level !== 0 && f !== this.fFrame) return this.showHint(`Du bist im ${levelName(this.level)} – erst die Treppe nehmen`);
     const nv = this.grids.navOf(f);
+    this.goalGlobal = f === null && this.multi ? [tfx + this.layer.origin[0], tfy + this.layer.origin[1]] : null;
+    if (f === null && this.multi && this.layers.size > 1) {
+      tfx = Math.min(nv.n - 3, Math.max(2, tfx)); // Ziel jenseits des Rasters: bis zum Rand laufen, dann zaehlt der Zellwechsel
+      tfy = Math.min(nv.h - 3, Math.max(2, tfy));
+    }
     if (tfx < 0 || tfy < 0 || tfx >= nv.n || tfy >= nv.h) return;
     this.finishHop();
     const cur = this.grids.navOf(this.fFrame);
@@ -265,7 +449,9 @@ export class WorldScene extends Phaser.Scene {
   // ---- Klickbare Objekte (#73) -------------------------------------------------------------
 
   /** Objektliste vom Server (Behaelter, Tueren, Leichen, Tiere, Hahn) uebernehmen. */
-  setObjects(objs: WorldObject[]): void {
+  setObjects(all: WorldObject[]): void {
+    this.rawObjects = all;
+    const objs = all.filter((o) => !this.cellId || !o.cell || o.cell === this.cellId);
     this.objects = objs;
     if (this.hover && !objs.some((o) => o.ref.id === this.hover!.ref.id)) this.hover = null;
   }
@@ -405,6 +591,7 @@ export class WorldScene extends Phaser.Scene {
     this.syncTile = [tile[0], tile[1]];
     this.syncFrame = frame;
     this.syncLevel = level;
+    this.syncCell = this.cellId;
     this.synced = true;
     const c = this.center();
     this.props.placeFigure(c.x, c.y, this.shown, false, 0);
@@ -428,7 +615,7 @@ export class WorldScene extends Phaser.Scene {
     if (lv) {
       const k = `${lv.building}:${lv.level}`;
       let view = this.levelViews.get(k);
-      if (!view) this.levelViews.set(k, (view = new LevelView(this, this.world, this.assets, this.props, this.views, lv)));
+      if (!view) this.levelViews.set(k, (view = new LevelView(this, this.world, this.assets, this.props, this.views, lv, this.cellId ?? '')));
       view.show(!this.overview);
       this.props.setBuildingHidden(lv.building, true);
       this.levelBuilding = lv.building;
@@ -473,7 +660,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   setEntities(corpses: Corpse[], pets: Pet[]): void {
-    this.entities.sync(corpses, pets);
+    this.rawCorpses = corpses;
+    this.rawPets = pets;
+    this.entities.sync(this.myCorpses(), this.myPets());
   }
 
   /** Knoten-Schluessel einer Kachel im Raster `frame` (Raum, sonst "out"; Tuerkacheln ohne Raum behalten den bisherigen). */
@@ -504,25 +693,28 @@ export class WorldScene extends Phaser.Scene {
     }
     const t = this.world.player;
     const same = t[0] === this.syncTile[0] && t[1] === this.syncTile[1] && this.fFrame === this.syncFrame && this.level === this.syncLevel;
-    if (this.curKey === this.syncKey && this.fFrame === this.syncFrame && this.level === this.syncLevel && (moving || same)) return;
+    if (this.cellId === this.syncCell && this.curKey === this.syncKey && this.fFrame === this.syncFrame && this.level === this.syncLevel && (moving || same)) return;
     const tile: Tile = [t[0], t[1]];
     const key = this.curKey;
     const frame = this.fFrame;
     const level = this.level;
+    const cell = this.cellId;
     this.syncBusy = true;
     this.sync(tile, frame, level)
       .then((r) => {
         if (r.ok) {
+          this.syncCell = cell;
           this.syncKey = key;
           this.syncTile = tile;
           this.syncFrame = frame;
           this.syncLevel = level;
         } else {
-          this.teleport(r.tile, r.frame, r.level); // Rollback auf die gueltige Server-Position
+          this.teleportCell(r.cell ?? this.cellId, r.tile, r.frame, r.level); // Rollback auf die gueltige Server-Position
           this.showHint('Das geht nicht');
         }
       })
       .catch(() => {
+        this.syncCell = cell;
         this.syncKey = key; // Server nicht erreichbar: nicht endlos neu versuchen
         this.syncTile = tile;
         this.syncFrame = frame;
@@ -642,6 +834,7 @@ export class WorldScene extends Phaser.Scene {
     this.props.placeFigure(c.x, c.y, this.shown, moved, this.stepPhase);
     this.world.player = [Math.round(this.fx - 1), Math.round(this.fy - 1)];
     this.world.playerFrame = this.fFrame;
+    this.checkBorder();
     this.checkSync(moved);
   }
 
@@ -683,14 +876,22 @@ export class WorldScene extends Phaser.Scene {
 
     // Kamera in der Karte halten
     const mapPx = this.world.n * TILE_W;
+    let bx0 = 0, by0 = 0, bx1 = mapPx, by1 = mapPx;
+    for (const L of this.layers.values()) {
+      bx0 = Math.min(bx0, L.off.x);
+      by0 = Math.min(by0, L.off.y);
+      bx1 = Math.max(bx1, L.off.x + mapPx);
+      by1 = Math.max(by1, L.off.y + mapPx);
+    }
     const cxw = cam.scrollX + cam.width / 2, cyw = cam.scrollY + cam.height / 2;
-    cam.scrollX += Phaser.Math.Clamp(cxw, 0, mapPx) - cxw;
-    cam.scrollY += Phaser.Math.Clamp(cyw, 0, mapPx) - cyw;
+    cam.scrollX += Phaser.Math.Clamp(cxw, bx0, bx1) - cxw;
+    cam.scrollY += Phaser.Math.Clamp(cyw, by0, by1) - cyw;
 
     const z = cam.zoom;
     const vw = cam.width / z, vh = cam.height / z;
     for (const v of this.views) v.focus(v.fr.id === this.fFrame);
-    this.terrain.update({ x: cam.scrollX + cam.width / 2 - vw / 2, y: cam.scrollY + cam.height / 2 - vh / 2, w: vw, h: vh }, z);
+    const viewRect = { x: cam.scrollX + cam.width / 2 - vw / 2, y: cam.scrollY + cam.height / 2 - vh / 2, w: vw, h: vh };
+    for (const L of this.layers.values()) L.update(viewRect, z, L === this.layer);
 
     // Zeiger -> Kachel
     const p = this.input.activePointer;

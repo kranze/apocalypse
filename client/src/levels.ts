@@ -100,7 +100,7 @@ export class LevelView {
   private imgs: Phaser.GameObjects.Image[] = [];
   private visible = true;
 
-  constructor(scene: Phaser.Scene, world: World, assets: AssetIndex, props: Props, views: FrameView[], readonly lv: LevelData) {
+  constructor(scene: Phaser.Scene, world: World, assets: AssetIndex, props: Props, views: FrameView[], readonly lv: LevelData, tag = '') {
     const [bx, by, bw, bh] = lv.rect;
     const legend = world.json.legend;
     const floor = legend.ground.indexOf('floor');
@@ -120,7 +120,7 @@ export class LevelView {
       assets,
       { w: bw, h: bh, ground, struct: lv.struct, bld },
       {
-        keyPrefix: `lv:${lv.building}:${lv.level}`,
+        keyPrefix: `${tag}lv:${lv.building}:${lv.level}`,
         transparent: true,
         place: (img, x, y) => {
           if (fv) fv.place(img, x + bx * 8, y + by * 8, 'ground');
@@ -143,5 +143,12 @@ export class LevelView {
 
   get shown(): boolean {
     return this.visible;
+  }
+
+  /** Bilder und Texturen freigeben (Zellwechsel, #90). */
+  destroy(): void {
+    for (const i of this.imgs) i.destroy();
+    this.imgs = [];
+    this.terrain.destroy();
   }
 }

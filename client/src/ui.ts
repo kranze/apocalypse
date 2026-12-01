@@ -8,6 +8,7 @@ export interface UiHandlers {
   onNewGame(): void;
   onInventory(): void;
   onPhone(): void;
+  onMap?(): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -26,6 +27,7 @@ export class GameUI {
   private toasts = el('div', 'toasts');
   private waitEl: HTMLElement | null = null;
   private phoneBtn = el('button', 'btn phonebtn', 'Handy (M)');
+  private mapBtn = el('button', 'btn', 'Karte (K)');
   private floors = el('div', 'floors hidden'); // Etagenanzeige (Stockwerke, #83)
 
   constructor(private h: UiHandlers) {
@@ -53,6 +55,7 @@ export class GameUI {
     });
     side.append(form);
     this.phoneBtn.addEventListener('click', () => this.h.onPhone());
+    this.mapBtn.addEventListener('click', () => this.h.onMap?.());
     this.root.append(this.bar, this.toasts, this.floors, side);
     document.body.append(this.root);
     // Statusleiste bricht um; Spielfläche und Hinweise folgen ihrer tatsächlichen Höhe
@@ -188,6 +191,6 @@ export class GameUI {
     ib.addEventListener('click', () => this.h.onInventory());
     const nb = el('button', 'btn', 'Neues Spiel');
     nb.addEventListener('click', () => this.h.onNewGame());
-    this.bar.replaceChildren(...nodes, grow, this.phoneBtn, ib, nb);
+    this.bar.replaceChildren(...nodes, grow, this.mapBtn, this.phoneBtn, ib, nb);
   }
 }

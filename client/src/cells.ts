@@ -3,6 +3,9 @@
 // lokale Kachel + cell.origin_tile. Der Server legt Zellen bei Bedarf an und laedt beim Gehen
 // Nachbarn im Hintergrund vor.
 
+import type { WorldScene } from './scene';
+import { World, type WorldJson } from './world';
+
 export interface WorldInfo {
   mode: 'area' | 'cells';
   start_cell?: string;
@@ -33,8 +36,8 @@ async function getJson<T>(url: string): Promise<T | null> {
  * haben kein player_start - der Server liefert dann die Rastermitte. Sonst data/start_area.json
  * (Einzel-Ausschnitt). null = keine Weltdaten.
  */
-export async function loadWorldJson(base: string): Promise<{ json: unknown; cell: string | null } | null> {
-  const wi = await getJson<WorldInfo>('/api/world');
+export async function loadWorldJson(base: string, offline = false): Promise<{ json: unknown; cell: string | null } | null> {
+  const wi = offline ? null : await getJson<WorldInfo>('/api/world'); // Mock-Modus: kein Server, immer der Einzel-Ausschnitt
   if (wi && wi.mode === 'cells' && wi.start_cell) {
     let id = wi.start_cell;
     const st = await getJson<{ player?: { cell?: string | null } }>('/api/state');
@@ -46,4 +49,79 @@ export async function loadWorldJson(base: string): Promise<{ json: unknown; cell
   const text = await res.text();
   if (!res.ok || text.trimStart().startsWith('<')) return null;
   return { json: JSON.parse(text), cell: null };
+}
+
+// ---- Mehrzellen-Ansicht (#90) ------------------------------------------------------------------
+
+interface CellSummary {
+  id: string;
+  origin_tile: [number, number];
+  center_m: [number, number];
+}
+
+const LOAD_M = 200; // Zellen, deren Mitte naeher als das an der Figur liegt, werden mitgezeichnet (Hex-Radius ~66 m + Sicht)
+const UNLOAD_M = 450; // weiter entfernte Nachbarzellen werden wieder verworfen
+
+/**
+ * Haelt die angelegten Zellen in der Naehe der Figur geladen und zeichnet sie ueber `scene.addCell` mit.
+ * Es werden nur schon angelegte Zellen geladen (der Server legt Nachbarn beim Gehen im Hintergrund an,
+ * `state.world.cells` meldet sie); `ensure(id, true)` legt bei Bedarf an (Reise, Zellwechsel durch den Server).
+ */
+export class CellLoader {
+  private known = new Map<string, CellSummary>();
+  private loading = new Map<string, Promise<boolean>>();
+  private knownKey = '';
+  private busy = false;
+
+  constructor(private scene: WorldScene) {}
+
+  /** Zellliste des Servers abgleichen (nur wenn sich die Menge geaendert hat). */
+  async refresh(ids?: string[]): Promise<void> {
+    const key = (ids ?? []).slice().sort().join(',');
+    if (this.known.size && (!ids || key === this.knownKey)) return;
+    const r = await getJson<{ cells: CellSummary[] }>('/api/cells');
+    if (!r) return;
+    this.known = new Map(r.cells.map((c) => [c.id, c]));
+    this.knownKey = ids ? key : [...this.known.keys()].sort().join(',');
+  }
+
+  /** Detail einer Zelle holen und der Szene hinzufuegen; true = geladen. */
+  ensure(id: string, create = false): Promise<boolean> {
+    if (this.scene.hasCell(id)) return Promise.resolve(true);
+    let p = this.loading.get(id);
+    if (!p) {
+      p = (async () => {
+        const json = await getJson<WorldJson>(`/api/cell/${id}${create ? '?create=1' : ''}`);
+        if (!json || !json.cell) return false;
+        this.scene.addCell(new World(json));
+        return true;
+      })().finally(() => this.loading.delete(id));
+      this.loading.set(id, p);
+    }
+    return p;
+  }
+
+  /** Nachbarn in der Naehe laden, ferne verwerfen. Mehrfachaufrufe laufen nicht parallel. */
+  async update(ids?: string[]): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      await this.refresh(ids);
+      const [mx, my] = this.scene.figureMeters();
+      for (const c of this.known.values()) {
+        const d = Math.hypot(c.center_m[0] - mx, c.center_m[1] - my);
+        if (d < LOAD_M && !this.scene.hasCell(c.id)) await this.ensure(c.id);
+        else if (d > UNLOAD_M && this.scene.hasCell(c.id)) this.scene.removeCell(c.id);
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Nach dem Anlegen neuer Zellen: Liste neu holen und nachladen. */
+  async reload(): Promise<void> {
+    this.knownKey = '';
+    this.known.clear();
+    await this.update();
+  }
 }

@@ -137,6 +137,7 @@ export interface WorldObject {
   rect: [number, number, number, number] | null; // x, y, w, h in Kacheln (null: keine Kartenposition, z. B. Keller)
   tile: Tile | null;
   frame?: number | null; // Raster von rect/tile (#76)
+  cell?: string | null; // Hex-Welt: Zelle, deren Raster rect/tile meinen
   level?: number; // Ebene des Ziels (#83); fehlt = 0
   here: boolean;
   state?: string;

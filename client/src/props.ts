@@ -59,6 +59,57 @@ interface FigFrame {
   sh: number;
 }
 
+export function makeRoofs(scene: Phaser.Scene, world: World, assets: AssetIndex, views: FrameView[], buildings: Building[], tag: string, off = { x: 0, y: 0 }): Roof[] {
+    const roofs: Roof[] = [];
+    const roofAsset = assets.roof;
+    const roofImg = roofAsset ? (scene.textures.exists(roofAsset.key) ? (scene.textures.get(roofAsset.key).getSourceImage() as HTMLImageElement) : null) : null;
+    for (const b of buildings) {
+      const [bx, by, bw, bh] = b.rect;
+      const ppt = 6;
+      const [cv, x] = mkCanvas(bw * ppt, bh * ppt);
+      if (roofImg && roofAsset) {
+        const pat = x.createPattern(roofImg, 'repeat')!;
+        const period = ((roofAsset.entry.tile_m ?? 1) / world.tileM) * ppt;
+        pat.setTransform(new DOMMatrix().scale(period / roofImg.width, period / roofImg.height));
+        x.fillStyle = pat;
+        x.fillRect(0, 0, cv.width, cv.height);
+      } else {
+        x.fillStyle = ROOF_COLORS[b.type] ?? ROOF_COLORS.default;
+        x.fillRect(0, 0, cv.width, cv.height);
+        // Dachziegel-Andeutung: Streifen quer zur kurzen Seite + First
+        x.strokeStyle = 'rgba(0,0,0,0.18)';
+        x.lineWidth = 1;
+        const step = 4 * ppt; // 1 m
+        x.beginPath();
+        if (bw >= bh) for (let i = step; i < cv.width; i += step) { x.moveTo(i, 0); x.lineTo(i, cv.height); }
+        else for (let i = step; i < cv.height; i += step) { x.moveTo(0, i); x.lineTo(cv.width, i); }
+        x.stroke();
+        x.strokeStyle = 'rgba(0,0,0,0.3)';
+        x.lineWidth = 2;
+        x.beginPath();
+        if (bw >= bh) { x.moveTo(0, cv.height / 2); x.lineTo(cv.width, cv.height / 2); }
+        else { x.moveTo(cv.width / 2, 0); x.lineTo(cv.width / 2, cv.height); }
+        x.stroke();
+      }
+      x.strokeStyle = 'rgba(0,0,0,0.55)';
+      x.lineWidth = 3;
+      x.strokeRect(1.5, 1.5, cv.width - 3, cv.height - 3);
+      const key = `roof:${tag}:${b.id}`;
+      if (scene.textures.exists(key)) scene.textures.remove(key);
+      scene.textures.addCanvas(key, cv);
+      const img = scene.add
+        .image(bx * T + off.x, by * T + off.y, key)
+        .setOrigin(0, 0)
+        .setDisplaySize(bw * T, bh * T)
+        .setDepth(50);
+      const fv = b.frame != null ? views[b.frame] : null;
+      fv?.place(img, bx * T, by * T, 'roof');
+      roofs.push({ b, img, alpha: 1 });
+    }
+    return roofs;
+}
+
+
 export class Props {
   readonly roofs: Roof[] = [];
   figure!: Phaser.GameObjects.Image;
@@ -71,6 +122,7 @@ export class Props {
     private world: World,
     private assets: AssetIndex,
     private views: FrameView[] = [],
+    private tag = '',
   ) {
     this.makeBaseTextures();
     this.addObjects();
@@ -79,6 +131,7 @@ export class Props {
   }
 
   private makeBaseTextures(): void {
+    if (this.scene.textures.exists('ph')) return; // Hex-Welt (#90): nach Zellwechsel nicht doppelt anlegen
     const tex = this.scene.textures;
     // Platzhalter-Block: weiss mit grauem Rand (wird per Tint eingefaerbt)
     let [c, x] = mkCanvas(16, 16);
@@ -175,6 +228,15 @@ export class Props {
   /** Bilder (Sprite + Schatten) je Gebaeude-ID fuer Objekte der Ebene 0; zum Ausblenden, wenn die Figur
    *  in einem anderen Stockwerk desselben Gebaeudes steht (#83). */
   private byBuilding = new Map<number, Phaser.GameObjects.Image[]>();
+  private all: Phaser.GameObjects.Image[] = [];
+
+  /** Alle Bilder (Objekte, Figur, Daecher) freigeben (Zellwechsel, #90). */
+  destroy(): void {
+    for (const i of [...this.all, ...this.roofs.map((r) => r.img), this.figure, this.ring, ...(this.figShadow ? [this.figShadow] : [])]) i.destroy();
+    for (const r of this.roofs) if (this.scene.textures.exists(`roof:${this.tag}:${r.b.id}`)) this.scene.textures.remove(`roof:${this.tag}:${r.b.id}`);
+    this.all = [];
+    this.roofs.length = 0;
+  }
 
   /** Objekte des Erdgeschosses eines Gebaeudes aus-/einblenden (Stockwerke, #83). */
   setBuildingHidden(building: number, hidden: boolean): void {
@@ -223,6 +285,7 @@ export class Props {
           .setDepth(5);
         const im = sc.add.image(cx, cy, asset.key).setDisplaySize(dw, dh).setAngle(rot ? 90 : 0).setDepth(10);
         made.push(shd, im);
+        this.all.push(shd, im);
         if (fv) {
           fv.place(shd, cx, cy, 'shadow');
           shd.x += off; // Schattenversatz bleibt in Weltrichtung (nicht mitgedreht)
@@ -246,6 +309,7 @@ export class Props {
         const landscape = special && fw > fh;
         im.setDisplaySize(landscape ? fh : fw, landscape ? fw : fh).setAngle(landscape ? 90 : 0).setDepth(special ? 9 : 10);
         made.push(shd, im);
+        this.all.push(shd, im);
         if (fv) {
           fv.place(shd, cx, cy, 'shadow');
           fv.place(im, cx, cy, 'prop');
@@ -314,50 +378,7 @@ export class Props {
   }
 
   private addRoofs(): void {
-    const roofAsset = this.assets.roof;
-    const roofImg = roofAsset ? this.texImage(roofAsset) : null;
-    for (const b of this.world.json.buildings) {
-      const [bx, by, bw, bh] = b.rect;
-      const ppt = 6;
-      const [cv, x] = mkCanvas(bw * ppt, bh * ppt);
-      if (roofImg && roofAsset) {
-        const pat = x.createPattern(roofImg, 'repeat')!;
-        const period = ((roofAsset.entry.tile_m ?? 1) / this.world.tileM) * ppt;
-        pat.setTransform(new DOMMatrix().scale(period / roofImg.width, period / roofImg.height));
-        x.fillStyle = pat;
-        x.fillRect(0, 0, cv.width, cv.height);
-      } else {
-        x.fillStyle = ROOF_COLORS[b.type] ?? ROOF_COLORS.default;
-        x.fillRect(0, 0, cv.width, cv.height);
-        // Dachziegel-Andeutung: Streifen quer zur kurzen Seite + First
-        x.strokeStyle = 'rgba(0,0,0,0.18)';
-        x.lineWidth = 1;
-        const step = 4 * ppt; // 1 m
-        x.beginPath();
-        if (bw >= bh) for (let i = step; i < cv.width; i += step) { x.moveTo(i, 0); x.lineTo(i, cv.height); }
-        else for (let i = step; i < cv.height; i += step) { x.moveTo(0, i); x.lineTo(cv.width, i); }
-        x.stroke();
-        x.strokeStyle = 'rgba(0,0,0,0.3)';
-        x.lineWidth = 2;
-        x.beginPath();
-        if (bw >= bh) { x.moveTo(0, cv.height / 2); x.lineTo(cv.width, cv.height / 2); }
-        else { x.moveTo(cv.width / 2, 0); x.lineTo(cv.width / 2, cv.height); }
-        x.stroke();
-      }
-      x.strokeStyle = 'rgba(0,0,0,0.55)';
-      x.lineWidth = 3;
-      x.strokeRect(1.5, 1.5, cv.width - 3, cv.height - 3);
-      const key = `roof:${b.id}`;
-      this.scene.textures.addCanvas(key, cv);
-      const img = this.scene.add
-        .image(bx * T, by * T, key)
-        .setOrigin(0, 0)
-        .setDisplaySize(bw * T, bh * T)
-        .setDepth(50);
-      const fv = b.frame != null ? this.views[b.frame] : null;
-      fv?.place(img, bx * T, by * T, 'roof');
-      this.roofs.push({ b, img, alpha: 1 });
-    }
+    this.roofs.push(...makeRoofs(this.scene, this.world, this.assets, this.views, this.world.json.buildings, this.tag));
   }
 
   /** Daecher ein-/ausblenden. insideIds: Gebaeude, in denen Zeiger oder Figur stehen. */
