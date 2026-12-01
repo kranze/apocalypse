@@ -89,8 +89,8 @@ def test_objects_listing(client):
             x, y, w, h = o["rect"]
             assert w >= 1 and h >= 1 and o["tile"] == [x, y]
     ids = {o["ref"]["id"] for o in objs}
-    assert fridge(client) in ids and "door:cellar|r91" in ids
-    cellar = next(o for o in objs if o["ref"]["id"] == "door:cellar|r91")
+    assert fridge(client) in ids and "door:cellar|r47" in ids
+    cellar = next(o for o in objs if o["ref"]["id"] == "door:cellar|r47")
     assert cellar["state"] == "verschlossen"
     # Leichen erst nach Entdeckung
     assert not [o for o in objs if o["ref"]["kind"] == "corpse"]
@@ -108,7 +108,7 @@ def test_no_session_and_bad_refs(tmp_path):
                   ).status_code == 404
     c.post("/api/new", json={"answers": ANSWERS})
     bad = [("container", "nope"), ("door", "door:x|y"), ("corpse", "corpse:1"), ("pet", "pet:1"),
-           ("tap", "r91"), ("item", "crowbar"), ("zauberei", "x")]
+           ("tap", "r47"), ("item", "crowbar"), ("zauberei", "x")]
     for kind, rid in bad:
         r = c.post("/api/interact/options", json={"ref": {"kind": kind, "id": rid}})
         assert r.status_code in (400, 404), (kind, r.text)
@@ -169,7 +169,7 @@ def test_container_take_too_heavy_is_unavailable(client):
 # ------------------------------------------------------------------ Tueren
 def test_cellar_door_crowbar(client):
     s = sess(client)
-    res = opts(client, "door", "door:cellar|r91")
+    res = opts(client, "door", "door:cellar|r47")
     tool = find(res, "mit Werkzeug aufbrechen")
     assert not tool["available"] and "Brecheisen" in tool["reason"]
     assert tool["needs"] and tool["uses"] == []
@@ -179,25 +179,25 @@ def test_cellar_door_crowbar(client):
     assert [o["available"] for o in res["options"]] == sorted(
         [o["available"] for o in res["options"]], reverse=True)       # verfuegbar zuerst
     before = freeze(client)
-    opts(client, "door", "door:cellar|r91")
+    opts(client, "door", "door:cellar|r47")
     assert freeze(client) == before                       # Trockenlauf aendert nichts
     give(client, "crowbar")
-    res = opts(client, "door", "door:cellar|r91")
+    res = opts(client, "door", "door:cellar|r47")
     forced = find(res, "Brecheisen/Brechstange aufbrechen")
     assert forced["available"] and [u["item"] for u in forced["uses"]] == ["crowbar"]
     # Benutzen-mit: nur Optionen, die das Brecheisen nutzen
-    only = opts(client, "door", "door:cellar|r91", with_item="crowbar")
+    only = opts(client, "door", "door:cellar|r47", with_item="crowbar")
     assert only["options"] and all(
         any(u["item"] == "crowbar" for u in o["uses"]) for o in only["options"])
     t0 = s.sim.t
     d = do(client, forced["option_id"])
     assert d["ok"] and s.sim.locks["cellar"] != "locked" and s.sim.t > t0
-    assert not any("aufbrechen" in o["label"] for o in opts(client, "door", "door:cellar|r91")["options"])
+    assert not any("aufbrechen" in o["label"] for o in opts(client, "door", "door:cellar|r47")["options"])
 
 
 def test_unavailable_do_changes_nothing(client):
     s = sess(client)
-    res = opts(client, "door", "door:cellar|r91")
+    res = opts(client, "door", "door:cellar|r47")
     tool = find(res, "mit Werkzeug aufbrechen")
     t0, snap = s.sim.t, freeze(client)
     d = do(client, tool["option_id"])
@@ -385,7 +385,7 @@ def test_ideas_planner_exception_is_harmless(client):
         def ideas(self, ctx):
             raise RuntimeError("Netz weg")
     sess(client).game.planner = Boom()
-    r = client.post("/api/interact/ideas", json={"ref": {"kind": "door", "id": "door:cellar|r91"}})
+    r = client.post("/api/interact/ideas", json={"ref": {"kind": "door", "id": "door:cellar|r47"}})
     assert r.status_code == 200 and r.json()["options"] == []
 
 
@@ -411,7 +411,7 @@ def test_state_inventory_fields_and_ledger_after_many_interactions(client):
     assert all(i["item"] and i["qty"] >= 1 for i in st["inventory"])
     # mehrere Zuege hintereinander: Bilanz bleibt grün, Zeit steigt monoton
     t = s.sim.t
-    for kind, rid in (("container", fridge(client)), ("door", "door:cellar|r91")):
+    for kind, rid in (("container", fridge(client)), ("door", "door:cellar|r47")):
         for o in opts(client, kind, rid)["options"]:
             if o["available"] and "aufbrechen" not in o["label"] and "verbarrikadieren" not in o["label"]:
                 do(client, o["option_id"])

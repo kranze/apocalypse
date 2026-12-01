@@ -16,6 +16,7 @@ import json
 import random
 
 from . import nav
+from .kids import pick_kids_rooms, room_def, KIDS_P
 from .data import (ALWAYS, DIM, GROUND, IND, LOOSE, LOOT, NAMES, OBJ, ROOM_FURN, SHOP,
                    SIZE_M, STRUCT, TILE_M)
 
@@ -315,7 +316,7 @@ def lb_valid(lb):
 
 
 def valid_build(builder, rng, *args):
-    for _ in range(60):
+    for _ in range(400):
         lb = builder(rng, *args)
         if lb_valid(lb):
             return lb
@@ -370,28 +371,42 @@ def finish_house(lb, rng, start, remains, bedroom, others):
     return lb
 
 
+def add_second_room(lb, rng, tpl, rects, alt="schlafzimmer2"):
+    """Zweites Zimmer neben dem Elternschlafzimmer: Kinderzimmer oder Schlafzimmer 2 (#82).
+    Die Entscheidung trifft kids.pick_kids_rooms (auch vom OSM-Grundriss genutzt)."""
+    x0, y0, x1, y1 = rects[0]
+    kid = pick_kids_rooms(rng, [{"id": 0, "area_m2": (x1 - x0) * (y1 - y0) * TILE_M * TILE_M}],
+                          KIDS_P[tpl])
+    name, rtype, furn = room_def(bool(kid), rng, alt)
+    return lb.add_room(name, rtype, rects, furn=furn)
+
+
 def house_small(rng, start, remains):
     """Kleines EFH 9,5 x 10,5 m: Flur rechts, vier Raeume links."""
-    w, h = T(9.5), T(10.5)
+    w, h = T(9.5), T(11.25)
     lb = LB(w, h)
     lb.template = "efh_small"
     fw = T(1.5)
     fx0 = w - EW - fw
     wx = fx0 - IW
     xm = EW + T(3.75)
-    yh = EW + T(4.5)
+    yh = EW + T(5.25)
     lb.vwall(wx, EW, h - EW)
     lb.vwall(xm, EW, h - EW)
     lb.hwall(yh, EW, wx)
+    ys = EW + T(2.5)           # Bad hinten (2,5 m tief), davor das zweite Zimmer (#82)
+    lb.hwall(ys, xm + IW, wx)
     r_sl = lb.add_room("Schlafzimmer", "schlafzimmer", [(EW, EW, xm, yh)])
-    lb.add_room("Bad", "bad", [(xm + IW, EW, wx, yh)])
+    lb.add_room("Bad", "bad", [(xm + IW, EW, wx, ys)])
+    add_second_room(lb, rng, "efh_small", [(xm + IW, ys + IW, wx, yh)], "arbeitszimmer")
     r_wo = lb.add_room("Wohnzimmer", "wohnzimmer", [(EW, yh + IW, xm, h - EW)])
     r_ku = lb.add_room("Kueche", "kueche", [(xm + IW, yh + IW, wx, h - EW)])
     lb.add_room("Flur", "flur", [(fx0, EW, w - EW, h - EW)])
     lb.door_h(h - EW, fx0, w - EW, T(DIM["door_front"]), "front", rng, EW)
     di = lambda: rng.choice([3, 4])  # noqa: E731  (0,75 / 1,0 m)
     lb.door_v(wx, yh + IW + 1, h - EW - 1, di(), "interior", rng)
-    lb.door_v(wx, EW + 1, yh - 1, di(), "interior", rng)
+    lb.door_v(wx, EW + 1, ys - 1, di(), "interior", rng)
+    lb.door_v(wx, ys + IW + 1, yh - 1, di(), "interior", rng)
     lb.door_h(yh, EW + 1, xm - 1, di(), "interior", rng)
     lb.door_v(xm, yh + IW + 1, h - EW - 1, di(), "interior", rng)
     return finish_house(lb, rng, start, remains, r_sl, [r_wo, r_ku])
@@ -420,7 +435,7 @@ def house_large(rng, start, remains):
     lb.vwall(ex1, yf, h - EW)
     r_s1 = lb.add_room("Schlafzimmer", "schlafzimmer", [(EW, EW, x1, yb)])
     lb.add_room("Bad", "bad", [(x1 + IW, EW, x2, yb)])
-    lb.add_room("Schlafzimmer 2", "schlafzimmer", [(x2 + IW, EW, w - EW, yb)], furn="schlafzimmer2")
+    add_second_room(lb, rng, "efh_large", [(x2 + IW, EW, w - EW, yb)])
     r_wo = lb.add_room("Wohnzimmer", "wohnzimmer", [(EW, yf, ex0 - IW, h - EW)])
     r_ku = lb.add_room("Kueche", "kueche", [(ex1 + IW, yf, w - EW, h - EW)])
     lb.add_room("Flur", "flur", [(EW, yc0, w - EW, yc1), (ex0, yc1, ex1, h - EW)])
@@ -436,37 +451,41 @@ def house_large(rng, start, remains):
 
 def house_narrow(rng, start, remains):
     """Doppelhaushaelfte 7,5 x 13,5 m: Flur an der Seite, Raeume gestapelt."""
-    w, h = T(7.5), T(13.5)
+    w, h = T(7.5), T(15.75)
     lb = LB(w, h)
     lb.template = "dhh"
     fw = T(1.25)
     fx1 = EW + fw
     wx = fx1
     rx = wx + IW
-    y1 = EW + T(3.5)
+    y1 = EW + T(3.25)
     y2 = y1 + IW + T(2.5)
-    y3 = y2 + IW + T(2.5)
+    y2b = y2 + IW + T(2.5)      # zweites Zimmer (Kinderzimmer oder Schlafzimmer 2, #82)
+    y3 = y2b + IW + T(2.5)
     lb.vwall(wx, EW, h - EW)
     lb.hwall(y1, rx, w - EW)
     lb.hwall(y2, rx, w - EW)
+    lb.hwall(y2b, rx, w - EW)
     lb.hwall(y3, rx, w - EW)
     r_sl = lb.add_room("Schlafzimmer", "schlafzimmer", [(rx, EW, w - EW, y1)])
     lb.add_room("Bad", "bad", [(rx, y1 + IW, w - EW, y2)])
-    r_ku = lb.add_room("Kueche", "kueche", [(rx, y2 + IW, w - EW, y3)])
+    add_second_room(lb, rng, "dhh", [(rx, y2 + IW, w - EW, y2b)], "arbeitszimmer")
+    r_ku = lb.add_room("Kueche", "kueche", [(rx, y2b + IW, w - EW, y3)])
     r_wo = lb.add_room("Wohnzimmer", "wohnzimmer", [(rx, y3 + IW, w - EW, h - EW)])
     lb.add_room("Flur", "flur", [(EW, EW, fx1, h - EW)])
     lb.door_h(h - EW, EW, fx1, T(DIM["door_front"]), "front", rng, EW)
     di = lambda: rng.choice([3, 4])  # noqa: E731
     lb.door_v(wx, EW + 1, y1 - 1, di(), "interior", rng)
     lb.door_v(wx, y1 + IW + 1, y2 - 1, di(), "interior", rng)
-    lb.door_v(wx, y2 + IW + 1, y3 - 1, di(), "interior", rng)
+    lb.door_v(wx, y2 + IW + 1, y2b - 1, di(), "interior", rng)
+    lb.door_v(wx, y2b + IW + 1, y3 - 1, di(), "interior", rng)
     lb.door_v(wx, y3 + IW + 1, h - EW - 1, di(), "interior", rng)
     return finish_house(lb, rng, start, remains, r_sl, [r_wo, r_ku])
 
 
 HOUSES = {"efh_small": house_small, "efh_large": house_large, "dhh": house_narrow}
-HOUSE_SIZE = {"efh_small": (T(9.5), T(10.5)), "efh_large": (T(11.5), T(13.0)),
-              "dhh": (T(7.5), T(13.5))}
+HOUSE_SIZE = {"efh_small": (T(9.5), T(11.25)), "efh_large": (T(11.5), T(13.0)),
+              "dhh": (T(7.5), T(15.75))}
 
 
 def build_garage(rng):
@@ -942,6 +961,9 @@ class Lots:
                         sp = self.spec(zone)
                     lw = sp["lw"]
                     fit = None
+                    if zone == "res" and u + lw > end + T(2.0):   # Grundstueck ragt ueber das Strassenende hinaus
+                        u += T(1.5)             # (#82: Tuer waere ohne Strassenanschluss)
+                        continue
                     for ld in range(sp["ld"], sp["ld_min"] - 1, -T(2.0)):
                         if s["orient"] == "h":
                             y = s["c"] - half - ld if side == 0 else s["c"] + half

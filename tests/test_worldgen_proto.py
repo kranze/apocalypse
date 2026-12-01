@@ -290,7 +290,12 @@ def test_road_network_structurally_different():
 def test_containers_and_items(seed):
     w = world(seed)
     tags = {o["loot_tag"] for o in w["objects"] if o["loot_tag"]}
-    assert {"kitchen_cabinet", "electronics_parts_bin"} <= tags
+    assert "kitchen_cabinet" in tags
+    # Der Elektronikbetrieb ist nur eine von vier Industrie-Vorlagen; ob er entsteht, haengt vom
+    # Platz am Industrierand ab (aendert sich mit Haus-Grundflaechen, #82) - Teilebehaelter daher
+    # genau dann verlangt, wenn der Betrieb existiert.
+    has_factory = any(b["type"] == "electronics_factory" for b in w["buildings"])
+    assert ("electronics_parts_bin" in tags) == has_factory
     for o in w["objects"]:
         if o["loot_tag"]:
             assert o["contents"], o["type"]
@@ -298,7 +303,7 @@ def test_containers_and_items(seed):
                 assert c["count"] >= 0 and c["item"]
     bins = [o for o in w["objects"] if o["loot_tag"] == "electronics_parts_bin"]
     items = {c["item"] for o in bins for c in o["contents"]}
-    assert {"transistor", "resistor"} <= items
+    assert not has_factory or {"transistor", "resistor"} <= items
     assert all(o["type"] != "transistor" for o in w["objects"])
 
 

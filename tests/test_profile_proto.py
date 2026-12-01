@@ -33,7 +33,7 @@ def test_married_two_kids_gives_three_corpses_in_plausible_rooms():
     w = s.world
     assert w.nodes[corpses["corpse:1"]["node"]].rtype == "schlafzimmer"
     for o in ("corpse:2", "corpse:3"):
-        assert w.nodes[corpses[o]["node"]].rtype in ("schlafzimmer", "wohnzimmer")
+        assert w.nodes[corpses[o]["node"]].rtype in ("kinderzimmer", "schlafzimmer", "wohnzimmer")
     assert s.corpse_member("corpse:1").name == p.household[0].name
 
 

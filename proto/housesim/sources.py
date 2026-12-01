@@ -29,7 +29,7 @@ START_MIN = 7 * 60               # Anzeige: Spielbeginn 07:00 (nur Darstellung)
 DAY = float(C.MINUTES_PER_DAY)
 PHONE_BATTERY_MIN = C.DEVICE_MIN_CHARGE
 MAX_SHOWN = 4                    # so viele Nachrichten je Blick; der Rest bleibt ungelesen
-WINDOW_RTYPES = ("schlafzimmer", "wohnzimmer", "kueche", "bad")
+WINDOW_RTYPES = ("schlafzimmer", "kinderzimmer", "arbeitszimmer", "wohnzimmer", "kueche", "bad")
 
 
 def clock(t):

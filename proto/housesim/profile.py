@@ -93,7 +93,7 @@ WOHNORT_KANAL = {"dorf": {"nachbarschaft": "Dorfforum", "regional": "Gemeindefor
 WOHNORT_LABEL = {"dorf": "Dorf", "kleinstadt": "Kleinstadt", "grossstadt": "Großstadt"}
 
 ROOM_PARTNER = "schlafzimmer"
-ROOM_KIND = "schlafzimmer2"        # zweites Schlafzimmer, sonst Wohnzimmer (siehe Sim)
+ROOM_KIND = "kinderzimmer"         # Kinderzimmer (#82), sonst 2. Schlafzimmer/Wohnzimmer (siehe Sim)
 
 
 class ProfileError(ValueError):

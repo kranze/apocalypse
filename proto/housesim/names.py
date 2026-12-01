@@ -43,6 +43,8 @@ DE_OTYPE = {
     "metal_rack": "Metallregal", "office_cabinet": "Büroschrank", "office_desk": "Schreibtisch",
     "oven": "Backofen", "parts_bin_rack": "Sortimentsregal", "shed": "Schuppen",
     "shelf": "Regal", "tire_rack": "Reifenregal",
+    "kids_wardrobe": "Kinderkleiderschrank", "kids_desk": "Kinderschreibtisch",
+    "toy_chest": "Spielzeugkiste", "kids_shelf": "Kinderregal",
 }
 # Regale/Theken anhand des Loot-Tags genauer benennen (sonst gilt DE_OTYPE)
 DE_TAG = {"supermarket_shelf": "Warenregal", "pharmacy_shelf": "Medikamentenregal",

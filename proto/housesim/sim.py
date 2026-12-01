@@ -53,10 +53,10 @@ LOOT_MAX_SHARE = 0.9
 # --- Aktions-Framework (#60), prototyp-eigene Parameter
 MOOD_HALF_MIN = 480.0        # Stimmung klingt in 8 h auf die Haelfte ab
 MOOD_SLEEP_K = 0.05          # schwache Wirkung: zusaetzlicher Schlafverlust/Tag bei mood = -1
-HEAVY_OTYPES = ("wardrobe", "kitchen_cabinet", "tv_stand", "living_room_shelf",
+HEAVY_OTYPES = ("wardrobe", "kids_wardrobe", "kitchen_cabinet", "tv_stand", "living_room_shelf",
                 "hallway_cabinet", "cellar_shelf", "garage_shelf", "workbench", "tool_chest",
                 "fridge", "shelf")
-CORPSE_RTYPES = ("schlafzimmer", "wohnzimmer", "kueche")
+CORPSE_RTYPES = ("schlafzimmer", "kinderzimmer", "wohnzimmer", "kueche")
 INJURY_HP = 0.2
 # --- Spielerwissen (#63, wie v1 #54): Festlegungen im eigenen Haus, hart begrenzt
 DECLARE_MAX_PIECES = 10      # Stueckzahl insgesamt
@@ -181,7 +181,7 @@ class Sim:
     def _init_objects(self):
         """Leichen der Familie in Wohnraeumen, Zustand 'unberuehrt'. Ohne Profil je Seed 1-2
         (Altverhalten); mit Profil genau die Haushaltsmitglieder (#68), Partner im Schlafzimmer,
-        Kinder im zweiten Schlafzimmer bzw. Wohnzimmer. Objekt-IDs bleiben ``corpse:N``."""
+        Kinder im Kinderzimmer (#82), sonst zweites Schlafzimmer bzw. Wohnzimmer. Objekt-IDs bleiben ``corpse:N``."""
         w = self.world
         if self.profile is None:
             r = random.Random(f"{self.seed}|corpses")
@@ -195,7 +195,10 @@ class Sim:
         beds = [i for i in w.home_rooms if w.nodes[i].rtype.startswith("schlaf")]
         wohn = [i for i in w.home_rooms if w.nodes[i].rtype == "wohnzimmer"]
         parent_room = self.pos
-        kid_rooms = [b for b in beds if b != parent_room] or wohn or [parent_room]
+        # Kinder (#82): bevorzugt Kinderzimmer (ein Kind je Zimmer, Geschwister notfalls zusammen),
+        # sonst wie bisher zweites Schlafzimmer, Wohnzimmer, zuletzt das Elternschlafzimmer
+        kinder = [i for i in w.home_rooms if w.nodes[i].rtype == "kinderzimmer"]
+        kid_rooms = (kinder or [b for b in beds if b != parent_room] or wohn or [parent_room])
         ki = 0
         for k, m in enumerate(self.profile.household):
             if m.relation == "partner":

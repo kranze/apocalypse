@@ -19,11 +19,15 @@ from proto.worldgen import dumps, frames as FR, generate, nav
 from proto.worldgen.data import GROUND, STRUCT
 from proto.worldgen.grids import Grids
 
-# SHA-256 des Exports bei 0 Grad, gemessen vor #76 (Regression: byte-identisch)
+# SHA-256 des Exports bei 0 Grad (Regression: byte-identisch zwischen Laeufen und zum Rotations-
+# Pfad). Bewusst neu festgeschrieben mit #82 (Kinderzimmer): kleine/schmale Haeuser bekamen ein
+# zweites Zimmer (Kinderzimmer oder Arbeitszimmer) und neue Grundflaechen, alle Haeuser haben
+# neue Moebel/Zufallszuege, Grundstuecke ragen nicht mehr ueber das Strassenende hinaus. Vorher
+# (#76): 42 = 089979cb..., 7 = 26b31b78..., 123 = 1ba9146f...
 BASELINE = {
-    42: "089979cb8556a4cc8fe4418802de4ac5d7e74270fd234fce7c8a27fc24c8cde0",
-    7: "26b31b78481ecb0b6ad9a4ea884b050fe54df225f304ace3f5af35e23ff2a534",
-    123: "1ba9146fb9ff4b686de6387dc9bfb3b5ab1d5b3e9af83d7fe5bdf32ddbfd56d4",
+    42: "4b535c1b2047534c18d81bc0f342d419f7dd296407073b2c672aca2623f7c9f6",
+    7: "0d2ba5862461755d7e3e60fefc5eee9e69306fdeb2b8f6346e39fb31ac02d262",
+    123: "35e03065dcc5d86ca23278161786826e9283c454025428f43e1ba133522e8558",
 }
 ANGLE = 17.0
 SEEDS = [42, 7, 2026]

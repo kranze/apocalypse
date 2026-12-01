@@ -752,7 +752,8 @@ class RulePlanner:
                     steps.append(dict(prim="move", target=node))
                 steps.append(dict(prim="open", target=cid))
         rooms = {"küche": "kueche", "kueche": "kueche", "bad": "bad", "flur": "flur",
-                 "wohnzimmer": "wohnzimmer", "schlafzimmer": "schlafzimmer"}
+                 "wohnzimmer": "wohnzimmer", "schlafzimmer": "schlafzimmer",
+                 "kinderzimmer": "kinderzimmer"}
         if not steps and ("geh" in t or "gehe" in t):
             if "draußen" in t or "draussen" in t:
                 steps.append(dict(prim="move", target="outside"))

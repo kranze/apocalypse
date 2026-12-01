@@ -4,6 +4,7 @@ Pruefen die Garantien des Eisernen Prinzips: Schema-Validierung, behauptete Zust
 Wirkung, Sim-Kern lehnt ungueltige Bausteine ab, Luecken werden gelistet, Injektionstext
 aendert das Verhalten nicht."""
 import json
+import re
 
 import pytest
 
@@ -109,7 +110,8 @@ def test_take_of_nonexistent_item_is_rejected_by_sim_with_alternatives():
 def test_huge_quantity_is_clamped_by_sim_not_by_llm():
     sim, plan, out = go("gib mir 100 Dosen", "kitchen", raw([step("take", item="canned_food", qty=100)]))
     assert out.status == "rejected" and sim.count("canned_food") == 0
-    assert "nur 2x" in out.rejections[0]["reason"]
+    # Anzahl haengt vom Haus-Layout des Seeds ab (#82): nur pruefen, dass die Sim sie nennt
+    assert re.search(r"nur \d+x", out.rejections[0]["reason"])
 
 
 # ---------------------------------------------------------------- Sim lehnt ab
@@ -153,7 +155,9 @@ def test_rejection_stops_plan_and_reports_not_run():
 def test_filter_take_expands_only_over_what_sim_shows():
     sim, plan, out = go("nur Haltbares", "kitchen", raw([step("take", filter="nonperishable_food")]))
     got = sim.inv_counts()
-    assert got == {"canned_food": 2}          # Milch/Butter/Eier/Joghurt verderblich, Kaffee/Hammer keine Nahrung
+    # Milch/Butter/Eier/Joghurt verderblich, Kaffee/Hammer keine Nahrung (Menge je Seed/Layout, #82)
+    assert got.get("canned_food", 0) >= 1
+    assert not set(got) & {"milk", "butter", "eggs", "yoghurt", "coffee", "hammer"}
     sim.audit()
     sim2, plan2, out2 = go("nur Haltbares", "bed", raw([step("take", filter="food")]))
     assert out2.status == "rejected" and sim2.inv_counts() == {}

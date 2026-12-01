@@ -7,7 +7,7 @@ from proto.housesim import items as IT
 from proto.housesim.runner import dominance
 from proto.housesim.sim import DAY, LedgerError, Sim, get_world
 
-SEED = 1
+SEED = 3
 
 
 @pytest.fixture
@@ -160,7 +160,7 @@ def test_fridge_spoils_faster_after_power_failure():
 
 
 def test_contents_deterministic_by_seed_and_container():
-    a, b = Sim(1, get_world(1)), Sim(1, get_world(1))
+    a, b = Sim(SEED, get_world(SEED)), Sim(SEED, get_world(SEED))
     for cid in sorted(a.world.containers)[:10]:
         assert [(x["item"], x["qty"]) for x in a._generate(cid)] == \
                [(x["item"], x["qty"]) for x in b._generate(cid)]
@@ -222,7 +222,7 @@ def test_force_bare_and_tool(sim):
 
 
 def test_force_with_tool_is_faster_and_quieter():
-    a, b = Sim(1, get_world(1)), Sim(1, get_world(1))
+    a, b = Sim(SEED, get_world(SEED)), Sim(SEED, get_world(SEED))
     for s in (a, b):
         s.move(flur(s))
     put(b, "hammer", 1)

@@ -63,6 +63,14 @@ OBJ = {
     "bench": (1.8, 0.5, True, None),
     "car": (1.8, 4.5, True, "car"),
     "remains": (0.5, 0.5, False, None),
+    # Kinderzimmer (#82)
+    "bed_kid": (0.8, 1.6, True, None),
+    "kids_wardrobe": (1.0, 0.5, True, "kids_wardrobe"),
+    "kids_desk": (1.0, 0.55, True, "kids_desk"),
+    "desk_chair": (0.4, 0.4, False, None),
+    "toy_chest": (0.7, 0.4, True, "toy_chest"),
+    "kids_shelf": (0.8, 0.3, True, "kids_shelf"),
+    "rug": (1.2, 0.9, False, None),
 }
 
 # loot_tag -> [(item, min, max)]
@@ -106,6 +114,10 @@ LOOT = {
     "electronics_bench": [("solder", 1, 3), ("multimeter", 0, 1), ("resistor", 10, 80)],
     "car": [("jack", 0, 1), ("road_map", 0, 1), ("fuel_canister", 0, 1), ("blanket", 0, 1)],
     "office_desk": [("paper", 5, 80), ("pen", 1, 6), ("stapler", 0, 1)],
+    "kids_wardrobe": [("jacket", 1, 2), ("trousers", 1, 3), ("sweater", 1, 2), ("shoes", 1, 1)],
+    "kids_desk": [("paper", 3, 30), ("book", 1, 3)],
+    "toy_chest": [("board_game", 1, 1), ("book", 1, 2), ("batteries", 1, 2)],
+    "kids_shelf": [("book", 2, 6), ("board_game", 0, 1)],
     "office_cabinet": [("folders", 2, 15), ("paper", 10, 200), ("keys", 0, 4)],
 }
 # Die ersten N Eintraege sind immer enthalten (Demonstration Kleinteile).
@@ -138,6 +150,14 @@ SHOP = {
 ROOM_FURN = {
     "schlafzimmer": [("bed_double", "wall"), ("wardrobe", "wall"), ("nightstand", "wall")],
     "schlafzimmer2": [("bed_single", "wall"), ("wardrobe", "wall"), ("nightstand", "wall")],
+    "kinderzimmer": [("bed_kid", "wall"), ("kids_wardrobe", "wall"), ("kids_desk", "wall"),
+                     ("desk_chair", "wall"), ("toy_chest", "wall"), ("kids_shelf", "wall"),
+                     ("rug", "free")],
+    "jugendzimmer": [("bed_single", "wall"), ("kids_wardrobe", "wall"), ("kids_desk", "wall"),
+                     ("desk_chair", "wall"), ("kids_shelf", "wall"), ("toy_chest", "wall"),
+                     ("rug", "free")],
+    "arbeitszimmer": [("office_desk", "wall"), ("office_cabinet", "wall"),
+                      ("living_room_shelf", "wall")],
     "kueche": [("kitchen_counter", "wall"), ("fridge", "wall"), ("kitchen_cabinet", "wall"),
                ("kitchen_table", "free")],
     "bad": [("shower", "wall"), ("toilet", "wall"), ("sink", "wall"),
