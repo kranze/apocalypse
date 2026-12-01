@@ -1,0 +1,39 @@
+{
+  "id": "draw_water",
+  "name": "Wasser holen",
+  "beschreibung": "An einer Wasserstelle (Brunnen, Quelle, Bach, Hydrant ...) leere Flaschen füllen. Wie sauber das Wasser ist, hängt von der Quelle ab; unbehandeltes Wasser kann krank machen.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "quelle": {
+      "typ": "object",
+      "klasse": "wasserstelle"
+    },
+    "anzahl": {
+      "typ": "int",
+      "min": 1,
+      "max": 6,
+      "default": 1
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "hat_affordance",
+      "affordance": "contain_liquid",
+      "min": 0.6
+    },
+    {
+      "art": "objekt_im_raum",
+      "klasse": "wasserstelle"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "draw_water",
+      "params": {
+        "object": "$quelle",
+        "qty": "$anzahl"
+      }
+    }
+  ]
+}

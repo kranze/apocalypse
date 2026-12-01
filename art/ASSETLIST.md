@@ -108,3 +108,16 @@ Der Client nutzt Platzhalter (Code in `client/src/props.ts`) bzw. Mapping auf be
 - `boiler` (Heizkessel 0,7 x 0,7 m), `washer` (Waschmaschine 0,6 x 0,6 m), `mailboxes` (Briefkastenanlage 1,0 x 0,3 m, noch nicht genutzt).
 - Boden `keller` (Beton/Estrich statt Parkett) fuer Kellerebenen - heute dieselbe Bodentextur wie im Haus.
 - Optional: Treppenloch/Absturzkante und Aufzugsanzeige (Pfeil ausgegraut ohne Strom).
+
+## Wasserquellen (Issue #85) – noch zu zeichnen (Platzhalter im Client, blau/rot getönt)
+Objekttypen aus `water_sources[]` (OSM-Export, Generator `proto/worldgen/osmworld/water.py`), freie Objekte ohne Gebäude.
+Nach dem Zeichnen je Eintrag in `art/sprites/mapping.json` unter `objects` ergänzen (Name = Typ).
+| Objekttyp | Motiv | Größe | Herkunft |
+|---|---|---|---|
+| well_hand | Brunnen mit Handschwengelpumpe (Gusseisen, Steintrog) | 1,5x1,5 m | G |
+| well_pump | Brunnen mit Elektropumpe (Pumpenkasten, Rohr) | 1,5x1,5 m | G |
+| well_open | offener Schachtbrunnen mit Eimer (Steinring) | 1,5x1,5 m | G |
+| drinking_fountain | Trinkwasserstelle/Trinkbrunnen (Säule mit Hahn) | 1,0x1,0 m | G |
+| hydrant | Überflurhydrant (Säule, rot, Klauenanschluss) | 0,5x0,5 m | G |
+| fountain_deco | Zierbrunnen (rundes Becken, Mittelsäule) | 4,0x4,0 m | G |
+Bodentexturen (später): Bachlauf, Teichufer.

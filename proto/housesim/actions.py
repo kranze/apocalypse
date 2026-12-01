@@ -41,7 +41,7 @@ TOP_KEYS = {"id", "name", "beschreibung", "version", "herkunft", "params", "bedi
 MAX_PARAMS, MAX_CONDITIONS, MAX_EFFECTS, MAX_OUTCOMES, MAX_MODIFIERS = 5, 8, 12, 4, 4
 MAX_ACTION_MIN = 240
 RESOURCES = ("phone_battery", "hunger", "thirst", "sleep", "health", "power", "water")
-OBJECT_CLASSES_COND = ("door", "corpse", "window", "pet", "moebel", "hahn")
+OBJECT_CLASSES_COND = ("door", "corpse", "window", "pet", "moebel", "hahn", "wasserstelle")
 AFFORDANCES = ("force", "stove", "cover", "contain_liquid", "dig")
 
 

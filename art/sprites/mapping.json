@@ -75,7 +75,13 @@
   "cellar_shelf": "storage_rack",
   "cellar_crate": "storage_crate",
   "tool_box": "tool_chest",
-  "storage_cage": "storage_rack"
+  "storage_cage": "storage_rack",
+  "well_hand": "well_hand",
+  "well_pump": "well_hand",
+  "well_open": "well_hand",
+  "drinking_fountain": "drinking_fountain",
+  "hydrant": "hydrant",
+  "fountain_deco": "fountain_deco"
  },
  "extra": {
   "objects_variants": {

@@ -376,6 +376,27 @@
   "height_m": 0.3,
   "keep_aspect": true
  },
+ "well_hand": {
+  "kind": "sprite",
+  "width_m": 1.5,
+  "height_m": 1.5
+ },
+ "drinking_fountain": {
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 1.0
+ },
+ "hydrant": {
+  "kind": "sprite",
+  "width_m": 0.5,
+  "height_m": 0.5,
+  "keep_aspect": true
+ },
+ "fountain_deco": {
+  "kind": "sprite",
+  "width_m": 4.0,
+  "height_m": 4.0
+ },
  "bed_kid": {
   "kind": "sprite",
   "width_m": 0.8,

@@ -15,6 +15,7 @@ from collections import Counter
 
 from app.sim import constants as C
 from . import bodies as BODIES
+from . import water as WATERQ
 from . import pets as PETS
 from . import items as IT
 from . import catalog as CAT
@@ -345,6 +346,8 @@ class Sim:
                     if d["klasse"] == "corpse" and d["node"] == self.pos]
         if klasse in (None, "pet"):
             out += PETS.here(self)
+        if klasse in (None, "wasserstelle"):
+            out += [f"water:{sid}" for sid in WATERQ.here(self)]
         if klasse in (None, "window"):
             from .sources import has_window
             if has_window(self):
@@ -984,6 +987,7 @@ class Sim:
             self.hp = min(1.0, self.hp + n * inf.get("heal", 0))
         self.ledger["sink"][("consumed", item)] += qty
         BODIES.on_consume(self, item)
+        WATERQ.on_drink(self, item, qty)
         if inf.get("by"):
             self._add_inv(self._stack(inf["by"], qty))
             self.ledger["source"][("byproduct", inf["by"])] += qty

@@ -26,12 +26,14 @@ from pathlib import Path
 
 from ..osmworld import fetch as ofetch
 
-EXTRACT_VERSION = 1
+EXTRACT_VERSION = 2          # 2: Wasserquellen (Hydranten, Quellen, Wasserbauwerke) im Detailprofil (#85)
 PAD_M = 1500.0
 
 _POWER_SKIP = {"pole", "tower", "portal", "insulator", "terminal"}
 _MM_OVERVIEW = {"water_tower", "water_well", "water_tap", "water_works", "pumping_station",
-                "wastewater_plant", "storage_tank", "surveillance", "mast"}
+                "reservoir_covered", "wastewater_plant", "storage_tank", "surveillance", "mast"}
+_MM_WATER = {"water_tower", "water_well", "water_tap", "water_works", "pumping_station",
+             "reservoir_covered"}
 _NAT_OVERVIEW = {"water", "wood", "scrub", "grassland", "wetland", "heath"}
 _PW_OVERVIEW = {"substation", "plant", "generator", "transformer"}
 
@@ -39,12 +41,13 @@ _PW_OVERVIEW = {"substation", "plant", "generator", "transformer"}
 def _node_overview(t):
     return ("shop" in t or "amenity" in t or "craft" in t or "office" in t or "entrance" in t
             or ("power" in t and t["power"] not in _POWER_SKIP)
-            or t.get("man_made") in _MM_OVERVIEW or t.get("natural") == "spring")
+            or t.get("man_made") in _MM_OVERVIEW or t.get("natural") == "spring"
+            or t.get("emergency") == "fire_hydrant")
 
 
 def _way_overview(t):
     if "building" in t or "landuse" in t or "leisure" in t or "waterway" in t or "water" in t \
-            or "shop" in t or "amenity" in t or "craft" in t:
+            or "shop" in t or "amenity" in t or "craft" in t or t.get("man_made") in _MM_WATER:
         return True
     hw = t.get("highway")
     if hw and hw not in ("proposed", "construction", "raceway"):
@@ -54,13 +57,14 @@ def _way_overview(t):
 
 def _node_detail(t):
     return t.get("natural") == "tree" or "shop" in t or "amenity" in t or "barrier" in t \
-        or "entrance" in t
+        or "entrance" in t or t.get("man_made") in _MM_WATER or t.get("natural") == "spring" \
+        or t.get("emergency") == "fire_hydrant"
 
 
 def _way_detail(t):
     return ("building" in t or "highway" in t or "landuse" in t or "natural" in t
             or "leisure" in t or t.get("amenity") == "parking" or "barrier" in t
-            or "railway" in t or "waterway" in t)
+            or "railway" in t or "waterway" in t or t.get("man_made") in _MM_WATER)
 
 
 PROFILES = {"overview": (_node_overview, _way_overview),

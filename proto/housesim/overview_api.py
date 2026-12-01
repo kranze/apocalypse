@@ -67,7 +67,7 @@ _B_GROUPS = {
 _B_OF = {v: g for g, vs in _B_GROUPS.items() for v in vs}
 
 _LANDUSE = {"residential": "residential", "industrial": "industrial", "commercial": "industrial",
-            "retail": "industrial", "forest": "wood", "farmland": "farmland",
+            "retail": "industrial", "reservoir": "water", "forest": "wood", "farmland": "farmland",
             "orchard": "farmland", "vineyard": "farmland", "meadow": "grass", "grass": "grass",
             "village_green": "grass", "recreation_ground": "grass", "farmyard": "farmland"}
 _NATURAL = {"wood": "wood", "scrub": "scrub", "heath": "scrub", "grassland": "grass"}
@@ -114,7 +114,7 @@ def area_kind(cat, kind):
 def poi_type(kind, tags):
     """``"<kind>:<wert>"`` aus Tags (nur Typ-Vokabular, nie Namen); None, wenn kein sauberer Wert."""
     if kind == "water":
-        v = tags.get("amenity") or tags.get("man_made") or tags.get("natural") or "water"
+        v = tags.get("amenity") or tags.get("man_made") or tags.get("natural") or tags.get("emergency") or "water"
     else:
         v = tags.get(kind)
     if not isinstance(v, str):
@@ -128,6 +128,8 @@ def poi_type(kind, tags):
 def poi_allowed(z, kind, val):
     if z == 0:
         return True
+    if kind == "water" and val == "fire_hydrant":
+        return z == 0                       # Hydranten nur im Nahbereich (sonst Symbolflut)
     if z == 1:
         return kind in ("shop", "water") or (kind == "amenity" and val in _Z1_AMENITY)
     if z == 2:

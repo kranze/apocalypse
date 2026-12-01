@@ -36,6 +36,15 @@ ITEMS = {
     "bottled_water": dict(mass=1.5, water=1.5, by="empty_bottle"),
     "tap_water_bottle": dict(mass=1.0, water=1.0, by="empty_bottle"),
     "empty_bottle": dict(mass=0.05, contain_liquid=1.0, vessel_l=1.0),
+    # Wasser aus Quellen (#85): Stufe = Qualitaet (Risiko: water.ITEM_RISK); Flasche kommt zurueck
+    "water_good": dict(mass=1.0, water=1.0, by="empty_bottle"),
+    "water_murky": dict(mass=1.0, water=1.0, by="empty_bottle"),
+    "water_foul": dict(mass=1.0, water=1.0, by="empty_bottle"),
+    "water_filtered": dict(mass=1.0, water=1.0, by="empty_bottle"),
+    "water_boiled": dict(mass=1.0, water=1.0, by="empty_bottle"),
+    "water_purified": dict(mass=1.0, water=1.0, by="empty_bottle"),
+    "water_filter": dict(mass=0.3), "purification_tablets": dict(mass=0.02),
+    "hydrant_key": dict(mass=1.2), "standpipe": dict(mass=3.0),
     # Medizin
     "bandages": dict(mass=0.05, heal=0.2),
     "painkillers": dict(mass=0.05, heal=0.05),

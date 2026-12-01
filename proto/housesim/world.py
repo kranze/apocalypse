@@ -16,6 +16,12 @@ from proto.worldgen.grids import Grids
 from .names import container_label, de_text
 
 TILE_M = 0.25
+WATER_INFRA = ("water_tower", "pumping_station", "reservoir_covered")
+WATER_CLICK_TILES = 12                   # Klickradius auf eine Wasserstelle (Kacheln)
+WATER_PER_TYPE, WATER_MAX = 2, 12        # Wasserquellen (#85): je Typ die naechsten, insgesamt
+WATER_NAMES = {"well": "Brunnen", "spring": "Quelle", "drinking_water": "Trinkwasserstelle",
+               "fountain": "Zierbrunnen", "hydrant": "Hydrant", "stream": "Bach", "river": "Fluss",
+               "pond": "Teich", "lake": "See"}
 SPEED_M_MIN = 83.0       # v1: WALK_SPEED_M_PER_MIN (app/sim/constants.py)
 DOOR_MIN = 0.1           # Zeit fuer das Durchqueren einer Tuer
 STAIRS_MIN = 0.3         # Minuten je Stockwerk ueber die Treppe (ohne Last), #83
@@ -64,6 +70,7 @@ class Node:
         self.cell = None        # Hex-Welt (#88): Zelle, deren Raster pos/frame gehoeren; None = Einzel-Ausschnitt
         self.level = 0          # Ebene im Gebaeude (#83): -1 Keller, 0 EG, 1.. Obergeschosse
         self.flat = None        # Wohnung (Mehrfamilienhaus, #83): Wohnungs-ID, sonst None
+        self.water_source = False   # Wasserstelle (#85): Haken fuer bodies.water_contaminated
 
 
 class Container:
@@ -99,6 +106,8 @@ class World:
         self.home_cell = None          # Hex-Welt (#88): Zelle des Starthauses (None = Einzel-Ausschnitt)
         self.cells = None              # hexworld.cells.CellWorld oder None
         self.cell_grids = {}           # Zelle -> Grids (Hex-Welt)
+        self.water_sources = {}        # Wasserquellen (#85): id -> dict(type, props, node, cell, tile)
+        self.water_infra = {}          # Wasserturm/Pumpwerk (#85): Typ -> Anzahl (Netzdruck)
 
     def add_node(self, node):
         self.nodes[node.id] = node
@@ -146,11 +155,15 @@ class World:
                             return n.id
         if level != 0:
             return None
+        wnear = [n for n in self.nodes.values() if n.water_source and n.cell == cell
+                 and n.frame == frame and math.hypot(n.pos[0] - x, n.pos[1] - y) <= WATER_CLICK_TILES]
+        if wnear:                       # Wasserstelle direkt angeklickt (#85)
+            return min(wnear, key=lambda n: (math.hypot(n.pos[0] - x, n.pos[1] - y), n.id)).id
         outs = [n for n in self.nodes.values() if n.kind in ("outside", "outdoor") and n.pos
-                and n.frame == frame and n.cell == cell]
+                and n.frame == frame and n.cell == cell and not n.water_source]
         if not outs:
             outs = [n for n in self.nodes.values() if n.kind in ("outside", "outdoor") and n.pos
-                    and n.frame is None and n.cell == cell]
+                    and n.frame is None and n.cell == cell and not n.water_source]
             if frame is not None and grids is not None:
                 x, y = grids.world_anchor(frame, (int(x), int(y)))
         if not outs:                    # Zelle ohne Aussenknoten: naechste Zelle mit welchen
@@ -795,6 +808,35 @@ def build(seed, wd=None, cells=None):
             w.add_container(Container(f"gar{i}", "garage", otype, tag, otype))
     # ---- Einkaufswagen-Stellplatz am Supermarkt-Eingang
     w.add_container(Container("cart_super", "super_front", "cart_park", "cart_park", "cart_park"))
+    if cells is not None:                 # Wasserquellen (#85): naechste Quellen als Aussenknoten
+        og = gpos("outside")
+        cand, infra = [], {}
+        for cid, ex in pool:
+            org = ex["cell"]["origin_tile"]
+            for s in ex.get("water_sources", []):
+                if s["type"] in WATER_INFRA:
+                    infra[s["type"]] = infra.get(s["type"], 0) + 1
+                    continue
+                d = math.hypot(s["x"] + org[0] - og[0], s["y"] + org[1] - og[1]) * TILE_M
+                cand.append((d, s["id"], cid, s))
+        cand.sort(key=lambda c: (c[0], c[1], c[2] or ""))
+        per, nth, chosen = {}, {}, []
+        for d, sid, cid, s in cand:
+            if per.get(s["type"], 0) < WATER_PER_TYPE and len(chosen) < WATER_MAX:
+                per[s["type"]] = per.get(s["type"], 0) + 1
+                chosen.append((sid, cid, s))
+        for sid, cid, s in chosen:
+            ty = s["type"]
+            key = f"{sid}_{(cid or '')[-5:]}"
+            nid = f"water_{key}"
+            nth[ty] = nth.get(ty, 0) + 1
+            label = WATER_NAMES.get(ty, "Wasserstelle") + (f" ({nth[ty]})" if per[ty] > 1 else "")
+            nd = add_outdoor(nid, label, (s["x"], s["y"]), "water", None, cid)
+            nd.water_source = True
+            link("outside", nid)
+            w.water_sources[key] = dict(id=key, type=ty, props=dict(s.get("props", {})), node=nid,
+                                        cell=cid, tile=[s["x"], s["y"]], osm=sid)
+        w.water_infra = infra
     locks_init = {"cellar": "locked"}
     for lid in flat_lock.values():           # fremde Wohnungen (#83): Wohnungstueren verschlossen
         locks_init[lid] = "locked"

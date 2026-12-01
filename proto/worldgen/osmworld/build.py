@@ -23,6 +23,7 @@ from .. import generator as g
 from .. import nav
 from ..data import TILE_M
 from . import classify, geo, layouts, parse, poiassign
+from . import water as WATER
 
 SIZE = g.SIZE
 C0 = SIZE // 2
@@ -763,6 +764,11 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
     for r in P["tree_rows"]:
         r["pts"] = [(x - ox, y - oy) for x, y in r["pts"]]
     P["trees"] = [(x - ox, y - oy) for x, y in P["trees"]]
+    for w in P["water"]:                    # Wasserquellen (#85), nur Zahlen/Typen
+        for k in ("pt", "pts", "poly"):
+            if k in w:
+                w[k] = (w[k][0] - ox, w[k][1] - oy) if k == "pt" else \
+                    [(x - ox, y - oy) for x, y in w[k]]
     for p in P["pois"]:
         p["pt"] = (p["pt"][0] - ox, p["pt"][1] - oy)
     foreign = [[(x - ox, y - oy) for x, y in poly] for poly in foreign]
@@ -1042,8 +1048,21 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
         LV.choose_start_flat(world, sbld, seed, start_level)
     if report is not None:
         report.extend(_building_report(infos, final, half))
+    if cellmode:
+        hexl = [(x - ox, y - oy) for x, y in cell["hex"]]
+        wsrc = WATER.collect(P["water"], _tile, lambda x, y: geo.point_in_poly(x, y, hexl), SIZE)
+    else:
+        wsrc = WATER.collect(P["water"], _tile, lambda x, y: abs(x) <= half and abs(y) <= half,
+                             SIZE)
+    for s in wsrc:                          # Wasserquellen (#85): Darstellung als freie Objekte
+        stats[f"water:{s['type']}"] += 1
+        ot = WATER.object_type(s)
+        if ot:
+            sz = WATER.OBJECT_TILES[ot]
+            world.add_object(ot, s["x"] - sz // 2, s["y"] - sz // 2, sz, sz, blocks=False)
     data = g.export(world)
     data["source"] = "osm"
+    data["water_sources"] = wsrc
     data["legend"]["ground"] = list(g.GROUND) + ["roof"] + (["void"] if cellmode else [])
     data["osm_stats"] = {k: int(v) for k, v in sorted(stats.items())}
     return data

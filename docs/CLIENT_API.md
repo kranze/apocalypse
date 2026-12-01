@@ -430,3 +430,11 @@ Nur-Lese-Verbindung (kein Konflikt mit dem Generator). Es gehen nur Typ-Vokabula
 - `GET /api/overview/building/<bid>` → `{id, type (Spiel-Vokabular), group, area_m2, center, cell, cells, materialized (alle berührten
   Zellen angelegt), dist_m, poi_types}`; unbekannt: 404. Anlegen weiterhin über `POST /api/cells/materialize {"building": bid}`.
 - `dist_m` = Luftlinie in Metern von der Figur, ohne Sitzung von der Mitte der Startzelle.
+
+## Wasserquellen (#85)
+Detail-Export (Zelle bzw. OSM-Ausschnitt) enthält `water_sources: [{id, type, x, y, props}]` (Kacheln des Rasters; nur Typ-Vokabular, nie Namen).
+`type`: Entnahme `well spring drinking_water fountain hydrant stream river pond lake`, Infrastruktur `water_tower pumping_station reservoir_covered`.
+`props`: `pump` (`manual|powered|none`, nur `well`), `flowing`, `drinkable` (Beschilderung), `hydrant` (`pillar|underground|wall|pipe`), `area_m2`.
+Brunnen, Trinkwasserstelle, Hydrant und Zierbrunnen stehen zusätzlich als freie `objects` (`well_hand well_pump well_open drinking_fountain hydrant fountain_deco`, ohne Sprite: Platzhalter).
+Interaktion: neue Zielart `water` (`/api/interact`, ID `water:<id>`; `state` = `sauber|trüb|faulig|läuft|versiegt`), Aktionen `draw_water` und `treat_water`, Gegenstände `water_good|murky|foul|filtered|boiled|purified`.
+Alte gespeicherte Zellen ohne `water_sources` bleiben gültig (keine Quellen); neue Zellen und der Extrakt-Cache (`EXTRACT_VERSION` 2) enthalten sie.

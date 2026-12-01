@@ -144,7 +144,14 @@ function poiStyle(t: string): PoiStyle {
   if (has('hardware', 'doityourself', 'garden_centre')) return { name: 'Baumarkt', ch: 'B', color: '#b07a3a' };
   if (has('supermarket', 'mall', 'department', 'convenience', 'bakery', 'butcher', 'greengrocer', 'kiosk')) return { name: 'Lebensmittel', ch: 'L', color: '#c0792a' };
   if (has('hospital', 'clinic', 'doctor', 'dentist')) return { name: 'Arzt/Klinik', ch: '+', color: '#c0504a' };
-  if (t.startsWith('water') || has('drinking_water', 'water_point', 'fountain', 'spring')) return { name: 'Wasser', ch: 'W', color: '#4f86a6' };
+  if (has('fire_hydrant')) return { name: 'Hydrant', ch: 'H', color: '#c0504a' };
+  if (has('water_tower')) return { name: 'Wasserturm', ch: 'T', color: '#3f6f8f' };
+  if (has('pumping_station', 'water_works', 'reservoir_covered')) return { name: 'Wasserwerk', ch: 'P', color: '#3f6f8f' };
+  if (has('water_well')) return { name: 'Brunnen', ch: 'B', color: '#4f86a6' };
+  if (has('spring')) return { name: 'Quelle', ch: 'Q', color: '#4f86a6' };
+  if (has('drinking_water', 'water_point', 'water_tap')) return { name: 'Trinkwasser', ch: 'W', color: '#2f78a8' };
+  if (has('fountain')) return { name: 'Zierbrunnen', ch: 'F', color: '#6f98b0' };
+  if (t.startsWith('water')) return { name: 'Wasser', ch: 'W', color: '#4f86a6' };
   if (has('school', 'kindergarten')) return { name: 'Schule', ch: 'S', color: '#6a8a5a' };
   if (has('restaurant', 'cafe', 'fast_food', 'pub', 'bar')) return { name: 'Gastro', ch: 'G', color: '#a0705a' };
   if (t.startsWith('shop')) return { name: 'Geschäft', ch: 'G', color: '#b0873a' };
@@ -732,9 +739,8 @@ export class OverviewMap {
       const info =
         pk.kind === 'cell' ? await this.src.cell(pk.id) : pk.kind === 'building' ? await this.src.building(pk.b.id)
           : pk.poi.b ? await this.src.building(pk.poi.b) // POI in einem Gebaeude (#86): das Gebaeude ist der Ort
-          : pk.poi.id.startsWith('n')
-          ? ({ id: pk.poi.id, type: pk.poi.t, center: [pk.poi.x, pk.poi.y], dist_m: this.distTo(pk.poi.x, pk.poi.y), standalone: true } as OvInfo)
-          : await this.src.building(pk.poi.id);
+          // POI ohne Gebaeude (Knoten oder Flaeche, z. B. PV-Feld): Anlegen ueber den POI selbst
+          : ({ id: pk.poi.id, type: pk.poi.t, center: [pk.poi.x, pk.poi.y], dist_m: this.distTo(pk.poi.x, pk.poi.y), standalone: true } as OvInfo);
       if (this.selected?.pick !== pk) return;
       this.selected.info = info;
       this.renderCard();
@@ -820,7 +826,8 @@ export class OverviewMap {
       await this.refreshState();
       this.hooks.onMaterialized();
       if (this.selected) {
-        const again = pk.kind === 'cell' ? await this.src.cell(info.id) : await this.src.building(info.id);
+        const again = pk.kind === 'cell' ? await this.src.cell(info.id)
+          : info.standalone ? { ...info, materialized: true } : await this.src.building(info.id);
         this.selected.info = again;
         this.renderCard();
         this.say('Angelegt.');

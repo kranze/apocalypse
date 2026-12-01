@@ -88,7 +88,7 @@ def _poi_kind(t):
     if "power" in t:
         return "power"
     if (t.get("man_made") or "").startswith("water") or t.get("natural") == "spring" \
-            or t.get("amenity") in ("drinking_water", "water_point", "fountain") \
+            or t.get("amenity") in ("drinking_water", "water_point", "fountain")             or t.get("emergency") == "fire_hydrant" \
             or t.get("man_made") in ("pumping_station", "wastewater_plant"):
         return "water"
     for k in ("shop", "craft", "amenity", "office", "man_made"):

@@ -16,6 +16,8 @@ function objColor(o: Obj): number {
   if (o.type === 'remains') return OBJ_COLORS.remains;
   if (o.type === 'fuel_pump') return OBJ_COLORS.fuel_pump;
   if (o.type === 'car') return OBJ_COLORS.car;
+  if (o.type === 'hydrant') return 0xc0504a; // Wasserquellen (#85): Platzhalter bis zum Sprite
+  if (o.type.startsWith('well_') || o.type === 'drinking_fountain' || o.type === 'fountain_deco') return 0x4f86a6;
   return o.loot_tag ? OBJ_COLORS.container : OBJ_COLORS.plain;
 }
 

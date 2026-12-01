@@ -65,6 +65,10 @@ LEGACY_MAP = {
     "toothpaste": "toothpaste", "coins": None, "banknotes": None, "cardboard": "cardboard_box",
     "newspaper": None, "paper": "printer_paper", "phone": "smartphone", "key_ring": "key_ring",
     "wallet": "wallet", "clothes": None,
+    # Wasser aus Quellen (#85): reine Spielgegenstaende ohne DB-Entsprechung
+    "water_good": None, "water_murky": None, "water_foul": None, "water_filtered": None,
+    "water_boiled": None, "water_purified": None, "water_filter": None,
+    "purification_tablets": None, "hydrant_key": None, "standpipe": None,
 }
 # DB-Eintraege, die ein Altgegenstand abdeckt, werden NICHT zusaetzlich gezogen (Grundstock)
 LEGACY_COVERED = frozenset(v for v in LEGACY_MAP.values() if v)

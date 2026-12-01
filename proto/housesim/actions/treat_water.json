@@ -1,0 +1,33 @@
+{
+  "id": "treat_water",
+  "name": "Wasser aufbereiten",
+  "beschreibung": "Wasser im Gepäck abkochen (Herd mit Strom oder Campingkocher), filtern (Wasserfilter) oder entkeimen (Tabletten). Das schlechteste Wasser kommt zuerst dran.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "verfahren": {
+      "typ": "enum",
+      "werte": [
+        "boil",
+        "filter",
+        "purify"
+      ],
+      "default": "boil"
+    },
+    "anzahl": {
+      "typ": "int",
+      "min": 1,
+      "max": 6,
+      "default": 1
+    }
+  },
+  "wirkungen": [
+    {
+      "effect": "treat_water",
+      "params": {
+        "method": "$verfahren",
+        "qty": "$anzahl"
+      }
+    }
+  ]
+}

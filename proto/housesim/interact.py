@@ -26,13 +26,15 @@ from . import execute as EX
 from . import catalog as CAT
 from . import items as IT
 from . import pets as PETS
+from . import water as WATERQ
 from .intent import Plan, Step, parse_plan, state_excerpt
 from .names import de, de_text, scrub
 from .sim import Sim
 from .world import LOCKS
 
-KINDS = ("container", "door", "corpse", "pet", "tap", "item", "stairs", "elevator")
-CLASS_OF = {"corpse": "corpse", "pet": "pet", "door": "door", "tap": "hahn"}
+KINDS = ("container", "door", "corpse", "pet", "tap", "item", "stairs", "elevator", "water")
+CLASS_OF = {"corpse": "corpse", "pet": "pet", "door": "door", "tap": "hahn",
+            "water": "wasserstelle"}
 MAX_IDEAS, MAX_IDEA_STEPS = 5, 6
 ENUM_LABEL = {"garten": "in den Garten", "nebenan": "in den Nebenraum"}
 AFFORDANCE_DE = {"cover": "Decke, Jacke oder Laken", "force": "Werkzeug",
@@ -267,6 +269,13 @@ def _info(sess, ref):
         rect = _tap_rect(sim, rid)
         return dict(kind=kind, id=rid, name="Wasserhahn", node=rid, rect=rect,
                     tile=[rect[0], rect[1]] if rect else None)
+    if kind == "water":
+        s = w.water_sources.get(str(rid)[6:]) if str(rid).startswith("water:") else None
+        if s is None:
+            raise InteractError("unbekannte Wasserstelle")
+        x, y = s["tile"]
+        return dict(kind=kind, id=rid, name=de_text(w.nodes[s["node"]].name), node=s["node"],
+                    rect=[x, y, 1, 1], tile=[x, y])
     if kind == "item":
         if sim.count(rid) < 1:
             raise InteractError("Gegenstand nicht im Inventar")
@@ -301,6 +310,11 @@ def targets(sess):
             d["state"] = PETS.state_word(sim, rid)
         elif kind == "elevator":
             d["state"] = "fährt" if sim.power_ok() else "steht (kein Strom)"
+        elif kind == "water":
+            s = w.water_sources[rid[6:]]
+            ok, _why = WATERQ.available(sim, s)
+            d["state"] = (WATERQ.quality_word(sim, s) if ok else "versiegt") \
+                if s["node"] == sim.pos else ("läuft" if ok else "versiegt")
         d.pop("kind"), d.pop("id")
         out.append(d)
 
@@ -322,6 +336,8 @@ def targets(sess):
     for nid in _tap_nodes(sim):
         if _tap_rect(sim, nid):
             add("tap", nid)
+    for key in sorted(getattr(w, "water_sources", {})):         # Wasserstellen (#85)
+        add("water", f"water:{key}")
     return out
 
 
@@ -596,10 +612,53 @@ def _door_cands(sess, did):
     return out
 
 
+def _water_cands(sess, rid, t):
+    """Aus der Quelle trinken: Flasche fuellen, dann trinken (Stufe nach aktueller Qualitaet)."""
+    sim = sess.sim
+    s = sim.world.water_sources[rid[6:]]
+    d = sess.game.registry.get("draw_water")
+    if d is None:
+        return []
+    item = WATERQ.item_for_risk(WATERQ.risk(sim, s))
+    steps = _pre(sim, t["node"]) + [
+        Step("action", action="draw_water", args={"quelle": rid, "anzahl": 1},
+             definition=copy.deepcopy(d)),
+        Step("consume", item=item, qty=1)]
+    c = Cand(f"water/{rid}/drink", "Aus der Wasserstelle trinken", steps, "Aktion",
+             ref=("water", rid), minutes=2.0 + _walk_min(sim, t["node"]))
+    if sim.count("empty_bottle") < 1 and not sim.vessels():
+        c.needs = [AFFORDANCE_DE["contain_liquid"]]
+        c.static = (False, "Dafür fehlt ein Gefäß: " + AFFORDANCE_DE["contain_liquid"], c.minutes)
+    return [c]
+
+
+def _treat_cands(sess, it):
+    sim = sess.sim
+    d = sess.game.registry.get("treat_water")
+    if d is None or it not in WATERQ.WATER_ITEMS:
+        return []
+    out = []
+    for method, label, uses in (("boil", "Wasser abkochen", []),
+                                ("filter", "Wasser filtern", [WATERQ.FILTER_ITEM]),
+                                ("purify", "Wasser entkeimen", [WATERQ.TABLET_ITEM])):
+        steps = [Step("action", action="treat_water", args={"verfahren": method, "anzahl": 1},
+                      definition=copy.deepcopy(d))]
+        c = Cand(f"item/{it}/treat.{method}", label, steps, "Aktion",
+                 uses=[u for u in uses if sim.count(u)], ref=("item", it),
+                 minutes=WATERQ.TREAT_MINUTES[method] + 0.5)
+        why = WATERQ.treat_check(sim, method)
+        if why:
+            c.static = (False, why[:1].upper() + why[1:], c.minutes)
+            c.needs = [de(u) for u in uses] or ["Wärmequelle"]
+        out.append(c)
+    return out
+
+
 def _item_cands(sess, it):
     sim = sess.sim
     inf = IT.info(it)
     out = []
+    out += _treat_cands(sess, it)
     if inf.get("kcal") or inf.get("water") or inf.get("heal"):
         verb = "trinken" if inf.get("water", 0) >= 0.3 else (
             "anwenden" if inf.get("heal") and not inf.get("kcal") else "essen")
@@ -628,6 +687,8 @@ def candidates(sess, ref):
     if kind in ("stairs", "elevator"):
         return _shaft_cands(sess, kind, rid)
     cands = _action_cands(sess, kind, rid, t["node"], t["name"])
+    if kind == "water":
+        cands += _water_cands(sess, rid, t)
     if kind == "tap":
         c = Cand(f"tap/{rid}/drink", "Wasser aus dem Hahn trinken",
                  _pre(sim, rid) + [Step("consume", item="tap_water", qty=1)], "Aktion",

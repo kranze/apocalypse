@@ -22,6 +22,7 @@ import re
 
 from . import items as IT
 from . import sources as SRC
+from . import water as WATERQ
 from .names import HUNGER, SLEEPY, THIRST, de, de_text, stage
 from .sim import Result
 from .world import LOCKS
@@ -43,6 +44,7 @@ OBJ_CLASSES = {
     "corpse": ("unberuehrt", "zugedeckt"),
     "window": ("offen", "zu", "verhangen"),
     "pet": (),                       # Tiere (#70): Zustand nur durch den Sim-Kern, nie per set_state
+    "wasserstelle": (),              # Wasserquellen (#85): Qualitaet/Verfuegbarkeit nur im Sim-Kern
 }
 TOOL_AFFORDANCES = ("force", "stove", "cover", "contain_liquid", "dig")
 CONSERVED = ("kcal", "water", "heal", "force", "cap", "stove", "gas")   # Summe Out <= In
@@ -898,11 +900,61 @@ class StrokePetE(_PetE):
         return [f"Du streichelst {res.info['name']} eine Weile. Es tut euch beiden gut."]
 
 
+class DrawWaterE(Effect):
+    name = "draw_water"
+    doc = ("Wasser an einer Wasserstelle holen (#85): braucht leere Flaschen (contain_liquid); "
+           "Qualitaet und Verfuegbarkeit bestimmt der Sim-Kern (Brunnen, Bach, Hydrant ...)")
+    params = {"object": dict(t="str"), "qty": dict(t="int", lo=1, hi=6)}
+
+    def check(self, p, decl=None):
+        why = super().check(p, decl)
+        if why:
+            return why
+        if not is_ref(p["object"]) and not p["object"].startswith("water:"):
+            return "draw_water: nur Wasserstellen (water:ID)"
+        return None
+
+    def check_state(self, p, sim):
+        if p["object"] not in sim.objects_here("wasserstelle"):
+            return f"{p['object']} ist hier nicht"
+        return None
+
+    def apply(self, p, sim):
+        return WATERQ.draw(sim, p["object"][6:], p["qty"])
+
+    def describe(self, res, sim):
+        if res.info.get("died"):
+            return []
+        i = res.info
+        return [f"Du füllst {i['qty']} Flasche(n) an: {i['source']}.", i["smell"]]
+
+
+class TreatWaterE(Effect):
+    name = "treat_water"
+    doc = ("Wasser aufbereiten (#85): abkochen (Waermequelle), filtern (Wasserfilter) oder "
+           "entkeimen (Tabletten); schlechtestes Wasser im Gepaeck zuerst")
+    params = {"method": dict(t="enum", values=("boil", "filter", "purify")),
+              "qty": dict(t="int", lo=1, hi=6)}
+
+    def check_state(self, p, sim):
+        return WATERQ.treat_check(sim, p["method"])
+
+    def apply(self, p, sim):
+        return WATERQ.treat(sim, p["method"], p["qty"])
+
+    def describe(self, res, sim):
+        if res.info.get("died"):
+            return []
+        how = {"boil": "kochst", "filter": "filterst", "purify": "entkeimst"}[res.info["method"]]
+        return [f"Du {how} {res.info['qty']} Flasche(n) Wasser."]
+
+
 EFFECTS = {e.name: e for e in (TimeE(), MoveItemE(), SetStateE(), TransformE(), DrainE(),
                                InfoE(), RiskE(), MoodE(), ObserveE(), ChargeE(), PostE(), ReplyE(), TravelE(),
                                OpenE(), BreachE(), ConsumeE(), SleepE(),
                                CarryBodyE(), BuryBodyE(),
-                               FeedPetE(), WaterPetE(), FreePetE(), TakePetE(), StrokePetE())}
+                               FeedPetE(), WaterPetE(), FreePetE(), TakePetE(), StrokePetE(),
+                               DrawWaterE(), TreatWaterE())}
 
 
 def vocabulary_text():
