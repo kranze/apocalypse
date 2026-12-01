@@ -60,3 +60,5 @@ runs/llm_player/
 # MCP-Channel-Prototyp (#80)
 tools/channel/node_modules/
 tools/flux/swarm_dl.log
+# Lokale, private Einstellungen (z. B. echte Startadresse) - nie einchecken
+local/
