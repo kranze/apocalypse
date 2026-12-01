@@ -1,6 +1,6 @@
 """Spielbarer Text-Client (#59): die erste Woche im Starthaus per Freitext.
 
-    python -m proto.housesim.play --seed 42 [--backend claude|stub] [--narrate template|llm]
+    python -m proto.housesim.play --seed 42 [--backend claude|stub|channel] [--narrate template|llm]
     python -m proto.housesim.play --report proto/housesim/sessions/<datei>.jsonl
 
 Pipeline je Zug:  Freitext -> Plan (LLM/Stub, nur Intentionen) -> Sim-Grundbausteine
@@ -980,7 +980,7 @@ def report(path):
 def main(argv=None, inp=input, out=print):
     ap = argparse.ArgumentParser(description="Starthaus per Freitext spielen (v2-Prototyp, #59)")
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--backend", choices=("stub", "claude"), default="stub")
+    ap.add_argument("--backend", choices=("stub", "claude", "channel"), default="stub")
     ap.add_argument("--narrate", choices=("template", "llm"), default="template")
     ap.add_argument("--report", metavar="DATEI", help="Sitzungslog zusammenfassen und beenden")
     ap.add_argument("--profile", metavar="random|DATEI",
@@ -1008,7 +1008,7 @@ def main(argv=None, inp=input, out=print):
         if hasattr(planner, "client"):
             narrator = LLMNarrator(planner)
         else:
-            out("Hinweis: --narrate llm braucht --backend claude; es bleibt bei der Vorlage.")
+            out("Hinweis: --narrate llm braucht --backend claude oder channel; es bleibt bei der Vorlage.")
     g = Game(a.seed, planner, narrator, inp=inp, out=out, log_dir=a.log_dir,
              confirm=not a.no_confirm, backend=a.backend, narrate=a.narrate, profile=profile)
     g.run()

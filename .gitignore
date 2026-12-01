@@ -53,3 +53,10 @@ tools/flux/download.log
 tools/objdb/runs/rerate/
 tools/objdb/runs/full/objects_before_rerate.json
 proto/housesim/.cache/
+
+# LLM-Testspieler: Laufergebnisse (#79)
+runs/llm_player/
+
+# MCP-Channel-Prototyp (#80)
+tools/channel/node_modules/
+tools/flux/swarm_dl.log

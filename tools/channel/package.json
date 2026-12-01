@@ -1,0 +1,10 @@
+{
+  "name": "wasteland-channel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP-Channel-Server: leitet LLM-Anfragen des Spiels in eine wartende Claude-Code-Sitzung (#80)",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.mjs" },
+  "dependencies": { "@modelcontextprotocol/sdk": "^1.12.0" }
+}

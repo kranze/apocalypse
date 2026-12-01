@@ -1,0 +1,6 @@
+{
+  "permissions": {
+    "allow": ["mcp__wasteland__reply"],
+    "deny": ["Bash", "Read", "Write", "Edit", "WebFetch", "WebSearch"]
+  }
+}

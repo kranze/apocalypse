@@ -32,6 +32,7 @@ import copy
 import json
 import re
 import time
+import types
 from dataclasses import dataclass, field
 
 from . import actions as ACT
@@ -992,6 +993,9 @@ def get_planner(name="stub"):
         from app.llm import get_backend, reset_backend
         reset_backend()
         return ClaudePlanner(get_backend())
+    if name == "channel":   # #80: gleiche Rollen ueber die wartende Claude-Code-Sitzung (kein API-Key)
+        from app.llm.channel import ChannelClient
+        return ClaudePlanner(types.SimpleNamespace(_client=ChannelClient()))
     return RulePlanner()
 
 

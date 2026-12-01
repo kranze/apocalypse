@@ -1,6 +1,6 @@
 """HTTP-API fuer den Phaser-Client (#71): der Haus-Sim-Kern hinter FastAPI.
 
-    python -m proto.housesim.server --port 8160 [--backend claude|stub] [--narrate llm|template]
+    python -m proto.housesim.server --port 8160 [--backend claude|stub|channel] [--narrate llm|template]
                                     [--seed 42]
 
 Vertrag: ``docs/CLIENT_API.md``. Eine Sitzung pro Prozess; der Zug-Ablauf ist derselbe wie in der
@@ -558,7 +558,7 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--backend", choices=("stub", "claude"), default="stub")
+    ap.add_argument("--backend", choices=("stub", "claude", "channel"), default="stub")
     ap.add_argument("--narrate", choices=("template", "llm"), default="template")
     ap.add_argument("--log-dir", default=str(SESSIONS))
     ap.add_argument("--rotate-start", type=float, default=0.0,
