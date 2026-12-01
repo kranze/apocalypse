@@ -1,5 +1,6 @@
 // Datenmodell der proto.worldgen-Ausgabe (start_area_<seed>.json) und Raster-Lookups.
 import { FrameData } from './frames';
+import { LevelData, type LevelJson, type ShaftJson } from './levels';
 
 export interface Building {
   id: number;
@@ -12,6 +13,10 @@ export interface Building {
   rooms: number[];
   /** Frame-ID (gedrehtes Grundstueck, #76): rect/front_door/Tueren liegen dann in lokalen Kacheln; fehlt = Welt. */
   frame?: number | null;
+  /** Stockwerke (#83): [tiefste, hoechste] Ebene, Treppen/Aufzuege (vertikale Portale); fehlt = nur Ebene 0. */
+  level_range?: [number, number];
+  shafts?: ShaftJson[];
+  flats?: { id: number; level: number; name: string; rooms: number[]; door: number[]; lockable: boolean }[];
 }
 export interface Room {
   id: number;
@@ -83,6 +88,10 @@ export interface WorldJson {
   player_start_frame?: number | null;
   start_building: number;
   frames?: FrameJson[];
+  /** Ebene der Startkachel (#83); fehlt = 0. */
+  player_start_level?: number;
+  /** Stockwerke/Keller (nur Ebenen != 0), siehe levels.ts. */
+  levels?: LevelJson[];
 }
 
 function b64(s: string): Uint8Array {
@@ -109,7 +118,11 @@ export class World {
   player: [number, number];
   /** Raster der Figur: null = Welt, sonst Frame-ID (#76). */
   playerFrame: number | null = null;
+  /** Ebene der Figur (#83): -1 Keller, 0 Erdgeschoss/draussen, 1.. Obergeschosse. */
+  playerLevel = 0;
   readonly frames: FrameData[];
+  /** Stockwerke je Gebaeude und Ebene (#83). */
+  readonly levels = new Map<string, LevelData>();
 
   constructor(readonly json: WorldJson) {
     this.n = json.width;
@@ -129,6 +142,13 @@ export class World {
     json.rooms.forEach((r) => r.frame == null && r.rects.forEach((q) => fillR(this.room, n, q[0], q[1], q[2], q[3], r.id)));
     json.objects.forEach((o) => o.frame == null && fillR(this.obj, n, o.x, o.y, o.w, o.h, o.id));
     this.frames = (json.frames ?? []).map((f) => new FrameData(f, json));
+    this.playerLevel = json.player_start_level ?? 0;
+    for (const l of json.levels ?? []) this.levels.set(`${l.building}:${l.level}`, new LevelData(l));
+  }
+
+  /** Ebene eines Gebaeudes oder undefined (Ebene 0 liegt in den normalen Rastern). */
+  level(building: number, level: number): LevelData | undefined {
+    return this.levels.get(`${building}:${level}`);
   }
 
   describe(x: number, y: number, frame: number | null = null): string {

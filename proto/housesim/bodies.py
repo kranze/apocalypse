@@ -116,6 +116,11 @@ def _node_indoor(sim, node):
     return bool(n and n.kind == "room")
 
 
+def _node_level(sim, node):
+    n = sim.world.nodes.get(node)
+    return n.level if n else 0
+
+
 def stage_of(add):
     st = 1
     for num, _name, start in STAGES:
@@ -153,15 +158,17 @@ def init_corpse_state(sim, oid, died_at=None, indoor=None):
     kg = r.uniform(*BODY_KG)
     if indoor is None:
         indoor = _node_indoor(sim, obj["node"])
+    lvl = _node_level(sim, obj["node"])
     add, t = 0.0, float(died_at)
     while t < sim.t - 1e-9:
         dt = min(GAME_STEP_MIN, sim.t - t)
-        temp = CLIM.temp_at(sim, t + dt / 2.0, indoor)
+        temp = CLIM.temp_at(sim, t + dt / 2.0, indoor, lvl)
         add += max(0.0, temp) * rate_mult(indoor) * dt / DAY
         t += dt
     _bodies(sim)[oid] = {"died_at": float(died_at), "add": add, "stage": stage_of(add),
                          "indoor": bool(indoor), "kg": round(kg, 1), "buried": False,
-                         "temp": CLIM.temp_at(sim, sim.t, indoor), "told": 0}
+                         "temp": CLIM.temp_at(sim, sim.t, indoor, lvl), "told": 0,
+                         "level": lvl}
     return _bodies(sim)[oid]
 
 
@@ -191,7 +198,8 @@ def tick_world(sim, dt):
     t_mid = sim.t - dt / 2.0
     for oid, b in live_bodies(sim):
         b["indoor"] = _node_indoor(sim, sim.objects[oid]["node"])
-        temp = CLIM.temp_at(sim, t_mid, b["indoor"])
+        b["level"] = _node_level(sim, sim.objects[oid]["node"])
+        temp = CLIM.temp_at(sim, t_mid, b["indoor"], b["level"])
         b["temp"] = temp
         b["add"] += max(0.0, temp) * rate_mult(b["indoor"]) * dt / DAY
         b["stage"] = stage_of(b["add"])
@@ -433,6 +441,7 @@ def carry(sim, oid, to):
     sim.pos = target
     sim.visited.add(target)
     ensure_state(sim)[oid]["indoor"] = _node_indoor(sim, target)
+    ensure_state(sim)[oid]["level"] = _node_level(sim, target)
     k = kg / 70.0
     sim.sleep_need = max(0.0, sim.sleep_need - CARRY_TIRED * k)
     sim.thirst = max(0.0, sim.thirst - CARRY_THIRSTY * k)

@@ -4,6 +4,7 @@ import type { AssetIndex } from './assets';
 import { Entities } from './entities';
 import { FrameView } from './frameview';
 import { Grids, type FrameId, type Step } from './frames';
+import { LevelView, levelName } from './levels';
 import { buildNav, nearestClear, stepMove } from './nav';
 import { Props } from './props';
 import { Terrain, WORLD_PPM } from './terrain';
@@ -24,7 +25,7 @@ const PORTAL_R = 1.8; // Kacheln: so nah an einem Portal-Anker rastet die WASD-F
 const PORTAL_LOCK_MS = 450; // danach Hysterese: kein sofortiges Zurueckspringen
 
 /** Meldet dem Sim-Kern (POST /api/move) Kachel + Raster (null = Welt, sonst Frame); ok=false -> Figur geht zurueck auf `tile`. */
-export type MoveSync = (tile: Tile, frame: FrameId) => Promise<{ ok: boolean; tile: Tile; frame: FrameId }>;
+export type MoveSync = (tile: Tile, frame: FrameId, level: number) => Promise<{ ok: boolean; tile: Tile; frame: FrameId; level: number }>;
 
 /** Trefferflaeche im Raster `f` (Kachel-Koordinaten; Frame-lokal, wenn f != null). */
 interface Box {
@@ -69,6 +70,12 @@ export class WorldScene extends Phaser.Scene {
   private hintTimer = 0;
   private entities!: Entities;
 
+  // Stockwerke (#83): nur die Ebene der Figur ist sichtbar (Ueberlagerung ueber dem Erdgeschoss), andere bleiben aus
+  private level = 0;
+  private levelViews = new Map<string, LevelView>();
+  private levelBuilding = -1; // Gebaeude, dessen Erdgeschoss-Objekte gerade ausgeblendet sind
+  private onLevel: ((level: number) => void) | null = null;
+
   // Klickbare Objekte (#73): Liste vom Server, Hover/Klick wird hier aufgeloest
   private objects: WorldObject[] = [];
   private hover: WorldObject | null = null;
@@ -85,6 +92,8 @@ export class WorldScene extends Phaser.Scene {
   private syncKey = ''; // Knoten (Raum), den der Server zuletzt kennt
   private syncTile: Tile = [0, 0]; // Kachel, die der Server zuletzt kennt
   private syncFrame: FrameId = null; // Raster dieser Kachel
+  private syncLevel = 0; // Ebene dieser Kachel (#83)
+  private synced = false; // erst nach dem ersten teleport() (Spielstart/Weiterspielen) an den Server melden
   private curKey = 'out';
   private scripted = false; // Weg wurde vom Sim-Kern angeordnet (kein Rueckmelden)
 
@@ -102,6 +111,7 @@ export class WorldScene extends Phaser.Scene {
     this.fFrame = this.world.json.player_start_frame ?? null;
     this.fx = this.world.json.player_start[0] + 1;
     this.fy = this.world.json.player_start[1] + 1;
+    this.applyLevel(this.world.playerLevel);
     this.marker = this.add.graphics().setDepth(18);
     this.debugPath = this.add.graphics().setDepth(18);
     this.hoverG = this.add.graphics().setDepth(17.5);
@@ -206,6 +216,7 @@ export class WorldScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const m = this.world.n * this.world.tileM;
     this.overview = true;
+    for (const v of this.levelViews.values()) v.show(false); // Uebersicht (G): Gebaeude von aussen, Dach zu
     this.following = false;
     this.visibleM = this.targetM = Math.max(m, (m * cam.width) / cam.height);
     this.applyZoom(cam.width / 2, cam.height / 2);
@@ -228,6 +239,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Klick-zum-Laufen: Zielpunkt in Kachel-Koordinaten (Gleitkomma) im Raster `f` (null = Welt, sonst Frame). */
   private walkTo(f: FrameId, tfx: number, tfy: number): void {
+    if (this.level !== 0 && f !== this.fFrame) return this.showHint(`Du bist im ${levelName(this.level)} – erst die Treppe nehmen`);
     const nv = this.grids.navOf(f);
     if (tfx < 0 || tfy < 0 || tfx >= nv.n || tfy >= nv.h) return;
     this.finishHop();
@@ -287,7 +299,7 @@ export class WorldScene extends Phaser.Scene {
     let best: WorldObject | null = null;
     let area = Infinity;
     for (const o of this.objects) {
-      if (o.ref.kind === 'corpse' || o.ref.kind === 'pet') continue;
+      if (o.ref.kind === 'corpse' || o.ref.kind === 'pet' || (o.level ?? 0) !== this.level) continue;
       const b = this.box(o);
       if (!b) continue;
       const [px, py] = b.f === null ? [tx, ty] : this.grids.frames[b.f].toLocal(tx, ty);
@@ -362,8 +374,11 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Figur sofort auf die Kachel (Anker, obere linke der 2x2-Figur) im Raster `frame` (null = Welt) setzen. */
-  teleport(tile: Tile, frame: FrameId = null): void {
+  teleport(tile: Tile, frame: FrameId = null, level = 0): void {
     this.fFrame = frame;
+    this.fx = tile[0] + 1;
+    this.fy = tile[1] + 1;
+    this.applyLevel(level);
     this.hop = null;
     this.fx = tile[0] + 1;
     this.fy = tile[1] + 1;
@@ -375,29 +390,69 @@ export class WorldScene extends Phaser.Scene {
     this.syncKey = this.curKey;
     this.syncTile = [tile[0], tile[1]];
     this.syncFrame = frame;
+    this.syncLevel = level;
+    this.synced = true;
     const c = this.center();
     this.props.placeFigure(c.x, c.y, this.shown, false, 0);
     if (this.following) this.cameras.main.centerOn(c.x, c.y);
   }
 
+  /** Ebene der Figur (Stockwerke, #83): Ueberlagerung, Navigation und Sichtbarkeit umschalten. Das Gebaeude ist das,
+   *  in dem die Figur (fFrame/fx/fy) steht. Ohne Daten fuer diese Ebene bleibt es bei Ebene 0. */
+  private applyLevel(level: number): void {
+    const ffr = this.fFrame === null ? null : this.world.frames[this.fFrame];
+    const n = ffr ? ffr.w : this.world.n;
+    const bld = ffr ? ffr.bld : this.world.bld;
+    const b = bld[Math.floor(this.fy) * n + Math.floor(this.fx)];
+    const lv = level !== 0 && b >= 0 ? this.world.level(b, level) : undefined;
+    if (!lv) level = 0;
+    for (const v of this.levelViews.values()) v.show(false);
+    if (this.levelBuilding >= 0) this.props.setBuildingHidden(this.levelBuilding, false);
+    this.level = level;
+    this.world.playerLevel = level;
+    this.entities.setLevel(level);
+    if (lv) {
+      const k = `${lv.building}:${lv.level}`;
+      let view = this.levelViews.get(k);
+      if (!view) this.levelViews.set(k, (view = new LevelView(this, this.world, this.assets, this.props, this.views, lv)));
+      view.show(!this.overview);
+      this.props.setBuildingHidden(lv.building, true);
+      this.levelBuilding = lv.building;
+      this.grids.levelNav = lv.nav(this.world);
+      this.grids.levelFrame = lv.frame;
+    } else {
+      this.grids.levelNav = null;
+      this.levelBuilding = -1;
+    }
+    this.onLevel?.(level);
+  }
+
+  /** Rueckruf bei Ebenenwechsel (Etagenanzeige). */
+  setLevelHandler(h: (level: number) => void): void {
+    this.onLevel = h;
+  }
+
   /** Vom Sim-Kern bewegte Figur (Freitext "geh in die Kueche"): mit der Wegfindung hinlaufen. */
-  walkToTile(tile: Tile, frame: FrameId = null): void {
+  walkToTile(tile: Tile, frame: FrameId = null, level = 0): void {
+    if (level !== this.level) return this.teleport(tile, frame, level); // Treppe/Aufzug: sofort in die andere Ebene
     this.finishHop();
     const here: Tile = [Math.round(this.fx - 1), Math.round(this.fy - 1)];
     if (frame === this.fFrame && Math.hypot(tile[0] - here[0], tile[1] - here[1]) < 3) {
       this.syncKey = this.curKey = this.keyAt(frame, tile);
       this.syncTile = [tile[0], tile[1]];
       this.syncFrame = frame;
+      this.syncLevel = level;
       return;
     }
     const cur = this.grids.navOf(this.fFrame);
     let start: Tile | null = here;
     if (!cur.clear[start[1] * cur.n + start[0]]) start = nearestClear(cur, start[0], start[1], 2);
     const r = start && this.grids.route(this.fFrame, start, frame, tile[0], tile[1], 2);
-    if (!r || r.steps.length < 1) return this.teleport(tile, frame);
+    if (!r || r.steps.length < 1) return this.teleport(tile, frame, level);
     this.syncKey = this.keyAt(frame, tile); // der Server kennt das Ziel schon
     this.syncTile = [tile[0], tile[1]];
     this.syncFrame = frame;
+    this.syncLevel = level;
     this.scripted = true;
     this.path = r.steps;
     this.following = true;
@@ -409,6 +464,12 @@ export class WorldScene extends Phaser.Scene {
 
   /** Knoten-Schluessel einer Kachel im Raster `frame` (Raum, sonst "out"; Tuerkacheln ohne Raum behalten den bisherigen). */
   private keyAt(frame: FrameId, tile: Tile): string {
+    if (this.level !== 0) {            // Stockwerke (#83): Raeume der Ebene (Host-Koordinaten)
+      const b = this.levelBuilding;
+      const lv = b >= 0 ? this.world.level(b, this.level) : undefined;
+      const r = lv ? lv.roomAt(tile[0] + 1, tile[1] + 1) : -1;
+      return r >= 0 ? `r${r}` : this.curKey;
+    }
     const fr = frame === null ? null : this.world.frames[frame];
     const w = fr ? fr.w : this.world.n, h = fr ? fr.h : this.world.n;
     const room = fr ? fr.room : this.world.room, bld = fr ? fr.bld : this.world.bld;
@@ -419,7 +480,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private checkSync(moving: boolean): void {
-    if (!this.sync || this.syncBusy || this.hop) return;
+    if (!this.sync || !this.synced || this.syncBusy || this.hop) return;
     this.curKey = this.keyAt(this.fFrame, this.world.player);
     if (this.scripted) {
       if (this.path.length) return;
@@ -428,20 +489,22 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const t = this.world.player;
-    const same = t[0] === this.syncTile[0] && t[1] === this.syncTile[1] && this.fFrame === this.syncFrame;
-    if (this.curKey === this.syncKey && this.fFrame === this.syncFrame && (moving || same)) return;
+    const same = t[0] === this.syncTile[0] && t[1] === this.syncTile[1] && this.fFrame === this.syncFrame && this.level === this.syncLevel;
+    if (this.curKey === this.syncKey && this.fFrame === this.syncFrame && this.level === this.syncLevel && (moving || same)) return;
     const tile: Tile = [t[0], t[1]];
     const key = this.curKey;
     const frame = this.fFrame;
+    const level = this.level;
     this.syncBusy = true;
-    this.sync(tile, frame)
+    this.sync(tile, frame, level)
       .then((r) => {
         if (r.ok) {
           this.syncKey = key;
           this.syncTile = tile;
           this.syncFrame = frame;
+          this.syncLevel = level;
         } else {
-          this.teleport(r.tile, r.frame); // Rollback auf die gueltige Server-Position
+          this.teleport(r.tile, r.frame, r.level); // Rollback auf die gueltige Server-Position
           this.showHint('Das geht nicht');
         }
       })
@@ -449,6 +512,7 @@ export class WorldScene extends Phaser.Scene {
         this.syncKey = key; // Server nicht erreichbar: nicht endlos neu versuchen
         this.syncTile = tile;
         this.syncFrame = frame;
+        this.syncLevel = level;
       })
       .finally(() => (this.syncBusy = false));
   }
@@ -462,7 +526,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** WASD-Portalwechsel: Frame <-> Welt nur ueber die exportierten Portal-Anker, mit Einrasten und Hysterese. */
   private tryPortal(ux: number, uy: number): void {
-    if (this.portalLock > 0) return;
+    if (this.portalLock > 0 || this.level !== 0) return;
     if (this.fFrame !== null) {
       const fr = this.world.frames[this.fFrame];
       for (const p of fr.portals) {
@@ -632,7 +696,11 @@ export class WorldScene extends Phaser.Scene {
     const ffr = this.fFrame === null ? null : this.world.frames[this.fFrame];
     const fb = ffr ? ffr.bld[Math.floor(this.fy) * ffr.w + Math.floor(this.fx)] : this.world.bld[Math.floor(this.fy) * n + Math.floor(this.fx)];
     if (fb >= 0) inside.add(fb);
-    this.props.updateRoofs(dt, this.visibleM < ROOF_FADE_V, inside);
+    if (!this.overview) {
+      const cur = this.levelBuilding >= 0 ? this.levelViews.get(`${this.levelBuilding}:${this.level}`) : undefined;
+      if (cur && !cur.shown) cur.show(true);
+    }
+    this.props.updateRoofs(dt, this.visibleM < ROOF_FADE_V && !this.overview, this.overview ? new Set<number>() : inside);
     this.props.updateRing(z);
     this.drawOverlays(z);
 

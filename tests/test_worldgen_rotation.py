@@ -6,6 +6,7 @@ Generator (Export, Maske, Portale), Sim-Kern (frame-bewusste Knoten) und HTTP-Ve
 from __future__ import annotations
 
 import base64
+import copy
 import hashlib
 import math
 
@@ -24,7 +25,19 @@ from proto.worldgen.grids import Grids
 # zweites Zimmer (Kinderzimmer oder Arbeitszimmer) und neue Grundflaechen, alle Haeuser haben
 # neue Moebel/Zufallszuege, Grundstuecke ragen nicht mehr ueber das Strassenende hinaus. Vorher
 # (#76): 42 = 089979cb..., 7 = 26b31b78..., 123 = 1ba9146f...
+#
+# #83 (Stockwerke): Der Export enthaelt jetzt zusaetzlich Ebenen (``levels``), Schacht-Objekte
+# (Treppe/Aufzug auf Ebene 0), ``level_range``/``shafts`` an den Gebaeuden und "void" in der
+# Struktur-Legende - die Gesamt-SHA aendert sich dadurch bewusst (BASELINE, neu festgeschrieben).
+# Die Regression bleibt aussagekraeftig: ``BASELINE_L0`` ist die SHA des Exports OHNE diese
+# Zusaetze (``strip_levels``) und blieb **unveraendert** gegenueber #82 - Ebene 0 (Strassen,
+# Grundstuecke, Erdgeschoss, Moebel, Zufallsstrom) ist byte-identisch.
 BASELINE = {
+    42: "17a798da53957240d07198222ffa844e3741613f064fc2a35798d59cdeac0ecd",
+    7: "1136a735ad16aeb1c1d1cd3547eb7bd89be90a71912e31daffa4504a16f5bd8f",
+    123: "80c72caec6e5bd1162507ea1d43b823c0674045d95c0a5080e52e2dace85a9a7",
+}
+BASELINE_L0 = {
     42: "4b535c1b2047534c18d81bc0f342d419f7dd296407073b2c672aca2623f7c9f6",
     7: "0d2ba5862461755d7e3e60fefc5eee9e69306fdeb2b8f6346e39fb31ac02d262",
     123: "35e03065dcc5d86ca23278161786826e9283c454025428f43e1ba133522e8558",
@@ -47,11 +60,26 @@ def dec(s):
 
 # ------------------------------------------------------------------ Regression 0 Grad
 
+def strip_levels(d):
+    """Export ohne die Stockwerke-Zusaetze (#83): Ebenen, Schacht-Objekte, Gebaeude-Felder, 'void'."""
+    d = copy.deepcopy(d)
+    d.pop("levels", None)
+    d.pop("player_start_level", None)
+    d["objects"] = [o for o in d["objects"] if "shaft" not in o]
+    for b in d["buildings"]:
+        for k in ("level_range", "shafts", "flats"):
+            b.pop(k, None)
+    d["legend"]["struct"] = [n for n in d["legend"]["struct"] if n != "void"]
+    return d
+
+
 @pytest.mark.parametrize("seed", sorted(BASELINE))
 def test_zero_degrees_export_is_byte_identical(seed):
     js = dumps(generate(seed))
     assert hashlib.sha256(js.encode()).hexdigest() == BASELINE[seed]
     assert dumps(generate(seed, 0.0)) == js
+    # Ebene 0 unveraendert: ohne die Stockwerke-Zusaetze die alte SHA (vor #83)
+    assert hashlib.sha256(dumps(strip_levels(generate(seed))).encode()).hexdigest() ==         BASELINE_L0[seed]
     d = generate(seed, 0)
     assert "frames" not in d and "player_start_frame" not in d
     assert d["legend"]["struct"] == list(STRUCT)
@@ -275,7 +303,7 @@ def test_unknown_frame_rejected(rclient):
 def test_interact_in_rotated_house(rclient):
     objs = rclient.get("/api/objects").json()["objects"]
     cont = next(o for o in objs if o["ref"]["kind"] == "container" and o["rect"]
-                and o["frame"] == 0)
+                and o["frame"] == 0 and o["node"] != "cellar")     # Keller: eigene Ebene (#83)
     r = rclient.post("/api/interact/options", json={"ref": cont["ref"]})
     assert r.status_code == 200
     opts = [o for o in r.json()["options"] if o["available"]]

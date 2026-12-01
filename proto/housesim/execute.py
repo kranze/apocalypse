@@ -93,8 +93,9 @@ def _route(sim, target, avoid_locked=True):
     if target == sim.pos:
         return []
     w = sim.world
-    r = w.route(sim.pos, target, locked_ok=False, locks=sim.locks) if avoid_locked else None
-    r = r or w.route(sim.pos, target)
+    pw = sim.power_ok()
+    r = w.route(sim.pos, target, locked_ok=False, locks=sim.locks, power=pw) if avoid_locked else None
+    r = r or w.route(sim.pos, target, power=pw)
     return r[2][1:] if r else None
 
 

@@ -96,3 +96,15 @@ Reihenfolge der Schritte und alle Prompts: `art/prompts/`.
 - Bekannte Schwächen: `remains` wirkt eher wie ein grauer Stoffknäuel (gewollt abstrakt); `shed` ist nur das
   Dach; Wand-Innenecken ohne Diagonalen-Kerbung; Texturen sind teils fotonäher als die Möbel (Stilbruch gering,
   Skalierung auf 10–16 px/Kachel nivelliert das).
+
+## Stockwerke, Keller, Treppenhaeuser, Aufzuege (#83): fehlende Sprites (fuer eine FLUX-Runde)
+Der Client nutzt Platzhalter (Code in `client/src/props.ts`) bzw. Mapping auf bestehende Sprites
+(`art/sprites/mapping.json`: `cellar_shelf` und `storage_cage` -> `storage_rack`, `cellar_crate` -> `storage_crate`,
+`tool_box` -> `tool_chest`). Noch **kein** eigenes Sprite (Objekt-Typ, Footprint):
+- `stairs` (Treppe, 1,0 x 2,0 m, Draufsicht, Stufen + Richtungspfeil nach oben; begehbar) - Platzhalter: Holzstufen mit Pfeil.
+- `elevator` (Aufzugkabine/-tuer, 1,5 x 1,5 m, Draufsicht: Metalltuer mit Pfeilen; begehbar) - Platzhalter: graue Doppeltuer.
+- `cellar_shelf` (Kellerregal, 1,2 x 0,4 m, Metall-/Holzregal mit Einmachglaesern), `cellar_crate` (Kiste 0,7 x 0,7 m),
+  `storage_cage` (Kellerabteil-Gitter 1,0 x 1,5 m), `tool_box` (Werkzeugkasten 0,6 x 0,4 m).
+- `boiler` (Heizkessel 0,7 x 0,7 m), `washer` (Waschmaschine 0,6 x 0,6 m), `mailboxes` (Briefkastenanlage 1,0 x 0,3 m, noch nicht genutzt).
+- Boden `keller` (Beton/Estrich statt Parkett) fuer Kellerebenen - heute dieselbe Bodentextur wie im Haus.
+- Optional: Treppenloch/Absturzkante und Aufzugsanzeige (Pfeil ausgegraut ohne Strom).

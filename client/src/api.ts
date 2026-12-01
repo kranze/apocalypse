@@ -24,6 +24,7 @@ export interface Corpse {
   id: string;
   tile: Tile;
   frame?: number | null; // Raster von tile: null/fehlt = Welt, sonst Frame-ID (gedrehtes Grundstueck, #76)
+  level?: number; // Ebene (#83): -1 Keller, 0 Erdgeschoss, 1.. Obergeschosse; fehlt = 0
   name: string | null;
   stage: number;
   stage_name: string;
@@ -36,6 +37,7 @@ export interface Pet {
   name: string | null;
   tile?: Tile | null; // fehlt, solange das Tier nur gehoert wurde
   frame?: number | null;
+  level?: number;
   alive: boolean;
   following: boolean;
   own: boolean;
@@ -51,10 +53,18 @@ export interface InvItem {
   state?: string | null; // frisch | noch gut | angegangen (nur Verderbliches)
   edible?: boolean;
 }
+/** Stockwerke des Starthauses (#83): fuer Etagenanzeige und Aufzug; null/fehlt = nur Erdgeschoss. */
+export interface BuildingInfo {
+  level_range: [number, number];
+  levels: { level: number; name: string }[];
+  shafts: { id: string; kind: 'stairs' | 'elevator'; rect: [number, number, number, number]; levels: number[] }[];
+  elevator_power: boolean;
+}
 export interface State {
   seed: number;
   time: { day: number; clock: string; minutes: number };
-  player: { node: string; node_name: string; tile: Tile; frame?: number | null; alive: boolean };
+  player: { node: string; node_name: string; tile: Tile; frame?: number | null; level?: number; alive: boolean };
+  building?: BuildingInfo | null;
   status: Status;
   profile: { name: string; age: number; beruf: string; wohnort: string };
   corpses: Corpse[];
@@ -112,7 +122,7 @@ export interface NewResp {
 
 // ---- Interaktion (#73): klickbare Objekte, Optionen, Ideen
 export interface Ref {
-  kind: 'container' | 'door' | 'corpse' | 'pet' | 'tap' | 'item' | string;
+  kind: 'container' | 'door' | 'corpse' | 'pet' | 'tap' | 'item' | 'stairs' | 'elevator' | string;
   id: string;
 }
 export interface WorldObject {
@@ -123,6 +133,7 @@ export interface WorldObject {
   rect: [number, number, number, number] | null; // x, y, w, h in Kacheln (null: keine Kartenposition, z. B. Keller)
   tile: Tile | null;
   frame?: number | null; // Raster von rect/tile (#76)
+  level?: number; // Ebene des Ziels (#83); fehlt = 0
   here: boolean;
   state?: string;
 }
@@ -279,7 +290,7 @@ export interface Api {
   newGame(seed: number, answers: Answers | null): Promise<NewResp>;
   state(): Promise<State>;
   act(text: string): Promise<ActResp>;
-  move(tile: Tile, frame?: number | null): Promise<MoveResp>;
+  move(tile: Tile, frame?: number | null, level?: number): Promise<MoveResp>;
   objects(): Promise<{ objects: WorldObject[] }>;
   interactOptions(ref: Ref, withItem?: string | null): Promise<OptionsResp>;
   interactIdeas(ref: Ref, withItem?: string | null): Promise<IdeasResp>;
@@ -332,7 +343,7 @@ export const realApi: Api = {
   newGame: (seed, answers) => req('/new', { seed, answers }),
   state: () => req('/state'),
   act: (text) => req('/act', { text }),
-  move: (tile, frame) => req('/move', { tile, frame: frame ?? null }),
+  move: (tile, frame, level) => req('/move', { tile, frame: frame ?? null, level: level ?? 0 }),
   objects: () => req('/objects'),
   interactOptions: (ref, withItem) => req('/interact/options', { ref, with_item: withItem ?? null }),
   interactIdeas: (ref, withItem) => req('/interact/ideas', { ref, with_item: withItem ?? null }, 180000),

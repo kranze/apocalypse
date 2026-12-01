@@ -26,6 +26,7 @@ export class GameUI {
   private toasts = el('div', 'toasts');
   private waitEl: HTMLElement | null = null;
   private phoneBtn = el('button', 'btn phonebtn', 'Handy (M)');
+  private floors = el('div', 'floors hidden'); // Etagenanzeige (Stockwerke, #83)
 
   constructor(private h: UiHandlers) {
     const side = el('div', 'side');
@@ -52,7 +53,7 @@ export class GameUI {
     });
     side.append(form);
     this.phoneBtn.addEventListener('click', () => this.h.onPhone());
-    this.root.append(this.bar, this.toasts, side);
+    this.root.append(this.bar, this.toasts, this.floors, side);
     document.body.append(this.root);
     // Statusleiste bricht um; Spielfläche und Hinweise folgen ihrer tatsächlichen Höhe
     new ResizeObserver(() => {
@@ -141,7 +142,23 @@ export class GameUI {
     this.phoneBtn.title = p.available ? `Akku ${p.battery_pct} %` : (p.reason ?? '');
   }
 
+  /** Etagenanzeige: alle Ebenen des Starthauses, die der Figur hervorgehoben; Hinweis, wenn der Aufzug steht. */
+  setBuilding(b: State['building'], level: number): void {
+    this.floors.classList.toggle('hidden', !b);
+    if (!b) return;
+    const rows = [...b.levels].sort((x, y) => y.level - x.level).map((l) => {
+      const r = el('div', `floor${l.level === level ? ' cur' : ''}`);
+      r.title = l.name;
+      r.append(el('span', 'fn', l.level < 0 ? 'UG' : l.level === 0 ? 'EG' : `${l.level}. OG`));
+      return r;
+    });
+    const lift = b.shafts.some((s) => s.kind === 'elevator');
+    const note = lift ? el('div', `lift${b.elevator_power ? '' : ' off'}`, b.elevator_power ? 'Aufzug' : 'Aufzug steht') : null;
+    this.floors.replaceChildren(el('div', 'ftitle', 'Etage'), ...rows, ...(note ? [note] : []));
+  }
+
   setState(s: State): void {
+    this.setBuilding(s.building, s.player.level ?? 0);
     const st = s.status;
     const chip = (label: string, v: string, cls = '') => {
       const c = el('span', `chip ${cls}`);
@@ -153,7 +170,7 @@ export class GameUI {
     const time = el('span', 'time', `Tag ${s.time.day + 1}, ${s.time.clock}`);
     const nodes: HTMLElement[] = [
       time,
-      chip('Ort', s.player.node_name),
+      chip('Ort', s.player.level ? `${s.player.node_name} (${s.player.level < 0 ? 'Keller' : `${s.player.level}. OG`})` : s.player.node_name),
       level('Hunger', st.hunger),
       level('Durst', st.thirst),
       level('Müde', st.fatigue),

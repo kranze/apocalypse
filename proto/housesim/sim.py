@@ -45,6 +45,12 @@ WATER_TAP_MIN = C.WATER_TAP_MIN
 # --- Prototyp-eigene Parameter (nicht aus v1, siehe docs/HOUSESIM_RESULT.md)
 CARRY_BASE_KG = 15.0
 LOAD_SLOWDOWN = 0.5          # Gehtempo sinkt um bis zu 50 % bei voller Last
+# Stockwerke (#83): Treppe kostet mit Last deutlich mehr (aufwaerts voll, abwaerts 40 %), dazu
+# Anstrengung (Durst wie ``STAIRS_KM_PER_LEVEL`` km Gehweg je Stockwerk); Keller: Verderb langsamer
+STAIRS_LOAD_SLOWDOWN = 1.5
+STAIRS_DOWN_K = 0.4
+STAIRS_KM_PER_LEVEL = 0.05
+CELLAR_DECAY_K = 0.6
 HP_REGEN_PER_DAY = 0.05
 NOISE_HALF_MIN = 120.0       # Laerm halbiert sich alle 2 h
 # Friedliche Welt (#62): Begegnungen schaden nie. Laerm erhoeht nur "heard_by_survivors"
@@ -133,7 +139,7 @@ class Sim:
         self.t = 0.0
         w = self.world
         bed = [i for i in w.home_rooms if w.nodes[i].rtype.startswith("schlaf")]
-        self.pos = (bed or w.home_rooms)[0]
+        self.pos = w.start_node or (bed or w.home_rooms)[0]
         self.hunger, self.thirst, self.sleep_need, self.hp = 0.95, 1.0, 0.9, 1.0
         self.alive, self.cause = True, ""
         self.inv = []                    # Stacks: dict(item, qty, q, t, cold)
@@ -302,7 +308,8 @@ class Sim:
         """Tueren am aktuellen Knoten (Kanten innerhalb des Hauses, keine Strassenwege)."""
         w = self.world
         return [self.door_id(self.pos, nb) for nb in w.adj[self.pos]
-                if not w.edges[(self.pos, nb)]["outside"]]
+                if not w.edges[(self.pos, nb)]["outside"]
+                and not w.edges[(self.pos, nb)].get("vertical")]
 
     def door_state(self, a, b):
         return self.obj_state.get(self.door_id(a, b), {}).get("zustand", "zu")
@@ -462,6 +469,8 @@ class Sim:
             expo = (dcold / DAY) / (hl * IT.COLD_FACTOR) + (dwarm / DAY) / hl
             if node is not None and not s["cold"]:      # Fliegen (#69): offenes Essen verdirbt schneller
                 expo *= BODIES.decay_factor(self, node)
+                if self.world.nodes[node].level < 0:     # Keller (#83): kuehl, Ware haelt laenger
+                    expo *= CELLAR_DECAY_K
             s["q"] *= 0.5 ** expo
         s["t"] = t1
 
@@ -603,21 +612,23 @@ class Sim:
         if e is None:
             return self._fail("move", args, f"{de_text(self.world.nodes[target].name)} ist von hier "
                                             "nicht direkt erreichbar")
+        vert = e.get("vertical")
+        if vert == "elevator" and not self.power_ok():
+            return self._fail("move", args, "der Aufzug steht - ohne Strom faehrt er nicht "
+                                            "(nimm die Treppe)")
         lk = e["lock"]
         if lk and self.locks.get(lk) == "locked":
             return self._fail("move", args, f"{de_text(LOCKS[lk]['name'])} ist verschlossen")
         if any(IT.info(s["item"]).get("cart") for s in self.inv)                 and not self.world.nodes[target].cart_ok:
             return self._fail("move", args, "der Einkaufswagen passt nicht hinein - lass ihn "
                                             "draussen stehen")
-        if not e["outside"]:
+        if not e["outside"] and not vert:
             ds = self.door_state(self.pos, target)
             if ds == "verbarrikadiert":
                 return self._fail("move", args, "die Tuer ist verbarrikadiert (erst wegraeumen)")
             if ds == "verschlossen" and not self.has_key_for("garage"):
                 return self._fail("move", args, "die Tuer ist abgeschlossen")
-        slow = 1.0 + LOAD_SLOWDOWN * min(1.0, self.load() / max(1.0, self.capacity()))
-        minutes = e["minutes"] * slow
-        km = e["minutes"] * SPEED_M_MIN / 1000.0 * (1.0 if e["outside"] else 0.0)
+        minutes, km = self.edge_cost(self.pos, target)
         self._advance(minutes, "walk", km)
         if not self.alive:
             return self._ok("move", args, minutes, died=True)
@@ -626,6 +637,22 @@ class Sim:
         if e["outside"]:
             self.stats["street_trips"] += 1
         return self._ok("move", args, minutes)
+
+    def edge_cost(self, a, b):
+        """(Minuten, km-Aequivalent fuer Durst) fuer den Hop a -> b inkl. Last. Treppe: Last wirkt
+        stark (abwaerts schwach), dazu Anstrengung je Stockwerk; Aufzug: Warten + Fahrt, keine Last."""
+        e = self.world.edges[(a, b)]
+        frac = min(1.0, self.load() / max(1.0, self.capacity()))
+        vert = e.get("vertical")
+        if vert == "stairs":
+            up = self.world.nodes[b].level > self.world.nodes[a].level
+            k = STAIRS_LOAD_SLOWDOWN * (1.0 if up else STAIRS_DOWN_K)
+            km = STAIRS_KM_PER_LEVEL * e["levels"] * (1.0 if up else STAIRS_DOWN_K) * (1.0 + frac)
+            return e["minutes"] * (1.0 + k * frac), km
+        if vert == "elevator":
+            return e["minutes"], 0.0
+        slow = 1.0 + LOAD_SLOWDOWN * frac
+        return e["minutes"] * slow, e["minutes"] * SPEED_M_MIN / 1000.0 * (1.0 if e["outside"] else 0.0)
 
     # ------------------------------------------------------------------ Grundbaustein: open
     def _looted(self, cid):
@@ -818,11 +845,12 @@ class Sim:
                   "super_door": "super", "pharm_door": "pharm"}
 
     def _guard_node(self, lid):
-        """Der Raum hinter dem Schloss (das Schloss 'gehoert' dem Zielknoten)."""
-        return self.GUARD_NODE[lid]
+        """Der Raum hinter dem Schloss (das Schloss 'gehoert' dem Zielknoten); Wohnungstueren
+        (#83) stehen in ``world.guard``."""
+        return self.GUARD_NODE.get(lid) or self.world.guard[lid]
 
     def _guarded(self, lid, node):
-        return node == self.GUARD_NODE[lid]
+        return node == (self.GUARD_NODE.get(lid) or self.world.guard.get(lid))
 
     def _at_lock(self, lid):
         tgt = self._lock_nodes(lid)
@@ -1306,13 +1334,14 @@ class Sim:
         if not self.alive:
             return out
         w = self.world
-        slow = 1.0 + LOAD_SLOWDOWN * min(1.0, self.load() / max(1.0, self.capacity()))
         for nb in w.adj[self.pos]:
             e = w.edges[(self.pos, nb)]
             lk = e["lock"]
             if lk and self.locks.get(lk) == "locked":
                 continue
-            out.append(dict(prim="move", args=(nb,), minutes=round(e["minutes"] * slow, 2),
+            if e.get("vertical") == "elevator" and not self.power_ok():
+                continue
+            out.append(dict(prim="move", args=(nb,), minutes=round(self.edge_cost(self.pos, nb)[0], 2),
                             note=f"nach {de_text(w.nodes[nb].name)}"))
         for cid in self.known_containers(self.pos):
             if cid not in self.contents:

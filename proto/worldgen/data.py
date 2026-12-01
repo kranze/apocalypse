@@ -20,7 +20,8 @@ DIM = {
 # Boden- und Strukturcodes (Index = Byte im Kachel-Layer).
 GROUND = ["grass", "park_grass", "asphalt", "sidewalk", "path", "driveway", "lot", "floor",
           "canopy", "buffer", "carport"]
-STRUCT = ["", "wall", "door", "window", "fence", "hedge", "tree", "post"]
+# "void" (Stockwerke, #83): Kachel einer Ebene ausserhalb des Gebaeude-Grundrisses (nicht begehbar)
+STRUCT = ["", "wall", "door", "window", "fence", "hedge", "tree", "post", "void"]
 
 # Objekttyp -> (breite_m, tiefe_m, blockiert, Standard-loot_tag)
 OBJ = {
@@ -71,6 +72,16 @@ OBJ = {
     "toy_chest": (0.7, 0.4, True, "toy_chest"),
     "kids_shelf": (0.8, 0.3, True, "kids_shelf"),
     "rug": (1.2, 0.9, False, None),
+    # Stockwerke (#83): Treppe/Aufzug sind begehbar (Portale zwischen Ebenen), Keller-Einrichtung
+    "stairs": (1.0, 2.0, False, None),
+    "elevator": (1.5, 1.5, False, None),
+    "cellar_shelf": (1.2, 0.4, True, "cellar_shelf"),
+    "cellar_crate": (0.7, 0.7, True, "cellar_crate"),
+    "tool_box": (0.6, 0.4, True, "tool_box"),
+    "boiler": (0.7, 0.7, True, None),
+    "washer": (0.6, 0.6, True, None),
+    "storage_cage": (1.0, 1.5, True, "cellar_crate"),
+    "mailboxes": (1.0, 0.3, True, None),
 }
 
 # loot_tag -> [(item, min, max)]
@@ -165,6 +176,19 @@ ROOM_FURN = {
     "wohnzimmer": [("sofa", "wall"), ("tv_stand", "wall"), ("living_room_shelf", "wall"),
                    ("coffee_table", "free")],
     "flur": [("hallway_cabinet", "wall")],
+    # Stockwerke (#83)
+    "kellerflur": [],
+    "abstellraum": [("cellar_crate", "wall"), ("cellar_shelf", "wall")],
+    "vorratskeller": [("cellar_shelf", "wall"), ("cellar_shelf", "wall"),
+                      ("cellar_crate", "free")],
+    "heizungsraum": [("boiler", "wall"), ("tool_box", "wall")],
+    "waschkueche": [("washer", "wall"), ("sink", "wall"), ("cellar_crate", "wall")],
+    "werkstatt": [("workbench", "wall"), ("tool_box", "wall"), ("cellar_crate", "wall")],
+    "kellerabteil": [("storage_cage", "wall")],
+    "treppenhaus": [],
+    "lagerraum": [("storage_crate", "free"), ("storage_rack", "wall")],
+    "bueroetage": [("office_desk", "free"), ("office_cabinet", "wall")],
+    "dachboden": [("cellar_crate", "wall")],
 }
 
 # Betrieb -> [(objekt, anzahl)] fuer die Halle (warehouse: Racks nach Flaeche)

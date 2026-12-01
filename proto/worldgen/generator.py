@@ -617,6 +617,8 @@ class World:
         self.start_building = None
         self.frames = []                 # gedrehte Grundstuecke (frames.py); leer = wie bisher
         self.player_start_frame = None
+        self.levels = []                 # Stockwerke/Keller (levels.py, #83); leer = nur Ebene 0
+        self.player_start_level = None
         self.meta = {}
 
     def add_object(self, otype, x, y, w, h, building=-1, room=-1, tag=None, contents=None,
@@ -1298,6 +1300,10 @@ def export(world):
         data["legend"]["struct"] = frames.struct_names()
         data["frames"] = [frames.export_frame(f) for f in world.frames]
         data["player_start_frame"] = world.player_start_frame
+    if world.levels:        # Stockwerke/Keller (#83): Ebenen != 0, Ebene 0 liegt in den Rastern oben
+        data["levels"] = world.levels
+        if world.player_start_level is not None:
+            data["player_start_level"] = world.player_start_level
     return data
 
 
@@ -1363,6 +1369,8 @@ def _attempt(seed, rng, rotate_deg=0.0):
         from . import frames
         if not frames.finalize(world, SIZE, (G["sidewalk"], G["asphalt"])):
             return None
+    from . import levels
+    levels.add_levels(world, seed)
     n_dead = sum(1 for r in world.roads if r["kind"] == "turning_circle")
     if n_dead < 1:
         return None

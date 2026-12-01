@@ -97,7 +97,12 @@ export class Grids {
     readonly frames: FrameData[],
   ) {}
 
+  /** Navigationskarte einer Ebene != 0 (Stockwerke, #83) im Host-Raster `levelFrame`; null = Ebene 0. */
+  levelNav: NavMap | null = null;
+  levelFrame: FrameId = null;
+
   navOf(f: FrameId): NavMap {
+    if (this.levelNav && f === this.levelFrame) return this.levelNav;
     return f === null ? this.worldNav : this.frames[f].nav;
   }
 

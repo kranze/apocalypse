@@ -116,6 +116,7 @@ const SPECIES: Record<string, { key: string; m: number; label: string }> = {
 export class Entities {
   private corpses = new Map<string, CorpseView>();
   private pets = new Map<string, PetView>();
+  private level = 0; // Ebene der Figur (#83): nur Leichen/Tiere dieser Ebene sind sichtbar
 
   constructor(private scene: Phaser.Scene, private assets: AssetIndex, private grids: Grids) {
     makePlaceholders(scene);
@@ -144,6 +145,13 @@ export class Entities {
     return c.covered ? 'corpse_covered' : `corpse_${c.visual}`;
   }
 
+  /** Ebene der Figur: Leichen/Tiere anderer Stockwerke ausblenden. */
+  setLevel(level: number): void {
+    this.level = level;
+    for (const v of this.corpses.values()) v.img.setVisible((v.data.level ?? 0) === level);
+    for (const v of this.pets.values()) v.img.setVisible((v.data.level ?? 0) === level);
+  }
+
   sync(corpses: Corpse[], pets: Pet[]): void {
     const seenC = new Set<string>();
     for (const c of corpses) {
@@ -158,6 +166,7 @@ export class Entities {
       v.data = c;
       v.w = l.w;
       v.img.setTexture(l.tex).setDisplaySize(l.w * WORLD_PPM, l.h * WORLD_PPM).setPosition(pl.x, pl.y).setRotation(pl.rot);
+      v.img.setVisible((c.level ?? 0) === this.level);
     }
     for (const [id, v] of this.corpses) if (!seenC.has(id)) (v.img.destroy(), this.corpses.delete(id));
 
@@ -177,7 +186,7 @@ export class Entities {
       }
       v.data = p;
       v.w = l.w;
-      v.img.setTexture(l.tex).setDisplaySize(l.w * WORLD_PPM, l.h * WORLD_PPM);
+      v.img.setTexture(l.tex).setDisplaySize(l.w * WORLD_PPM, l.h * WORLD_PPM).setVisible((p.level ?? 0) === this.level);
       if (!p.following) {
         v.x = px; // nicht folgend: genau dort, wo der Server es sagt
         v.y = py;
@@ -207,10 +216,10 @@ export class Entities {
   /** ID (pet:N / corpse:N) des Tiers/der Leiche an der Weltposition (Weltpixel) oder null (Klick-Ziel, #73). */
   idAt(wx: number, wy: number): string | null {
     for (const v of this.pets.values()) {
-      if (Math.hypot(wx - v.x, wy - v.y) < Math.max(v.w * WORLD_PPM * 0.6, 6)) return v.data.id;
+      if (v.img.visible && Math.hypot(wx - v.x, wy - v.y) < Math.max(v.w * WORLD_PPM * 0.6, 6)) return v.data.id;
     }
     for (const v of this.corpses.values()) {
-      if (this.hitCorpse(v, wx, wy)) return v.data.id;
+      if (v.img.visible && this.hitCorpse(v, wx, wy)) return v.data.id;
     }
     return null;
   }
@@ -234,14 +243,14 @@ export class Entities {
   /** Tooltip-Text fuer die Weltposition (Weltpixel) oder null. */
   describeAt(wx: number, wy: number): string | null {
     for (const v of this.pets.values()) {
-      if (Math.hypot(wx - v.x, wy - v.y) < Math.max(v.w * WORLD_PPM * 0.6, 6)) {
+      if (v.img.visible && Math.hypot(wx - v.x, wy - v.y) < Math.max(v.w * WORLD_PPM * 0.6, 6)) {
         const sp = SPECIES[v.data.species] ?? SPECIES.kleintier;
         return `${v.data.name ?? sp.label}${v.data.name ? ` (${sp.label})` : ''}${v.data.alive ? '' : ' (tot)'}${v.data.following ? ' - folgt dir' : ''}`;
       }
     }
     for (const v of this.corpses.values()) {
       const c = v.data;
-      if (this.hitCorpse(v, wx, wy)) {
+      if (v.img.visible && this.hitCorpse(v, wx, wy)) {
         return `${c.name ? `Leiche: ${c.name}` : 'Unbekannte Leiche'}${c.covered ? ' (zugedeckt)' : ''}\n${c.stage_name}`;
       }
     }

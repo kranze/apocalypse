@@ -10,8 +10,9 @@ const SHADOW_OFFSET_M = 0.06;
 const SHADOW_ALPHA = 0.35;
 const SHADOW_BLUR_PX = 4; // in Texturpixeln
 
-const OBJ_COLORS = { container: 0xc0792a, plain: 0x8a6a9a, remains: 0xd62d2d, fuel_pump: 0xe5c100, car: 0x4a78c2 };
+const OBJ_COLORS = { container: 0xc0792a, plain: 0x8a6a9a, remains: 0xd62d2d, fuel_pump: 0xe5c100, car: 0x4a78c2, boiler: 0x7a8088 };
 function objColor(o: Obj): number {
+  if (o.type === 'boiler') return OBJ_COLORS.boiler;
   if (o.type === 'remains') return OBJ_COLORS.remains;
   if (o.type === 'fuel_pump') return OBJ_COLORS.fuel_pump;
   if (o.type === 'car') return OBJ_COLORS.car;
@@ -93,6 +94,48 @@ export class Props {
     x.fillStyle = '#000';
     x.fillRect(12, 12, 24, 24);
     tex.addCanvas('ph-shadow', c);
+    // Treppe (Platzhalter, Hochformat): Stufen + Pfeil nach oben; Aufzug: Metalltuer mit Pfeilen (#83)
+    [c, x] = mkCanvas(32, 64);
+    x.fillStyle = '#b89a6b';
+    x.fillRect(0, 0, 32, 64);
+    x.strokeStyle = '#5a4528';
+    x.lineWidth = 2;
+    for (let i = 4; i < 64; i += 6) {
+      x.beginPath();
+      x.moveTo(0, i);
+      x.lineTo(32, i);
+      x.stroke();
+    }
+    x.strokeRect(1, 1, 30, 62);
+    x.fillStyle = '#2d2418';
+    x.beginPath();
+    x.moveTo(16, 6);
+    x.lineTo(26, 22);
+    x.lineTo(6, 22);
+    x.fill();
+    tex.addCanvas('ph-stairs', c);
+    [c, x] = mkCanvas(48, 48);
+    x.fillStyle = '#9aa6ad';
+    x.fillRect(0, 0, 48, 48);
+    x.strokeStyle = '#3d474d';
+    x.lineWidth = 3;
+    x.strokeRect(1.5, 1.5, 45, 45);
+    x.beginPath();
+    x.moveTo(24, 4);
+    x.lineTo(24, 44);
+    x.stroke();
+    x.fillStyle = '#26303a';
+    x.beginPath();
+    x.moveTo(12, 20);
+    x.lineTo(18, 10);
+    x.lineTo(6, 10);
+    x.fill();
+    x.beginPath();
+    x.moveTo(36, 28);
+    x.lineTo(42, 38);
+    x.lineTo(30, 38);
+    x.fill();
+    tex.addCanvas('ph-elev', c);
     // Figur-Platzhalter
     [c, x] = mkCanvas(64, 64);
     x.fillStyle = '#00e5ff';
@@ -129,10 +172,32 @@ export class Props {
     return k;
   }
 
+  /** Bilder (Sprite + Schatten) je Gebaeude-ID fuer Objekte der Ebene 0; zum Ausblenden, wenn die Figur
+   *  in einem anderen Stockwerk desselben Gebaeudes steht (#83). */
+  private byBuilding = new Map<number, Phaser.GameObjects.Image[]>();
+
+  /** Objekte des Erdgeschosses eines Gebaeudes aus-/einblenden (Stockwerke, #83). */
+  setBuildingHidden(building: number, hidden: boolean): void {
+    for (const i of this.byBuilding.get(building) ?? []) i.setVisible(!hidden);
+  }
+
   private addObjects(): void {
+    for (const o of this.world.json.objects) {
+      const imgs = this.makeObjects([o]);
+      if (o.building != null && o.building >= 0) {
+        const l = this.byBuilding.get(o.building) ?? [];
+        l.push(...imgs);
+        this.byBuilding.set(o.building, l);
+      }
+    }
+  }
+
+  /** Sprites/Platzhalter + Schatten fuer eine Objektliste anlegen (Ebene 0 und Stockwerke); gibt die Bilder zurueck. */
+  makeObjects(objs: Obj[]): Phaser.GameObjects.Image[] {
     const sc = this.scene;
     const off = SHADOW_OFFSET_M * WORLD_PPM;
-    for (const o of this.world.json.objects) {
+    const made: Phaser.GameObjects.Image[] = [];
+    for (const o of objs) {
       const fv = o.frame != null ? this.views[o.frame] : null; // gedrehtes Grundstueck: Kinder liegen im Container
       const fw = o.w * T, fh = o.h * T;
       const cx = o.x * T + fw / 2, cy = o.y * T + fh / 2;
@@ -157,6 +222,7 @@ export class Props {
           .setAlpha(SHADOW_ALPHA)
           .setDepth(5);
         const im = sc.add.image(cx, cy, asset.key).setDisplaySize(dw, dh).setAngle(rot ? 90 : 0).setDepth(10);
+        made.push(shd, im);
         if (fv) {
           fv.place(shd, cx, cy, 'shadow');
           shd.x += off; // Schattenversatz bleibt in Weltrichtung (nicht mitgedreht)
@@ -172,7 +238,14 @@ export class Props {
           .setDisplaySize(fw * 2, fh * 2) // Textur: Kern 24 von 48 px
           .setAlpha(SHADOW_ALPHA)
           .setDepth(5);
-        const im = sc.add.image(cx, cy, 'ph').setDisplaySize(fw, fh).setTint(objColor(o)).setDepth(10);
+        const special = o.type === 'stairs' ? 'ph-stairs' : o.type === 'elevator' ? 'ph-elev' : null;
+        const im = special
+          ? sc.add.image(cx, cy, special)
+          : sc.add.image(cx, cy, 'ph').setTint(objColor(o));
+        // Treppe/Aufzug: Platzhalter-Textur im Hochformat, bei Querformat-Grundflaeche um 90 Grad gedreht
+        const landscape = special && fw > fh;
+        im.setDisplaySize(landscape ? fh : fw, landscape ? fw : fh).setAngle(landscape ? 90 : 0).setDepth(special ? 9 : 10);
+        made.push(shd, im);
         if (fv) {
           fv.place(shd, cx, cy, 'shadow');
           fv.place(im, cx, cy, 'prop');
@@ -181,6 +254,7 @@ export class Props {
         shd.y += off;
       }
     }
+    return made;
   }
 
   private addFigure(): void {

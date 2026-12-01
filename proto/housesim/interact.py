@@ -31,7 +31,7 @@ from .names import de, de_text, scrub
 from .sim import Sim
 from .world import LOCKS
 
-KINDS = ("container", "door", "corpse", "pet", "tap", "item")
+KINDS = ("container", "door", "corpse", "pet", "tap", "item", "stairs", "elevator")
 CLASS_OF = {"corpse": "corpse", "pet": "pet", "door": "door", "tap": "hahn"}
 MAX_IDEAS, MAX_IDEA_STEPS = 5, 6
 ENUM_LABEL = {"garten": "in den Garten", "nebenan": "in den Nebenraum"}
@@ -137,12 +137,86 @@ def _tap_rect(sim, nid):
 
 
 def info(sess, ref):
-    """Ziel-Beschreibung ``{kind,id,name,node,rect,tile,frame}`` oder InteractError. ``frame``:
-    Raster von rect/tile (None = Welt, sonst Frame-ID des gedrehten Grundstuecks, #76)."""
+    """Ziel-Beschreibung ``{kind,id,name,node,rect,tile,frame,level}`` oder InteractError. ``frame``:
+    Raster von rect/tile (None = Welt, sonst Frame-ID des gedrehten Grundstuecks, #76); ``level``:
+    Ebene im Gebaeude (#83; 0 = Erdgeschoss/draussen)."""
     d = _info(sess, ref)
     nid = d.get("node")
-    d["frame"] = sess.sim.world.nodes[nid].frame if nid in sess.sim.world.nodes else None
+    nd = sess.sim.world.nodes.get(nid)
+    d["frame"] = nd.frame if nd else None
+    d.setdefault("level", nd.level if nd else 0)
     return d
+
+
+# ------------------------------------------------------------------ Treppen und Aufzuege (#83)
+def shaft_ref(sim, rid):
+    """``"s0@1"`` -> (Schacht-Dict, Ebene) oder InteractError."""
+    sid, _, lv = str(rid).partition("@")
+    sh = next((s for s in sim.world.shafts if s["id"] == sid), None)
+    if sh is None or not lv.lstrip("-").isdigit() or lv not in sh["rooms"]:
+        raise InteractError("unbekannte Treppe/unbekannter Aufzug")
+    return sh, int(lv)
+
+
+def shaft_node(sim, sh, lv):
+    """Knoten, in dem der Schacht auf Ebene ``lv`` muendet (Keller = "cellar")."""
+    if lv < 0:
+        return "cellar"
+    rid = sh["rooms"][str(lv)]
+    return f"r{rid}" if f"r{rid}" in sim.world.nodes else None
+
+
+def level_name(lv):
+    return "Keller" if lv < 0 else ("Erdgeschoss" if lv == 0 else f"{lv}. Obergeschoss")
+
+
+def _shaft_info(sess, kind, rid):
+    sim = sess.sim
+    sh, lv = shaft_ref(sim, rid)
+    if sh["kind"] != kind:
+        raise InteractError("unbekannte Treppe/unbekannter Aufzug")
+    x, y, w_, h_ = sh["rect"]
+    nm = "Treppe" if kind == "stairs" else "Aufzug"
+    return dict(kind=kind, id=rid, name=nm, node=shaft_node(sim, sh, lv), rect=[x, y, w_, h_],
+                tile=[x, y], level=lv)
+
+
+def _shaft_cands(sess, kind, rid):
+    sim, w = sess.sim, sess.sim.world
+    sh, lv = shaft_ref(sim, rid)
+    here = shaft_node(sim, sh, lv)
+    out = []
+    for k in sorted(int(k) for k in sh["rooms"]):
+        if k == lv:
+            continue
+        dest = shaft_node(sim, sh, k)
+        if kind == "stairs":
+            e = w.edges.get((here, dest)) if here and dest else None
+            if e is None or e.get("vertical") != "stairs":
+                continue
+            lab = ("Treppe hinauf: " if k > lv else "Treppe hinab: ") + level_name(k)
+            m = _walk_min(sim, here) + sim.edge_cost(here, dest)[0]
+            steps = _pre(sim, here) + [Step("move", target=dest)]
+        else:                                      # Aufzug: Flur -> Kabine -> Kabine -> Flur
+            c1, c2 = f"lift_{sh['id']}_{lv}", f"lift_{sh['id']}_{k}"
+            if k < 0 or c1 not in w.nodes or c2 not in w.nodes or dest not in w.nodes:
+                continue
+            lab = "Aufzug nach: " + level_name(k)
+            m = _walk_min(sim, here) + w.edges[(here, c1)]["minutes"] + sim.edge_cost(c1, c2)[0] \
+                + w.edges[(c2, dest)]["minutes"]
+            steps = _pre(sim, here) + [Step("move", target=c1), Step("move", target=c2),
+                                       Step("move", target=dest)]
+        c = Cand(f"{kind}/{rid}/go.{k}", lab, steps, "Aktion", ref=(kind, rid), minutes=m)
+        if kind == "elevator" and not sim.power_ok():
+            c.static = (False, "Der Aufzug steht – ohne Strom fährt er nicht", m)
+        else:
+            bl = _blocking_lock(sim, dest)
+            if bl:
+                c.static = (False, _lock_reason(sim, bl), m)
+                if not _tool_for(sim, bl):
+                    c.needs = [de(_tool_hint(bl))]
+        out.append(c)
+    return out
 
 
 def _info(sess, ref):
@@ -196,6 +270,8 @@ def _info(sess, ref):
         if sim.count(rid) < 1:
             raise InteractError("Gegenstand nicht im Inventar")
         return dict(kind=kind, id=rid, name=de(rid), node=None, rect=None, tile=None)
+    if kind in ("stairs", "elevator"):
+        return _shaft_info(sess, kind, rid)
     raise InteractError("unbekannte Art von Ziel", 400)
 
 
@@ -222,13 +298,19 @@ def targets(sess):
             d["state"] = sim.obj_get(rid)
         elif kind == "pet":
             d["state"] = PETS.state_word(sim, rid)
+        elif kind == "elevator":
+            d["state"] = "fährt" if sim.power_ok() else "steht (kein Strom)"
         d.pop("kind"), d.pop("id")
         out.append(d)
 
     for cid, c in sorted(w.containers.items()):
-        if c.node in w.home_rooms or c.node == sim.pos:
+        if c.node in w.home_rooms or c.node == sim.pos or (c.node == "cellar" and c.xy):
             if c.xy or c.node == sim.pos:
                 add("container", cid)
+    for sh in w.shafts:                       # Treppe/Aufzug: ein Ziel je Ebene (#83)
+        for lv in sorted(int(k) for k in sh["rooms"]):
+            if shaft_node(sim, sh, lv) in w.nodes:
+                add(sh["kind"], f"{sh['id']}@{lv}")
     for did in _home_door_ids(sim):
         add("door", did)
     for row in sess._corpses():
@@ -542,6 +624,8 @@ def candidates(sess, ref):
         return _door_cands(sess, rid)
     if kind == "item":
         return _item_cands(sess, rid)
+    if kind in ("stairs", "elevator"):
+        return _shaft_cands(sess, kind, rid)
     cands = _action_cands(sess, kind, rid, t["node"], t["name"])
     if kind == "tap":
         c = Cand(f"tap/{rid}/drink", "Wasser aus dem Hahn trinken",

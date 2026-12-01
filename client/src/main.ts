@@ -131,7 +131,7 @@ async function main(): Promise<void> {
           ui.narrate(r.narration);
           show(r.events);
           refresh(r.state);
-          scene.walkToTile(r.state.player.tile, r.state.player.frame ?? null); // vom Sim-Kern bewegt: mit Wegfindung hinlaufen
+          scene.walkToTile(r.state.player.tile, r.state.player.frame ?? null, r.state.player.level ?? 0); // vom Sim-Kern bewegt: mit Wegfindung hinlaufen
         } catch (e) {
           ui.busy(false);
           ui.system(`Fehler: ${(e as Error).message}`);
@@ -155,7 +155,7 @@ async function main(): Promise<void> {
             else ui.system(r.narration);
             show(r.events);
             refresh(r.state);
-            scene.walkToTile(r.state.player.tile, r.state.player.frame ?? null); // vom Sim-Kern bewegt: mit Wegfindung hinlaufen
+            scene.walkToTile(r.state.player.tile, r.state.player.frame ?? null, r.state.player.level ?? 0); // vom Sim-Kern bewegt: mit Wegfindung hinlaufen
           } catch (e) {
             ui.busy(false);
             ui.system(`Fehler: ${(e as Error).message}`);
@@ -198,19 +198,19 @@ async function main(): Promise<void> {
     ui.clear();
     ui.show();
     hud.style.display = 'none';
-    scene.teleport(st.player.tile, st.player.frame ?? null);
+    scene.teleport(st.player.tile, st.player.frame ?? null, st.player.level ?? 0);
     refresh(st);
     if (narration) ui.narrate(narration);
     else st.log_tail.forEach((l) => ui.system(l));
     ui.focusInput();
   };
-  scene.enableSync((tile, frame) =>
+  scene.enableSync((tile, frame, level) =>
     queue(async () => {
-      const r = await api.move(tile, frame);
+      const r = await api.move(tile, frame, level);
       if (r.narration) ui.narrate(r.narration);
       show(r.events);
       refresh(r.state);
-      return { ok: r.ok, tile: r.state.player.tile, frame: r.state.player.frame ?? null };
+      return { ok: r.ok, tile: r.state.player.tile, frame: r.state.player.frame ?? null, level: r.state.player.level ?? 0 };
     }),
   );
   const creation = new Creation(api, async (answers) => {

@@ -145,6 +145,20 @@ class Layout:
         """Raster (Frame-ID | None = Welt), in dem die Kacheln dieses Knotens liegen (#76)."""
         return self.w.nodes[node].frame
 
+    def level_of(self, node):
+        """Ebene im Gebaeude (#83): -1 Keller, 0 Erdgeschoss/draussen, 1.. Obergeschosse."""
+        return self.w.nodes[node].level
+
+    def shaft_tile(self, node):
+        """Standkachel im Schacht (Treppe/Aufzug) des Knotens oder None (nach Ebenenwechsel)."""
+        for sh in self.w.shafts:
+            for lv, rid in sh["rooms"].items():
+                nid = "cellar" if int(lv) < 0 else f"r{rid}"
+                if nid == node:
+                    x, y, w_, h_ = sh["rect"]
+                    return (x + max(0, w_ // 2 - 1), y + max(0, h_ // 2 - 1))
+        return None
+
     def contains(self, node, tile):
         n = self.w.nodes[node]
         if not n.rects:
@@ -177,12 +191,14 @@ class Session:
         w = self.game.sim.world
         start = w.player_start
         if start and self.game.sim.pos in w.home_rooms and \
-                w.node_at_tile(*start, frame=w.player_start_frame) == self.game.sim.pos:
+                w.node_at_tile(*start, frame=w.player_start_frame,
+                               level=w.player_start_level) == self.game.sim.pos:
             self.tile = (int(start[0]), int(start[1]))
             self.frame = w.player_start_frame
         else:
             self.tile = self.layout.anchor(self.game.sim.pos)
             self.frame = self.layout.frame_of(self.game.sim.pos)    # None = Welt (#76)
+        self.level = self.layout.level_of(self.game.sim.pos)        # Ebene (#83)
         self.node = self.game.sim.pos
         self.idea_cache = {}                 # LLM-Ideen der letzten Anfrage (interact.ideas)
         self.lock = threading.Lock()
@@ -197,6 +213,7 @@ class Session:
             self.node = self.sim.pos
             self.tile = self.layout.anchor(self.node, self._occupied(self.node))
             self.frame = self.layout.frame_of(self.node)
+            self.level = self.layout.level_of(self.node)
 
     def _occupied(self, node):
         return {t for (_o, nd), t in self.layout.cache.items() if nd == node}
@@ -207,24 +224,27 @@ class Session:
         self._resync_tile()
         return {"narration": res.narration, "events": res.events, "state": self.state()}
 
-    def move(self, tile, frame=None):
+    def move(self, tile, frame=None, level=0):
         sim, w = self.sim, self.sim.world
         if not sim.alive:
             return {"ok": False, "narration": "Du bist tot.", "events": [], "state": self.state()}
         tile = (int(tile[0]), int(tile[1]))
-        target = w.node_at_tile(*tile, frame=frame)
+        target = w.node_at_tile(*tile, frame=frame, level=level)
+        if target is None:                        # Ebene ohne Raum an dieser Kachel (#83)
+            return {"ok": False, "narration": None, "events": [], "state": self.state()}
         if target == sim.pos:                     # gleicher Knoten: Laufen kostet keine Spielzeit
             if self.layout.contains(target, tile):
-                self.tile, self.frame = tile, frame
+                self.tile, self.frame, self.level = tile, frame, level
                 return {"ok": True, "narration": None, "events": [], "state": self.state()}
             return {"ok": False, "narration": None, "events": [], "state": self.state()}
         res = self.game.move_to(target)
         self.node = sim.pos
         if res.ok and self.layout.contains(target, tile):
-            self.tile, self.frame = tile, frame
+            self.tile, self.frame, self.level = tile, frame, level
         else:
             self.tile = self.layout.anchor(self.node, self._occupied(self.node))
             self.frame = self.layout.frame_of(self.node)
+            self.level = self.layout.level_of(self.node)
         return {"ok": res.ok, "narration": res.narration or None, "events": res.events,
                 "state": self.state()}
 
@@ -241,7 +261,12 @@ class Session:
             self.node = self.sim.pos
             occ = self._occupied(self.node)
             self.frame = self.layout.frame_of(self.node)
-            self.tile = self.layout.beside(self.node, tgt["tile"], occ) if tgt.get("tile")                 and tgt.get("node") == self.node else self.layout.anchor(self.node, occ)
+            self.level = self.layout.level_of(self.node)
+            shaft = self.layout.shaft_tile(self.node) if tgt.get("kind") in ("stairs", "elevator") \
+                else None
+            self.tile = shaft or (self.layout.beside(self.node, tgt["tile"], occ)
+                                  if tgt.get("tile") and tgt.get("node") == self.node
+                                  else self.layout.anchor(self.node, occ))
         return {"ok": not res.rejected, "reason": None, "narration": res.narration,
                 "events": res.events, "state": self.state()}
 
@@ -274,14 +299,16 @@ class Session:
         day = int(m // 1440)
         inv = sim.inv_counts()
         indoor = sim.pos in sim.world.home_rooms or sim.world.nodes[sim.pos].kind == "room"
-        temp = CLIM.temp_at(sim, sim.t, indoor)
+        temp = CLIM.temp_at(sim, sim.t, indoor, self.layout.level_of(sim.pos))
         corpses = self._corpses()
         return {
             "seed": self.seed,
             "time": {"day": day, "clock": f"{m % 1440 // 60:02d}:{m % 60:02d}",
                      "minutes": round(sim.t, 1)},
             "player": {"node": sim.pos, "node_name": de_text(sim.world.nodes[sim.pos].name),
-                       "tile": list(self.tile), "frame": self.frame, "alive": bool(sim.alive)},
+                       "tile": list(self.tile), "frame": self.frame, "level": self.level,
+                       "alive": bool(sim.alive)},
+            "building": self._building(),
             "status": {
                 "hunger": {"label": stage(sim.hunger, HUNGER), "value": round(sim.hunger, 2)},
                 "thirst": {"label": stage(sim.thirst, THIRST), "value": round(sim.thirst, 2)},
@@ -302,6 +329,18 @@ class Session:
             "ended": g.ended,
         }
 
+    def _building(self):
+        """Stockwerke des Starthauses (#83) fuer Etagenanzeige/Aufzugmenue; None ohne Stockwerke."""
+        w = self.sim.world
+        lo, hi = w.level_range
+        if (lo, hi) == (0, 0):
+            return None
+        return {"level_range": [lo, hi],
+                "levels": [{"level": lv, "name": IA.level_name(lv)} for lv in range(lo, hi + 1)],
+                "shafts": [{"id": s["id"], "kind": s["kind"], "rect": s["rect"],
+                            "levels": sorted(int(k) for k in s["rooms"])} for s in w.shafts],
+                "elevator_power": bool(self.sim.power_ok())}
+
     def _corpses(self):
         sim = self.sim
         out = []
@@ -314,6 +353,7 @@ class Session:
             tile = self.layout.object_tile(oid, o["node"],
                                            near_bed=bool(m and m.relation == "partner"))
             out.append({"id": oid, "tile": list(tile), "frame": self.layout.frame_of(o["node"]),
+                        "level": self.layout.level_of(o["node"]),
                         "name": m.name if m else None,
                         "stage": st, "stage_name": BODIES.stage_name(st), "visual": visual_of(st),
                         "covered": sim.obj_get(oid) == "zugedeckt"})
@@ -340,6 +380,7 @@ class Session:
                     tile = self.layout.object_tile(pid, node)
                 ent["tile"] = list(tile)
                 ent["frame"] = self.frame if ent["following"] else self.layout.frame_of(node)
+                ent["level"] = self.level if ent["following"] else self.layout.level_of(node)
             else:
                 ent["heard"] = True
             out.append(ent)
@@ -364,6 +405,7 @@ class ActReq(BaseModel):
 class MoveReq(BaseModel):
     tile: list[int]
     frame: int | None = None          # Raster der Kachel: None = Welt, sonst Frame-ID (#76)
+    level: int = 0                    # Ebene der Kachel (#83): -1 Keller, 0 EG, 1.. Obergeschosse
 
 
 class RefReq(BaseModel):
@@ -477,7 +519,7 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
         if req.frame is not None and (grids is None or req.frame not in grids.frames):
             raise HTTPException(400, "unbekannter Frame")
         with s.lock:
-            return s.move((x, y), req.frame)
+            return s.move((x, y), req.frame, req.level)
 
     @app.get("/api/objects")
     def objects():

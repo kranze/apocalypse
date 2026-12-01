@@ -48,6 +48,15 @@ body.playing #game { top: var(--bar-h, 44px); right: 380px; }
 .toast.discovery { border-color: var(--warn); } .toast.smell { border-color: #7a8a4a; } .toast.pet { border-color: #8a6a3a; }
 @keyframes fadein { from { opacity: 0; transform: translateY(-4px) } }
 
+/* Etagenanzeige (#83) */
+.floors { position: fixed; left: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 3px; align-items: stretch;
+  background: rgba(34,32,29,.9); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: 12px system-ui, sans-serif; pointer-events: none !important; }
+.floors .ftitle { color: var(--dim); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; text-align: center; }
+.floors .floor { padding: 2px 8px; border: 1px solid transparent; border-radius: 4px; text-align: center; color: var(--dim); }
+.floors .floor.cur { border-color: var(--accent); color: var(--accent); background: #3a2f1c; font-weight: 600; }
+.floors .lift { margin-top: 3px; font-size: 10px; text-align: center; color: var(--good); }
+.floors .lift.off { color: var(--warn); }
+
 .notice { position: fixed; left: 8px; top: 8px; background: rgba(10,10,14,.8); padding: 5px 10px; border-radius: 4px; font: 13px system-ui, sans-serif; color: var(--ink); z-index: 11; }
 
 /* Charaktererstellung */

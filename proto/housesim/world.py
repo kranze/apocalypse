@@ -18,6 +18,11 @@ from .names import container_label, de_text
 TILE_M = 0.25
 SPEED_M_MIN = 83.0       # v1: WALK_SPEED_M_PER_MIN (app/sim/constants.py)
 DOOR_MIN = 0.1           # Zeit fuer das Durchqueren einer Tuer
+STAIRS_MIN = 0.3         # Minuten je Stockwerk ueber die Treppe (ohne Last), #83
+STAIRS_M = 3.0           # Hoehenmeter je Stockwerk (Last/Durst beim Steigen)
+ELEVATOR_WAIT_MIN = 0.25     # Warten + Einsteigen im Aufzug
+LIFT_DOOR_MIN = 0.05         # Flur <-> Aufzugkabine
+ELEVATOR_MIN_PER_LEVEL = 0.08
 
 # Schloesser: id -> Eigenschaften. difficulty = noetige Werkzeug-Kraft; bare = ohne Werkzeug
 # moeglich; Zeiten in Minuten, Laerm in Einheiten (siehe sim.NOISE_*).
@@ -56,6 +61,8 @@ class Node:
         self.rtype = ""
         self.rects = []         # Raum-Rechtecke (x, y, w, h) in Kacheln (nur Raeume des Starthauses)
         self.frame = None       # Raster, in dem pos/rects liegen: None = Welt, sonst Frame-ID (#76)
+        self.level = 0          # Ebene im Gebaeude (#83): -1 Keller, 0 EG, 1.. Obergeschosse
+        self.flat = None        # Wohnung (Mehrfamilienhaus, #83): Wohnungs-ID, sonst None
 
 
 class Container:
@@ -83,14 +90,23 @@ class World:
         self.grids = None           # worldgen.grids.Grids (Wegfindung ueber Raster/Portale)
         self.home_frame = None      # Frame des Starthauses (gedrehtes Grundstueck, #76) oder None
         self.player_start_frame = None
+        self.player_start_level = 0    # Ebene der Startkachel (#83)
+        self.start_node = None         # Start-Knoten, wenn nicht das erste Schlafzimmer (Wohnung, #83)
+        self.guard = {}                # Schloss-ID -> Knoten dahinter (dynamische Schloesser, #83)
+        self.shafts = []               # Treppen/Aufzuege des Starthauses: dict(id, kind, rect, rooms)
+        self.level_range = (0, 0)      # (tiefste, hoechste) Ebene des Starthauses
 
     def add_node(self, node):
         self.nodes[node.id] = node
         self.adj.setdefault(node.id, [])
 
-    def add_edge(self, a, b, minutes, lock=None, outside=False, meters=0.0):
+    def add_edge(self, a, b, minutes, lock=None, outside=False, meters=0.0, vertical=None,
+                 levels=0):
+        """``vertical``: None | "stairs" | "elevator" (Portal zwischen Ebenen, #83); ``levels`` =
+        Anzahl ueberbrueckter Stockwerke."""
         for x, y in ((a, b), (b, a)):
-            self.edges[(x, y)] = dict(minutes=minutes, lock=lock, outside=outside, m=meters)
+            self.edges[(x, y)] = dict(minutes=minutes, lock=lock, outside=outside, m=meters,
+                                      vertical=vertical, levels=levels)
             if y not in self.adj[x]:
                 self.adj[x].append(y)
                 self.adj[x].sort()
@@ -100,17 +116,28 @@ class World:
         self.nodes[c.node].containers.append(c.id)
         self.nodes[c.node].containers.sort()
 
-    def node_at_tile(self, x, y, frame=None):
-        """Kachel -> Knoten (Darstellung/Klick-Bewegung, #71): der Raum des Starthauses, dessen
-        Rechteck die Kachel enthaelt, sonst der naechste Aussenknoten (outside/outdoor) nach
-        Luftlinie zwischen Kachel und Knotenposition. ``frame`` = Raster der Kachel (None =
+    def node_at_tile(self, x, y, frame=None, level=0):
+        """Kachel -> Knoten (Darstellung/Klick-Bewegung, #71): der Raum (bzw. Wohnung/Keller, #83), dessen
+        Rechteck die Kachel auf ``level`` enthaelt, sonst der naechste Aussenknoten (outside/outdoor)
+        nach Luftlinie zwischen Kachel und Knotenposition. ``frame`` = Raster der Kachel (None =
         Welt, sonst Frame-ID, #76): Raeume gelten nur im Raster ihres Frames, Aussenknoten
-        werden im Raster der Kachel gesucht (hat der Frame keinen, zaehlt das naechste Portal)."""
+        werden im Raster der Kachel gesucht (hat der Frame keinen, zaehlt das naechste Portal).
+        Auf Ebenen != 0 ohne passenden Raum: None (kein Aussenknoten)."""
         if frame == self.home_frame:
             for nid in self.home_rooms:
-                for (rx, ry, rw, rh) in self.nodes[nid].rects:
+                n = self.nodes[nid]
+                if n.level != level:
+                    continue
+                for (rx, ry, rw, rh) in n.rects:
                     if rx <= x < rx + rw and ry <= y < ry + rh:
                         return nid
+            for n in self.nodes.values():            # Keller, fremde Wohnungen (#83)
+                if n.rects and n.level == level and n.frame == frame and n.id not in self.home_rooms:
+                    for (rx, ry, rw, rh) in n.rects:
+                        if rx <= x < rx + rw and ry <= y < ry + rh:
+                            return n.id
+        if level != 0:
+            return None
         outs = [n for n in self.nodes.values() if n.kind in ("outside", "outdoor") and n.pos
                 and n.frame == frame]
         if not outs:
@@ -156,10 +183,10 @@ class World:
                 for cid, lab in zip(order, labels):
                     self.containers[cid].name = f"{base} ({lab})"
 
-    def route(self, a, b, locked_ok=True, locks=None):
+    def route(self, a, b, locked_ok=True, locks=None, power=True):
         """Kuerzester Weg (Dijkstra, Minuten). Rueckgabe (minuten, meter, pfad) oder None.
         Schloesser zaehlen als begehbar, ausser ``locks`` (dict id->Zustand) sperrt sie und
-        ``locked_ok`` ist False."""
+        ``locked_ok`` ist False. Aufzuege (``vertical == "elevator"``) nur mit ``power`` (#83)."""
         dist = {a: 0.0}
         prev = {}
         pq = [(0.0, a)]
@@ -172,6 +199,8 @@ class World:
             for nb in self.adj[n]:
                 e = self.edges[(n, nb)]
                 if not locked_ok and e["lock"] and (locks or {}).get(e["lock"]) == "locked":
+                    continue
+                if not power and e.get("vertical") == "elevator":
                     continue
                 nd = d + e["minutes"]
                 if nd < dist.get(nb, 1e18):
@@ -255,62 +284,184 @@ def build(seed, wd=None):
     hf = sb.get("frame")                 # gedrehtes Starthaus (#76): lokale Kacheln im Frame
     w.home_frame = hf
     w.player_start_frame = wd.get("player_start_frame")
-    # ---- Raeume
+    # ---- Raeume (Ebene 0 + Obergeschosse; Keller und fremde Wohnungen sind je ein Knoten, #83)
+    lv_entries = sorted((e for e in wd.get("levels", []) if e["building"] == sb["id"]),
+                        key=lambda e: e["level"])
+    shafts = sb.get("shafts", [])
+    flats = {f["id"]: f for f in sb.get("flats", [])}
+    start_flat = sb.get("start_flat")
+    w.shafts = [dict(sh) for sh in shafts]
+    w.level_range = tuple(sb.get("level_range", (0, 0)))
+    landing = {L: set() for L in range(w.level_range[0], w.level_range[1] + 1)}
+    for sh in shafts:
+        for lv, rid in sh["rooms"].items():
+            landing[int(lv)].add(rid)
+    mfh = bool(flats)
+    flat_rooms = {}          # Wohnungs-ID -> Raeume (nur Wohnungen, die NICHT dem Spieler gehoeren)
+    up_rooms = [dict(r, level=e["level"]) for e in lv_entries if e["level"] > 0 for r in e["rooms"]]
+    cel_rooms = [r for e in lv_entries if e["level"] < 0 for r in e["rooms"]]
+    nid_of = {}              # Raum-ID -> Knoten-ID
+    home_def = []            # Raeume, die eigene Knoten bekommen: (Ebene, Raum)
     for r in sorted(rooms, key=lambda r: r["id"]):
+        if mfh and r["id"] not in landing[0]:
+            flat_rooms.setdefault("eg", []).append(r)
+            nid_of[r["id"]] = "flat_eg"
+        else:
+            home_def.append((0, r))
+            nid_of[r["id"]] = f"r{r['id']}"
+    for r in sorted(up_rooms, key=lambda r: r["id"]):
+        fl = r.get("flat")
+        if mfh and fl is not None and fl != start_flat:
+            flat_rooms.setdefault(fl, []).append(r)
+            nid_of[r["id"]] = f"flat{fl}"
+        else:
+            home_def.append((r["level"], r))
+            nid_of[r["id"]] = f"r{r['id']}"
+    for r in cel_rooms:
+        nid_of[r["id"]] = "cellar"
+    for (lv, r) in home_def:
         n = Node(f"r{r['id']}", r["name"], "room", pos=_center(r["rects"]),
                  tap=r["type"] in ("kueche", "bad"))
         n.rtype = r["type"]
         n.rects = [tuple(rc) for rc in r["rects"]]
         n.zone = "home"
         n.frame = hf
+        n.level = lv
+        n.flat = r.get("flat")
         w.add_node(n)
         w.home_rooms.append(n.id)
     w.player_start = tuple(wd["player_start"]) if wd.get("player_start") else None
-    for o in wd["objects"]:
-        if o["building"] == sb["id"] and o["room"] in {r["id"] for r in rooms}:
+    w.player_start_level = wd.get("player_start_level", 0) or 0
+    home_ids = {r["id"] for (_lv, r) in home_def}
+    lv_objs = [o for e in lv_entries for o in e["objects"]]
+    for o in list(wd["objects"]) + lv_objs:
+        if o["building"] == sb["id"] and (o["room"] in home_ids or nid_of.get(o["room"]) == "cellar"):
             w.home_objs.append(dict(type=o["type"], x=o["x"], y=o["y"], w=o["w"], h=o["h"],
-                                    blocks=bool(o.get("blocks")), node=f"r{o['room']}"))
+                                    blocks=bool(o.get("blocks")),
+                                    node=nid_of.get(o["room"], f"r{o['room']}"),
+                                    level=o.get("level", 0), shaft=o.get("shaft")))
     out = Node("outside", "Vor dem Haus", "outside", pos=_outside_point(sb))
     out.zone = "home"
     out.frame = hf
     w.add_node(out)
+    # Keller (#83): ein Knoten fuer alle Kellerraeume (Schloss "cellar" an der Kellertuer/Treppe)
+    has_cellar_level = bool(cel_rooms)
+    if has_cellar_level:
+        crects = [tuple(rc) for r in cel_rooms for rc in r["rects"]]
+        cel = Node("cellar", "Keller", "room", pos=_center(crects))
+        cel.zone, cel.frame, cel.level, cel.rects = "home", hf, -1, crects
+        w.add_node(cel)
+    # fremde Wohnungen (Mehrfamilienhaus): je ein grober Knoten wie ein Nachbarhaus
+    flat_lock = {}
+    for key, rms in sorted(flat_rooms.items(), key=lambda kv: str(kv[0])):
+        nm = "Wohnung EG" if key == "eg" else flats[key]["name"]
+        nid = "flat_eg" if key == "eg" else f"flat{key}"
+        rcs = [tuple(rc) for r in rms for rc in r["rects"]]
+        fn = Node(nid, nm, "coarse", pos=_center(rcs))
+        fn.zone, fn.frame, fn.rects = nid, hf, rcs
+        fn.level = 0 if key == "eg" else flats[key]["level"]
+        fn.flat = None if key == "eg" else key
+        fn.looted_base, fn.looted_per_day = 0.10, 0.05
+        w.add_node(fn)
+        lid = f"flat_{key}"
+        LOCKS[lid] = dict(name=f"Wohnungstuer {nm}", difficulty=2.0, bare=True, min_bare=15,
+                          min_tool=6, noise_bare=7.0, noise_tool=3.0, injury_bare=0.25, home=False)
+        w.guard[lid] = nid
+        flat_lock[nid] = lid
     # ---- Tueren
-    for (x, y, dw, dh, kind) in sb["doors"]:
-        if dw <= dh:
-            pa, pb = (x - 1, y + dh // 2), (x + dw, y + dh // 2)
-        else:
-            pa, pb = (x + dw // 2, y - 1), (x + dw // 2, y + dh)
-        ra, rb = _room_at(rooms, *pa), _room_at(rooms, *pb)
-        dc = (x + dw / 2.0, y + dh / 2.0)
-        na = f"r{ra}" if ra is not None else None
-        nb = f"r{rb}" if rb is not None else None
-        if na and nb:
-            m = (_dist_m(w.nodes[na].pos, dc) + _dist_m(dc, w.nodes[nb].pos)) / SPEED_M_MIN
-            w.add_edge(na, nb, max(0.1, m) + DOOR_MIN)
-            w.door_rects[tuple(sorted((na, nb)))] = [x, y, dw, dh]
-        else:
-            room = na or nb
-            if room:
-                m = (_dist_m(w.nodes[room].pos, dc) + _dist_m(dc, out.pos)) / SPEED_M_MIN
-                w.add_edge(room, "outside", max(0.1, m) + DOOR_MIN)
-                w.door_rects.setdefault(tuple(sorted((room, "outside"))), [x, y, dw, dh])
+    def door_edges(doors, rms, lvl):
+        for (x, y, dw, dh, kind) in doors:
+            if dw <= dh:
+                pa, pb = (x - 1, y + dh // 2), (x + dw, y + dh // 2)
+            else:
+                pa, pb = (x + dw // 2, y - 1), (x + dw // 2, y + dh)
+            ra, rb = _room_at(rms, *pa), _room_at(rms, *pb)
+            dc = (x + dw / 2.0, y + dh / 2.0)
+            na = nid_of.get(ra) if ra is not None else None
+            nb = nid_of.get(rb) if rb is not None else None
+            if na and nb:
+                if na == nb or "cellar" in (na, nb):
+                    continue
+                coarse = [n for n in (na, nb) if n in flat_lock]
+                if coarse:
+                    other = nb if coarse[0] == na else na
+                    if (other, coarse[0]) not in w.edges:
+                        w.add_edge(other, coarse[0], DOOR_MIN + 0.3, lock=flat_lock[coarse[0]])
+                    w.door_rects.setdefault(tuple(sorted((other, coarse[0]))), [x, y, dw, dh])
+                    continue
+                m = (_dist_m(w.nodes[na].pos, dc) + _dist_m(dc, w.nodes[nb].pos)) / SPEED_M_MIN
+                w.add_edge(na, nb, max(0.1, m) + DOOR_MIN)
+                w.door_rects[tuple(sorted((na, nb)))] = [x, y, dw, dh]
+            elif lvl == 0:
+                room = na or nb
+                if room and room in w.nodes and w.nodes[room].kind == "room":
+                    m = (_dist_m(w.nodes[room].pos, dc) + _dist_m(dc, out.pos)) / SPEED_M_MIN
+                    w.add_edge(room, "outside", max(0.1, m) + DOOR_MIN)
+                    w.door_rects.setdefault(tuple(sorted((room, "outside"))), [x, y, dw, dh])
+    door_edges(sb["doors"], rooms, 0)
+    for e in lv_entries:
+        if e["level"] > 0:
+            door_edges(e["doors"], e["rooms"], e["level"])
+    # ---- Treppen und Aufzuege (vertikale Portale, #83)
+    def shaft_node(lv, rid):
+        return "cellar" if lv < 0 else nid_of.get(rid)
+    for sh in shafts:
+        lvs = sorted(int(k) for k in sh["rooms"])
+        if sh["kind"] == "elevator":
+            # Aufzug: je Ebene ein Kabinen-Knoten (nicht in den abgeschlossenen Keller); Treppe und Aufzug
+            # teilen sich dieselben Flur-Knoten, daher eigene Knoten fuer die Fahrt
+            cab = {}
+            for lv in (k for k in lvs if k >= 0):
+                land = shaft_node(lv, sh["rooms"][str(lv)])
+                if not land or land not in w.nodes:
+                    continue
+                cn = Node(f"lift_{sh['id']}_{lv}", "Aufzug", "room", pos=w.nodes[land].pos)
+                cn.zone, cn.frame, cn.level = "home", hf, lv
+                w.add_node(cn)
+                w.add_edge(land, cn.id, LIFT_DOOR_MIN, vertical="liftdoor")
+                cab[lv] = cn.id
+            ks = sorted(cab)
+            for i, l1 in enumerate(ks):
+                for l2 in ks[i + 1:]:
+                    w.add_edge(cab[l1], cab[l2], ELEVATOR_WAIT_MIN + ELEVATOR_MIN_PER_LEVEL * (l2 - l1),
+                               vertical="elevator", levels=l2 - l1)
+            continue
+        for i, l1 in enumerate(lvs[:-1]):
+            l2 = lvs[i + 1]                          # Treppe nur zwischen benachbarten Ebenen
+            n1, n2 = shaft_node(l1, sh["rooms"][str(l1)]), shaft_node(l2, sh["rooms"][str(l2)])
+            if not n1 or not n2 or n1 == n2 or n1 not in w.nodes or n2 not in w.nodes:
+                continue
+            w.add_edge(n1, n2, STAIRS_MIN * (l2 - l1), vertical="stairs", levels=l2 - l1,
+                       lock="cellar" if "cellar" in (n1, n2) else None)
     # ---- Behaelter des Starthauses (Inhalt entsteht erst beim Oeffnen)
-    room_node = {r["id"]: f"r{r['id']}" for r in rooms}
-    for o in wd["objects"]:
-        if o["building"] == sb["id"] and o["loot_tag"] and o["room"] in room_node:
-            w.add_container(Container(f"o{o['id']}", room_node[o["room"]], o["type"],
-                                      o["loot_tag"], o["type"], xy=(o["x"], o["y"])))
-    flur = next((i for i in w.home_rooms if w.nodes[i].rtype == "flur"), w.home_rooms[0])
-    # ---- Keller (synthetisch, abgeschlossen)
-    cel = Node("cellar", "Keller", "room", pos=w.nodes[flur].pos)
-    cel.zone = "home"
-    cel.frame = hf
-    w.add_node(cel)
-    w.add_edge(flur, "cellar", 0.4, lock="cellar")
-    for i, (otype, label) in enumerate([("cellar_shelf", "Kellerregal"),
-                                        ("cellar_shelf", "Vorratsregal"),
-                                        ("cellar_crate", "Kiste"), ("tool_box", "Werkzeugkasten")]):
-        w.add_container(Container(f"cel{i}", "cellar", otype, otype, label, name=label))
+    for o in list(wd["objects"]) + lv_objs:
+        if o["building"] == sb["id"] and o["loot_tag"] and o["room"] in nid_of:
+            nid = nid_of[o["room"]]
+            if nid == "cellar":
+                continue                             # Kellerbehaelter: cel<n> (unten)
+            w.add_container(Container(f"o{o['id']}", nid, o["type"], o["loot_tag"], o["type"],
+                                      xy=(o["x"], o["y"])))
+    flur_ids = [i for i in w.home_rooms if w.nodes[i].rtype == "flur" and w.nodes[i].level == 0]
+    st0 = next((sh for sh in shafts if sh["kind"] == "stairs"), None)
+    flur = (nid_of.get(st0["rooms"]["0"]) if st0 else None) or (flur_ids or w.home_rooms)[0]
+    # ---- Keller: Behaelter aus den Kellerraeumen (sonst synthetisch, abgeschlossen)
+    if not has_cellar_level:
+        cel = Node("cellar", "Keller", "room", pos=w.nodes[flur].pos)
+        cel.zone = "home"
+        cel.frame = hf
+        cel.level = -1
+        w.add_node(cel)
+        w.add_edge(flur, "cellar", STAIRS_MIN, lock="cellar", vertical="stairs", levels=1)
+    base = [("cellar_shelf", "Kellerregal"), ("cellar_shelf", "Vorratsregal"),
+            ("cellar_crate", "Kiste"), ("tool_box", "Werkzeugkasten")]
+    pool = sorted((o for o in lv_objs if o["building"] == sb["id"] and o["level"] < 0
+                   and o["loot_tag"]), key=lambda o: o["id"])
+    for ci, (otype, label) in enumerate(base):       # die vier Kellerbehaelter stehen an echten Objekten
+        o = next((q for q in pool if q["type"] == otype), None)
+        if o is not None:
+            pool.remove(o)
+        w.add_container(Container(f"cel{ci}", "cellar", otype, otype, label,
+                                  xy=(o["x"], o["y"]) if o else None, name=label))
     has_garage = rng.random() < 0.6     # (Garage wird erst nach dem Aussengraph angelegt;
                                         #  die Reihenfolge der Zufallszuege bleibt wie vor #63)
     # ---- Schluessel fuer den Keller: in einem Behaelter des Hauses (nicht immer)
@@ -482,6 +633,8 @@ def build(seed, wd=None):
     # ---- Einkaufswagen-Stellplatz am Supermarkt-Eingang
     w.add_container(Container("cart_super", "super_front", "cart_park", "cart_park", "cart_park"))
     locks_init = {"cellar": "locked"}
+    for lid in flat_lock.values():           # fremde Wohnungen (#83): Wohnungstueren verschlossen
+        locks_init[lid] = "locked"
     if "garage" in w.nodes:
         locks_init["garage"] = "locked"
     for (nid, lid, locked) in coarse:
@@ -489,6 +642,8 @@ def build(seed, wd=None):
             locks_init[lid] = "locked"
     w.locks_init = locks_init
     w.finalize_names()
+    if w.player_start and w.player_start_level:      # Wohnung im Obergeschoss: dort starten
+        w.start_node = w.node_at_tile(*w.player_start, frame=hf, level=w.player_start_level)
     r_super = w.route("outside", "super")
     w.meta = {"size": W, "start_building": sb["id"], "template": sb["template"],
               "garage": "garage" in w.nodes, "key_container": w.key_container,

@@ -84,5 +84,21 @@ def indoor_temp(sim, t):
     return mean + (INDOOR_HEATED_C - mean) * decay + INDOOR_SWING_K * swing * (1.0 - decay)
 
 
-def temp_at(sim, t, indoor):
+CELLAR_BASE_C = 12.0           # Keller (#83): kuehl und traege, kaum Tages-/Heizungseinfluss
+CELLAR_SEASON_K = 0.12         # Anteil der Jahreszeitenschwankung (Jahresmittel +-9,5 -> +-1,1 Grad)
+CELLAR_HEATED_BONUS_C = 0.5    # solange die Heizung laeuft, etwas waermer
+
+
+def cellar_temp(sim, t):
+    """Kellertemperatur in Grad C: ~10-14, ohne Tagesgang und ohne Rauschen (rein jahreszeitlich)."""
+    doy = start_doy(sim) + _clock_min(t) / DAY_MIN
+    season = YEAR_MEAN_C - YEAR_AMP_C * math.cos(2 * math.pi * (doy - COLDEST_DOY) / 365.0)
+    heated = CELLAR_HEATED_BONUS_C if t <= heating_off_t(sim) else 0.0
+    return CELLAR_BASE_C + CELLAR_SEASON_K * (season - YEAR_MEAN_C) + heated
+
+
+def temp_at(sim, t, indoor, level=0):
+    """Temperatur am Ort: Keller (``level < 0``, innen) kuehl und gleichmaessig, sonst innen/aussen."""
+    if indoor and level < 0:
+        return cellar_temp(sim, t)
     return indoor_temp(sim, t) if indoor else outdoor_temp(sim, t)

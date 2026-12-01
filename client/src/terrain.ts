@@ -81,6 +81,11 @@ export class Terrain {
     }
   }
 
+  /** Das Ganzbild (buildAll) oder null. */
+  wholeImage(): Phaser.GameObjects.Image | null {
+    return this.whole?.img ?? null;
+  }
+
   get currentLod(): number {
     return this.lod;
   }
@@ -262,8 +267,11 @@ export class Terrain {
           if (gl[code] === 'floor' && (w.bld[j] >= 0 ? this.floorBuilding.get(w.bld[j]) : undefined) !== fv) break;
           x2++;
         }
-        ctx.fillStyle = this.style(ctx, 'g', gl[code], lod, fv);
-        ctx.fillRect(x, y, x2 - x, 1.02);
+        if (gl[code] !== undefined) {
+          // Code ausserhalb der Legende = nichts zeichnen (Stockwerke: Kacheln ausserhalb des Grundrisses, #83)
+          ctx.fillStyle = this.style(ctx, 'g', gl[code], lod, fv);
+          ctx.fillRect(x, y, x2 - x, 1.02);
+        }
         x = x2;
       }
     }
@@ -278,8 +286,9 @@ export class Terrain {
         }
         let x2 = x + 1;
         while (x2 < xb && w.struct[y * n + x2] === code) x2++;
-        if (sl[code] !== 'frame') {
-          // 'frame' = Footprint-Maske unter einem gedrehten Grundstueck (#76): unsichtbar, der Frame zeichnet darueber
+        if (sl[code] !== 'frame' && sl[code] !== 'void') {
+          // 'frame' = Footprint-Maske unter einem gedrehten Grundstueck (#76): unsichtbar, der Frame zeichnet darueber;
+          // 'void' = ausserhalb des Gebaeude-Grundrisses auf einer Ebene (#83)
           ctx.fillStyle = this.style(ctx, 's', sl[code], lod);
           ctx.fillRect(x, y, x2 - x, 1.02);
         }

@@ -508,7 +508,7 @@ def world_clear(world, names):
 
 # --------------------------------------------------------------------------- Hauptfunktion
 
-def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None):
+def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_level=None):
     """Welt-Dict (Export-Format des Generators) aus Overpass-Roh-JSON. (lat, lon) = geokodierter
     Startpunkt (nur Bezugspunkt der Projektion; wird nicht exportiert)."""
     stats = Counter()
@@ -741,6 +741,15 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None):
     world.roads, world.plots = [], []
     world.meta["network"] = {"source": "osm", "frames": len(final),
                              "portals": stats["portals"]}
+    # ---- Stockwerke/Keller/Treppenhaeuser (#83): building:levels uebernehmen, sonst schaetzen
+    from .. import levels as LV
+    lv = LV.add_levels(world, seed, {b["id"]: b["levels"] for b in world.buildings
+                                     if b.get("levels")})
+    for k, v in lv.items():
+        stats[f"levels:{k}"] = v
+    sbld = world.buildings[world.start_building]
+    if sbld.get("flats"):                     # Mehrfamilienhaus: Spieler wohnt in einer Wohnung
+        LV.choose_start_flat(world, sbld, seed, start_level)
     data = g.export(world)
     data["source"] = "osm"
     data["osm_stats"] = {k: int(v) for k, v in sorted(stats.items())}
@@ -835,4 +844,5 @@ def generate_osm(location, seed=42, cache_dir=None, log=None):
     if cache_dir is None:
         raise ValueError("cache_dir fehlt (z. B. local/osm_cache)")
     lat, lon, raw = fetch.load(location, cache_dir)
-    return generate_osm_from_raw(raw, lat, lon, float(location.get("radius_m", 200)), seed, log)
+    return generate_osm_from_raw(raw, lat, lon, float(location.get("radius_m", 200)), seed, log,
+                                 location.get("start_level"))

@@ -136,8 +136,8 @@ Klickbare Ziele des Starthauses und des aktuellen Ortes:
 ```
 - `ref.id`: Behälter `o<id>`/`cel<n>`, Tür `door:<a>|<b>` (sortiert; `door:cellar|r91` = Kellertür), Leiche `corpse:N`
   (nur entdeckte), Tier `pet:N` (nur gesehene, mit Kachel), Wasserhahn = Raumknoten (`r88`).
-- `rect` (Kacheln, `[x, y, w, h]`) ist die Trefferfläche; `null` ohne Kartenposition (Keller-Behälter, nur wenn
-  die Figur dort ist). Die Kellertür bekommt eine Markierungskachel im Flur (reine Darstellung). Leichen/Tiere:
+- `rect` (Kacheln, `[x, y, w, h]`) ist die Trefferfläche; `null` ohne Kartenposition (Keller-Behälter ohne passendes
+  Kellerobjekt, nur wenn die Figur dort ist; mit Stockwerken (#83) haben Keller-Behälter `rect` und `level: -1`). Die Kellertür bekommt eine Markierungskachel im Flur (reine Darstellung). Leichen/Tiere:
   `tile` wie im State, der Client nimmt für die Trefferfläche die tatsächliche Sprite-Position.
 - Nicht enthalten (Sim kennt dafür keine Aktion bzw. Position): Fenster, Autos, Möbel ohne Inhalt.
 
@@ -210,6 +210,38 @@ plus Portal-Sprünge (Client und Sim nutzen nur die exportierten Anker); WASD: E
 `{"tile": [x, y], "frame": null | id}` (Standard `null`; unbekannter Frame: 400). Die Zahlen derselben Kachel in Welt und Frame
 sind verschiedene Orte; der Sim-Kern (`world.node_at_tile(x, y, frame)`) löst sie je Raster auf. Welt-Kacheln direkt vor einem
 Tor gehören zum Knoten „Vor dem Haus“.
+
+## Stockwerke, Keller, Treppenhäuser, Aufzüge: Positionen `{frame, level, tile}` (#83)
+
+**Modell**: Eine Ebene ist ein eigenes Kachelraster *im Host-Raster des Gebäudes* (Welt oder Frame, gleiche Ausrichtung und
+**gleiche Koordinaten** wie das Erdgeschoss). Ebene `-1` = Keller, `0` = Erdgeschoss, `1..n` = Obergeschosse. Ebene 0 liegt
+unverändert in den normalen Rastern (`struct`, `rooms`, `objects`); ohne Eintrag verhält sich ein Gebäude wie bisher (nur Ebene 0).
+Treppe und Aufzug sind **vertikale Portale**: begehbare Objekte (`type` `stairs`/`elevator`, `blocks: false`, `shaft` = Schacht-ID),
+auf jeder Ebene am selben Rechteck. Wasser und Strom gelten gebäudeweit; der Aufzug fährt nur mit Strom.
+
+**Export** (`start_area.json`):
+- `levels[]` (nur Ebenen ≠ 0): `{building, level, frame, rect: [x, y, w, h], struct (base64, w*h), rooms[], objects[], doors[], loose[]}`.
+  `rect` = Gebäude-Rechteck im Host-Raster; Räume/Objekte/Türen tragen Host-Koordinaten und global eindeutige IDs (`r<id>` bleibt eindeutig
+  über alle Ebenen), `level` je Raum/Objekt. Die Legende `struct` hat den Zusatz `"void"` (Kachel außerhalb des Grundrisses, nicht begehbar).
+- `buildings[i].level_range` `[min, max]`, `buildings[i].shafts[]`: `{id, kind: "stairs"|"elevator", rect, levels, rooms: {Ebene: Raum-ID}}`,
+  bei Mehrfamilienhäusern `flats[]`: `{id, level, name, rooms, door, entry_room, lockable}` (Wohnungstür, `kind: "flat"` in `doors`) und
+  `start_flat`; `player_start_level` (Ebene der Startkachel).
+- `building:levels` aus OSM bestimmt die Geschosse (n − 1 Obergeschosse), sonst wird nach Typ/Vorlage geschätzt; Keller nach Typ
+  (Starthaus und Mehrfamilienhäuser immer). Fiktiver Generator und OSM-Import nutzen dasselbe Modul (`proto/worldgen/levels.py`).
+
+**Server**:
+- `state.player.level`, `corpses[].level`, `pets[].level`, `objects[].level` (Standard 0, gilt wie `frame` für `rect`/`tile`).
+  `POST /api/move` nimmt `{"tile", "frame", "level"}` (Standard `0`); eine Kachel ohne Raum auf dieser Ebene → `ok: false`.
+- `state.building` (nur bei Stockwerken): `{level_range, levels: [{level, name}], shafts: [{id, kind, rect, levels}], elevator_power}`.
+- Neue klickbare Ziele (`/api/objects`): `ref.kind` `stairs`/`elevator`, `ref.id` = `"<Schacht>@<Ebene>"` (je Ebene ein Ziel, `level` gesetzt).
+  `POST /api/interact/options` liefert die Ziel-Etagen als Optionen („Treppe hinauf: 1. Obergeschoss“, „Aufzug nach: Erdgeschoss“);
+  ohne Strom sind alle Aufzug-Optionen `available: false` („Der Aufzug steht – ohne Strom fährt er nicht“), die Treppe geht immer. Ausführen wie
+  üblich über `/api/interact/do`; danach steht `state.player` auf der Ebene und der Schachtkachel der Zielebene.
+- Sim-Kern: je Raum und Ebene ein Knoten (`Node.level`); der Keller ist **ein** Knoten `cellar` (Schloss „Kellertür“ an der Treppe);
+  fremde Wohnungen sind grobe, lockbare Knoten (`flat<id>`, Schloss `flat_<id>`). Treppe: 0,3 min je Stockwerk, mit Last bis ×2,5 aufwärts
+  (abwärts 40 % davon) plus Anstrengung (Durst); Aufzug: 0,25 min + 0,08 je Stockwerk, nur bei Strom. Keller: 10–14 °C, Ware hält länger
+  (Verderb ×0,6), Leichen verwesen langsamer. Client: zeigt nur die Ebene der Figur (Etagenanzeige links); Klick auf Treppe/Aufzug
+  öffnet das Optionsmenü; die Übersicht (G) zeigt Gebäude von außen.
 
 ## Smartphone-Overlay (#75)
 Aufbereitung in `proto/housesim/phone.py`; der Client (`client/src/phone.ts`) zeigt nur an. **Jede Handlung ist eine
