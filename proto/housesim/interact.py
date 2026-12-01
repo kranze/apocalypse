@@ -144,6 +144,7 @@ def info(sess, ref):
     nid = d.get("node")
     nd = sess.sim.world.nodes.get(nid)
     d["frame"] = nd.frame if nd else None
+    d["cell"] = nd.cell if nd else None
     d.setdefault("level", nd.level if nd else 0)
     return d
 

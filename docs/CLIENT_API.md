@@ -243,6 +243,55 @@ auf jeder Ebene am selben Rechteck. Wasser und Strom gelten gebäudeweit; der Au
   (Verderb ×0,6), Leichen verwesen langsamer. Client: zeigt nur die Ebene der Figur (Etagenanzeige links); Klick auf Treppe/Aufzug
   öffnet das Optionsmenü; die Übersicht (G) zeigt Gebäude von außen.
 
+## Hex-Welt: Zellen, Koordinaten, Positionen `{cell, frame, level, tile}` (#88)
+
+Optional (Server `--cells local/saves/welt.sqlite --overview local/overview.sqlite [--extracts local/osm_extracts]`; ohne die
+Option bleibt alles wie oben: ein Einzel-Ausschnitt = Sonderfall „eine Zelle“, `--world-file` und Generator unverändert).
+Die Welt besteht aus **Zellen** (H3 Stufe 10, ~66 m Kantenlänge, Hex-String als ID), die **bei Bedarf angelegt** und im
+Spielstand gespeichert werden (`proto/worldgen/hexworld/cells.py`).
+
+**Koordinatenmodell („Zelle + lokaler Versatz“ im gemeinsamen metrischen System)**
+- Gemeinsames System: lokale Projektion um den Start, Meter, x Ost, y Süd; globale Kachel = Meter / `tile_m` (0,25 m).
+- Jede Zelle ist ein **normaler Export** (`GET /api/cell/<id>`, Format wie `start_area.json`, 800 × 800 Kacheln, `frames`, `portals`,
+  `levels`, Räume, Objekte **in lokalen Kacheln der Zelle** – Frames, Portale und Nav-Code bleiben unverändert je Zelle).
+  Zusatz `cell`: `{id, res, start, version, origin_tile: [ox, oy], origin_m, center_m, hex_m: [[x, y] × 6]}`.
+  **Globale Kachel = lokale Kachel + `origin_tile`** (ganzzahlig); `hex_m` = Sechseck in globalen Metern; das Raster ist auf Sechseck +
+  eigene Gebäude zentriert und umfasst beide. Gebäude tragen `osm` (`w123`/`r123`).
+- **Besitz**: Eine Zelle besitzt die Kacheln ihres Sechsecks plus 10 m Hof um ihre **eigenen** Gebäude, abzüglich der Grundrisse fremder
+  Gebäude. Alles andere ist **`void`** (Boden `void`, Struktur `void`: nicht begehbar, **nicht zeichnen**). Ein Gebäude gehört der Zelle
+  seines Mittelpunkts und wird dort immer ganz erzeugt (Frames, Innenräume, Etagen, Kinderzimmer); berührte Nachbarn sparen den Grundriss
+  aus. Straßen/Boden werden aus denselben globalen Daten gemalt und laufen nahtlos über die Grenze, Bäume sind positionsgebunden
+  deterministisch. Zeichnen = je Zelle um `origin_tile` versetzt, `void` überspringen.
+- Deterministisch aus Welt-Seed + Zell-ID (+ Quelldaten); **einmal angelegt nie neu erzeugt** (Spielstand `CellStore`: `cells` =
+  Export, `cell_state` = spätere Änderungen je Zelle/Schlüssel, `meta`). Nur die **Startzelle** (Zelle des Starthauses) hat `player_start`;
+  für andere Zellen liefert `GET /api/cell/<id>` die Rastermitte.
+- Grenze: ein eigenes Gebäude muss samt 10 m Hof in 200 m passen (sonst wird es massiv gemalt).
+
+**Server**
+- `state.player.cell` (+ `corpses[].cell`, `pets[].cell`, `objects[].cell`, `null` im Einzel-Ausschnitt); `state.world` nur im Zellmodus:
+  `{mode: "cells", cell, start_cell, cells: [Zell-IDs], pending: [im Hintergrund angelegte]}`.
+- `POST /api/move {"tile", "frame", "level", "cell"}`: `cell` = Zelle, deren Raster die Kachel meint (Standard: aktuelle; unbekannte/nicht
+  angelegte → 400). Liegt die Kachel (global) im Sechseck einer **anderen** Zelle, rechnet der Server sie in deren Raster um (legt die
+  Zelle ggf. sofort an) und setzt `state.player.cell`. Die Sim-Weltgraph-Kanten zwischen Zellen: Luftlinie × 1,35.
+- `GET /api/world` → `{mode: "area"}` bzw. `{mode: "cells", start_cell, cells, pending, tile_m, size}`.
+- `GET /api/cells` → `{start_cell, cells: [{id, origin_tile, center_m, start, frames, buildings: [{id, type, osm}]}], pending, errors}`.
+- `GET /api/cell/<id>[?create=1]` → Export der Zelle (404, wenn nicht angelegt und ohne `create`).
+- `POST /api/cells/materialize {"cells": [...] | "building": "w123" | "poi": "n123" | "around": "<Zelle>", "ring": 1}` →
+  `{new, cells}`. **Anlegen nach Ort**: Gebäude/POI legt **alle** vom Gebäude berührten Zellen an (z. B. ein Baumarkt über mehrere Felder).
+- `GET /api/places?kind=supermarket|pharmacy&limit=5` → grobe Orte aus der Übersicht (`id`, `type`, `cell`, `dist_m`, `xy_m`,
+  `materialized`): „nicht angelegte Orte“ mit Gebäudetyp und Entfernung.
+- **Vorausladen**: bei `GET /api/state` und jedem Zug prüft der Server, welche Nachbarzellen weniger als 45 m von der Figur entfernt sind
+  (Abstand zum Sechseck), und legt sie in einem Hintergrund-Thread an (keine Doppelaufträge, Fehler in `errors`); der Spielzug wartet
+  nicht. Neu angelegte Zellen bekommen einen Geländeknoten `cell_<id>` im Weltgraph (`World.sync_cells`).
+- Sim-Kern (`proto/housesim/world.py: build(seed, cells=…)`): Starthaus aus der Startzelle, Nachbarhäuser/Supermarkt/Apotheke aus
+  **allen** angelegten Zellen (fehlt ein Pflichtort, wird er aus der Übersicht gesucht und nach Ort angelegt; sonst Ersatzgebäude), je
+  Zelle ein Raster-Kontext (Wegfindung in der Zelle, zwischen Zellen Luftlinie × 1,35). `Node.cell` ist die Zelle des Knotens.
+
+**Client** (`client/src/cells.ts`): beim Start `GET /api/world`; im Zellmodus Detail der Zelle der Sitzung (`state.player.cell`, sonst
+Startzelle) per `GET /api/cell/<id>?create=1`. Klick auf eine `void`-Kachel (andere Zelle) → `POST /api/move {tile, cell}`; wechselt
+`state.player.cell`, lädt der Client die Seite neu (Sitzung läuft serverseitig weiter, `sessionStorage` überspringt den Dialog).
+Mehrzellen-Zusammensetzung in einer Ansicht (Nachbarzellen sichtbar zeichnen) ist noch offen (#89/#90).
+
 ## Smartphone-Overlay (#75)
 Aufbereitung in `proto/housesim/phone.py`; der Client (`client/src/phone.ts`) zeigt nur an. **Jede Handlung ist eine
 Sim-Kern-Aktion** über `Game.interact` (ein Zug: Zeit, Akku, Chronik, Diagnose-Log; Erzählung nur als Vorlage, nie LLM –

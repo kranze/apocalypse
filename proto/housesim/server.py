@@ -141,6 +141,10 @@ class Layout:
         return min(tiles, key=lambda t: ((t[0] - c[0]) ** 2 + (t[1] - c[1]) ** 2, t[1], t[0])) \
             if tiles else c
 
+    def cell_of(self, node):
+        """Zelle (Hex-Welt #88), deren Raster die Kacheln dieses Knotens liegen; None = Einzel-Ausschnitt."""
+        return self.w.nodes[node].cell
+
     def frame_of(self, node):
         """Raster (Frame-ID | None = Welt), in dem die Kacheln dieses Knotens liegen (#76)."""
         return self.w.nodes[node].frame
@@ -198,6 +202,7 @@ class Session:
         else:
             self.tile = self.layout.anchor(self.game.sim.pos)
             self.frame = self.layout.frame_of(self.game.sim.pos)    # None = Welt (#76)
+        self.cell = self.layout.cell_of(self.game.sim.pos)          # Hex-Welt (#88)
         self.level = self.layout.level_of(self.game.sim.pos)        # Ebene (#83)
         self.node = self.game.sim.pos
         self.idea_cache = {}                 # LLM-Ideen der letzten Anfrage (interact.ideas)
@@ -213,6 +218,7 @@ class Session:
             self.node = self.sim.pos
             self.tile = self.layout.anchor(self.node, self._occupied(self.node))
             self.frame = self.layout.frame_of(self.node)
+            self.cell = self.layout.cell_of(self.node)
             self.level = self.layout.level_of(self.node)
 
     def _occupied(self, node):
@@ -224,26 +230,37 @@ class Session:
         self._resync_tile()
         return {"narration": res.narration, "events": res.events, "state": self.state()}
 
-    def move(self, tile, frame=None, level=0):
+    def move(self, tile, frame=None, level=0, cell=None):
         sim, w = self.sim, self.sim.world
         if not sim.alive:
             return {"ok": False, "narration": "Du bist tot.", "events": [], "state": self.state()}
         tile = (int(tile[0]), int(tile[1]))
-        target = w.node_at_tile(*tile, frame=frame, level=level)
+        cell = cell or self.cell
+        if w.cells is not None and frame is None and level == 0:
+            # Hex-Welt: eine Kachel jenseits der Zellgrenze gehoert zur Nachbarzelle (Kachel umrechnen)
+            cw = w.cells
+            nc = cw.cell_at_tile(cell, tile)
+            if nc != cell:                    # Nachbarzelle noch nicht da (Vorausladen zu langsam): jetzt anlegen
+                cw.materialize([nc])
+                w.sync_cells()
+                tile = cw.local_tile(nc, cw.global_tile(cell, tile))
+                cell = nc
+        target = w.node_at_tile(*tile, frame=frame, level=level, cell=cell)
         if target is None:                        # Ebene ohne Raum an dieser Kachel (#83)
             return {"ok": False, "narration": None, "events": [], "state": self.state()}
         if target == sim.pos:                     # gleicher Knoten: Laufen kostet keine Spielzeit
             if self.layout.contains(target, tile):
-                self.tile, self.frame, self.level = tile, frame, level
+                self.tile, self.frame, self.level, self.cell = tile, frame, level, cell
                 return {"ok": True, "narration": None, "events": [], "state": self.state()}
             return {"ok": False, "narration": None, "events": [], "state": self.state()}
         res = self.game.move_to(target)
         self.node = sim.pos
         if res.ok and self.layout.contains(target, tile):
-            self.tile, self.frame, self.level = tile, frame, level
+            self.tile, self.frame, self.level, self.cell = tile, frame, level, cell
         else:
             self.tile = self.layout.anchor(self.node, self._occupied(self.node))
             self.frame = self.layout.frame_of(self.node)
+            self.cell = self.layout.cell_of(self.node)
             self.level = self.layout.level_of(self.node)
         return {"ok": res.ok, "narration": res.narration or None, "events": res.events,
                 "state": self.state()}
@@ -261,6 +278,7 @@ class Session:
             self.node = self.sim.pos
             occ = self._occupied(self.node)
             self.frame = self.layout.frame_of(self.node)
+            self.cell = self.layout.cell_of(self.node)
             self.level = self.layout.level_of(self.node)
             shaft = self.layout.shaft_tile(self.node) if tgt.get("kind") in ("stairs", "elevator") \
                 else None
@@ -269,6 +287,29 @@ class Session:
                                   else self.layout.anchor(self.node, occ))
         return {"ok": not res.rejected, "reason": None, "narration": res.narration,
                 "events": res.events, "state": self.state()}
+
+    def world_tick(self):
+        """Hex-Welt (#88): Gelaendeknoten fuer neu angelegte Zellen und Vorausladen, wenn sich die
+        Figur dem Zellrand naehert (Hintergrund, ohne Spielstopp)."""
+        w = self.sim.world
+        cw = w.cells
+        if cw is None:
+            return
+        w.sync_cells()
+        tile = self.tile
+        if self.frame is not None:
+            gr = w.cell_grids.get(self.cell)
+            tile = gr.world_anchor(self.frame, tile) if gr else None
+        if tile is not None and self.cell:
+            cw.on_player_moved(self.cell, (int(tile[0]), int(tile[1])))
+
+    def world_info(self):
+        """``state.world`` (nur Hex-Welt): Zelle der Figur, Startzelle, angelegte und ausstehende Zellen."""
+        cw = self.sim.world.cells
+        if cw is None:
+            return {"mode": "area"}
+        return {"mode": "cells", "cell": self.cell, "start_cell": self.sim.world.home_cell,
+                "cells": cw.materialized(), "pending": cw.pending()}
 
     def _inventory(self):
         sim = self.sim
@@ -294,6 +335,7 @@ class Session:
     # -- State
     def state(self):
         sim, g = self.sim, self.game
+        self.world_tick()
         prof = sim.profile
         m = int(sim.t + _start_min())
         day = int(m // 1440)
@@ -307,7 +349,7 @@ class Session:
                      "minutes": round(sim.t, 1)},
             "player": {"node": sim.pos, "node_name": de_text(sim.world.nodes[sim.pos].name),
                        "tile": list(self.tile), "frame": self.frame, "level": self.level,
-                       "alive": bool(sim.alive)},
+                       "cell": self.cell, "alive": bool(sim.alive)},
             "building": self._building(),
             "status": {
                 "hunger": {"label": stage(sim.hunger, HUNGER), "value": round(sim.hunger, 2)},
@@ -327,6 +369,7 @@ class Session:
             "inventory": self._inventory(),
             "log_tail": [ln for _d, ln in g.chron.lines][-RECENT_LOG:],
             "ended": g.ended,
+            **({"world": self.world_info()} if sim.world.cells is not None else {}),
         }
 
     def _building(self):
@@ -353,6 +396,7 @@ class Session:
             tile = self.layout.object_tile(oid, o["node"],
                                            near_bed=bool(m and m.relation == "partner"))
             out.append({"id": oid, "tile": list(tile), "frame": self.layout.frame_of(o["node"]),
+                        "cell": self.layout.cell_of(o["node"]),
                         "level": self.layout.level_of(o["node"]),
                         "name": m.name if m else None,
                         "stage": st, "stage_name": BODIES.stage_name(st), "visual": visual_of(st),
@@ -380,6 +424,7 @@ class Session:
                     tile = self.layout.object_tile(pid, node)
                 ent["tile"] = list(tile)
                 ent["frame"] = self.frame if ent["following"] else self.layout.frame_of(node)
+                ent["cell"] = self.cell if ent["following"] else self.layout.cell_of(node)
                 ent["level"] = self.level if ent["following"] else self.layout.level_of(node)
             else:
                 ent["heard"] = True
@@ -406,6 +451,16 @@ class MoveReq(BaseModel):
     tile: list[int]
     frame: int | None = None          # Raster der Kachel: None = Welt, sonst Frame-ID (#76)
     level: int = 0                    # Ebene der Kachel (#83): -1 Keller, 0 EG, 1.. Obergeschosse
+    cell: str | None = None           # Hex-Welt (#88): Zelle, deren Raster die Kachel meint (None = aktuelle)
+
+
+class MaterializeReq(BaseModel):
+    """Hex-Welt (#88): Zellen anlegen - Liste, Gebaeude/POI (alle beruehrten Zellen) oder Ring."""
+    cells: list[str] | None = None
+    building: str | None = None
+    poi: str | None = None
+    around: str | None = None
+    ring: int = 1
 
 
 class RefReq(BaseModel):
@@ -515,11 +570,80 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
         size = s.sim.world.meta.get("size", 800)
         if not (0 <= x < size and 0 <= y < size):
             raise HTTPException(400, "Kachel liegt außerhalb der Karte")
-        grids = s.sim.world.grids
+        w = s.sim.world
+        if req.cell is not None and (w.cells is None or not w.cells.is_materialized(req.cell)):
+            raise HTTPException(400, "unbekannte oder nicht angelegte Zelle")
+        grids = w.cell_grids.get(req.cell or s.cell) if w.cell_grids else w.grids
         if req.frame is not None and (grids is None or req.frame not in grids.frames):
             raise HTTPException(400, "unbekannter Frame")
         with s.lock:
-            return s.move((x, y), req.frame, req.level)
+            return s.move((x, y), req.frame, req.level, req.cell)
+
+    # ---- Hex-Welt (#88): Zellen anlegen, Detail je Zelle laden
+    def cellworld():
+        from .sim import get_cell_world
+        cw = get_cell_world()
+        if cw is None:
+            raise HTTPException(404, "keine Hex-Welt (Server ohne --cells)")
+        return cw
+
+    @app.get("/api/world")
+    def world_info():
+        from .sim import get_cell_world
+        cw = get_cell_world()
+        if cw is None:
+            return {"mode": "area"}
+        return {"mode": "cells", "start_cell": cw.start_cell(), "cells": cw.materialized(),
+                "pending": cw.pending(), "tile_m": 0.25, "size": 800}
+
+    @app.get("/api/cells")
+    def cells_list():
+        cw = cellworld()
+        return {"start_cell": cw.start_cell(),
+                "cells": [cw.store.summary(c) for c in cw.materialized()],
+                "pending": cw.pending(), "errors": dict(cw.errors)}
+
+    @app.get("/api/cell/{cell}")
+    def cell_detail(cell: str, create: int = 0):
+        cw = cellworld()
+        if not cw.is_materialized(cell):
+            if not create:
+                raise HTTPException(404, "Zelle nicht angelegt (create=1 legt sie an)")
+            try:
+                cw.materialize([cell])
+            except Exception as e:  # noqa: BLE001
+                raise HTTPException(400, f"Zelle nicht anlegbar: {e}")
+        ex = dict(cw.export(cell))
+        if not ex.get("player_start"):        # Zelle ohne Startgebaeude: Client braucht eine Figur-Startkachel
+            ex["player_start"] = [ex["width"] // 2, ex["height"] // 2]
+        return ex
+
+    @app.post("/api/cells/materialize")
+    def cells_materialize(req: MaterializeReq):
+        cw = cellworld()
+        try:
+            if req.building:
+                new = cw.materialize_building(req.building)
+            elif req.poi:
+                new = cw.materialize_poi(req.poi)
+            elif req.around:
+                new = cw.ensure_ring(req.around, max(0, min(3, req.ring)))
+            elif req.cells:
+                new = cw.materialize(req.cells)
+            else:
+                raise HTTPException(400, "cells, building, poi oder around angeben")
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        s = holder["session"]
+        if s is not None:
+            with s.lock:
+                s.sim.world.sync_cells()
+        return {"new": new, "cells": cw.materialized()}
+
+    @app.get("/api/places")
+    def places(kind: str = "supermarket", limit: int = 5):
+        cw = cellworld()
+        return {"places": cw.find_places(kind, None, max(1, min(20, limit)))}
 
     @app.get("/api/objects")
     def objects():
@@ -609,6 +733,14 @@ def main(argv=None):
     ap.add_argument("--world-file",
                     help="Welt aus exportierter JSON-Datei (python -m proto.worldgen --source osm, "
                          "#81); muss zur Karte des Clients passen (prepare.mjs --source osm)")
+    ap.add_argument("--cells", metavar="SAVE.sqlite",
+                    help="Hex-Welt (#88): Spielstand (SQLite, z. B. local/saves/welt.sqlite) fuer "
+                         "angelegte Zellen; braucht --overview (siehe docs/CLIENT_API.md)")
+    ap.add_argument("--overview", help="Uebersichts-DB (python -m proto.worldgen.hexworld "
+                                       "build-overview) fuer --cells")
+    ap.add_argument("--extracts", help="PBF-Auszuege fuer Detail-Daten (mit --cells)")
+    ap.add_argument("--detail-radius-m", type=float, default=700.0,
+                    help="Umkreis der Detail-Daten aus --extracts (ausserhalb: Uebersichtsdaten)")
     ap.add_argument("--legacy-only", action="store_true",
                     help="Behaelter nur mit den festen Loot-Tabellen (ohne Objekt-DB, #74)")
     a = ap.parse_args(argv)
@@ -618,6 +750,23 @@ def main(argv=None):
     if a.world_file:
         from .sim import set_world_file
         set_world_file(a.world_file)
+    if a.cells:
+        if not a.overview:
+            ap.error("--cells braucht --overview")
+        from .sim import set_cell_world
+        from proto.worldgen.hexworld import cells as HC
+        from proto.worldgen.hexworld.store import OverviewDB
+        db = OverviewDB(a.overview)
+        srcs = []
+        if a.extracts:
+            from proto.worldgen.hexworld import extract as HX
+            lat, lon = db.meta()["origin"]
+            srcs.append(HC.ExtractSource(HX.list_pbf(a.extracts), lat, lon, a.detail_radius_m,
+                                         Path(a.cells).parent / "extract_cache", log=print))
+        srcs.append(HC.OverviewSource(db))
+        cw = HC.CellWorld(HC.CompositeSource(*srcs), db, HC.CellStore(a.cells), a.seed, log=print)
+        cw.start_cell()
+        set_cell_world(cw)
     if a.legacy_only:
         from . import items as _IT
         _IT.LEGACY_ONLY = True

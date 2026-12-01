@@ -268,8 +268,9 @@ export class Terrain {
           if (gl[code] === 'floor' && (w.bld[j] >= 0 ? this.floorBuilding.get(w.bld[j]) : undefined) !== fv) break;
           x2++;
         }
-        if (gl[code] !== undefined) {
-          // Code ausserhalb der Legende = nichts zeichnen (Stockwerke: Kacheln ausserhalb des Grundrisses, #83)
+        if (gl[code] !== undefined && gl[code] !== 'void') {
+          // Code ausserhalb der Legende = nichts zeichnen (Stockwerke: Kacheln ausserhalb des Grundrisses, #83);
+          // 'void' = Kachel, die eine andere Hex-Zelle besitzt (#88)
           ctx.fillStyle = this.style(ctx, 'g', gl[code], lod, fv);
           ctx.fillRect(x, y, x2 - x, 1.02);
         }

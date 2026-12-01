@@ -8,6 +8,7 @@ import { makeMock } from './mock';
 import { GameUI } from './ui';
 import { WorldScene } from './scene';
 import { World, type WorldJson } from './world';
+import { loadWorldJson, RESUME_KEY } from './cells';
 
 class BootScene extends Phaser.Scene {
   constructor(private world: World, private assets: AssetIndex, private onReady: (s: WorldScene) => void) {
@@ -31,14 +32,15 @@ class BootScene extends Phaser.Scene {
 
 async function main(): Promise<void> {
   const base = import.meta.env.BASE_URL;
-  const res = await fetch(`${base}data/start_area.json`);
-  const text = await res.text();
-  if (!res.ok || text.trimStart().startsWith('<')) {
+  // Einzel-Ausschnitt: data/start_area.json; Hex-Welt (#88): Detail der Zelle der Figur (GET /api/cell/<id>)
+  const loaded = await loadWorldJson(base);
+  if (!loaded) {
     document.getElementById('hud')!.textContent =
       'Keine Weltdaten gefunden. Bitte "npm run worldgen" ausführen (siehe client/README.md).';
     return;
   }
-  const world = new World(JSON.parse(text) as WorldJson);
+  const world = new World(loaded.json as WorldJson);
+  const cellId = loaded.cell; // angezeigte Zelle (null = Einzel-Ausschnitt)
   const assets = await loadAssetIndex();
   const api: Api = new URLSearchParams(location.search).get('mock') === '1' ? makeMock(world) : realApi;
   const sceneReady = new Promise<WorldScene>((resolve) => {
@@ -77,6 +79,16 @@ async function main(): Promise<void> {
   };
   const show = (events: GameEvent[]) => events.forEach((e) => ui.event(e));
   const refresh = (st: State) => {
+    // Hex-Welt: ist die Figur in eine andere Zelle gewechselt, deren Detail laden (Seite neu, Sitzung laeuft weiter)
+    if (cellId && st.player.cell && st.player.cell !== cellId) {
+      try {
+        sessionStorage.setItem(RESUME_KEY, '1');
+      } catch {
+        /* ohne Speicher: Weiterspielen-Dialog */
+      }
+      location.reload();
+      return;
+    }
     ui.setState(st);
     scene.setEntities(st.corpses, st.pets);
     interact.setInventory(st.inventory);
@@ -204,9 +216,22 @@ async function main(): Promise<void> {
     else st.log_tail.forEach((l) => ui.system(l));
     ui.focusInput();
   };
+  scene.onVoidClick = cellId
+    ? (tile) =>
+        void queue(async () => {
+          try {
+            const r = await api.move(tile, null, 0, cellId); // Server rechnet die Kachel in die Nachbarzelle um
+            if (r.narration) ui.narrate(r.narration);
+            show(r.events);
+            refresh(r.state);
+          } catch (e) {
+            ui.system(`Fehler: ${(e as Error).message}`);
+          }
+        })
+    : null;
   scene.enableSync((tile, frame, level) =>
     queue(async () => {
-      const r = await api.move(tile, frame, level);
+      const r = await api.move(tile, frame, level, cellId);
       if (r.narration) ui.narrate(r.narration);
       show(r.events);
       refresh(r.state);
@@ -226,7 +251,16 @@ async function main(): Promise<void> {
   } catch {
     running = null;
   }
-  if (running) {
+  let autoResume = false;
+  try {
+    autoResume = sessionStorage.getItem(RESUME_KEY) === '1';
+    sessionStorage.removeItem(RESUME_KEY);
+  } catch {
+    /* kein Speicher */
+  }
+  if (running && autoResume) {
+    begin(running, null); // Zellwechsel: ohne Dialog weiterspielen
+  } else if (running) {
     const st = running;
     creation.offerResume(
       st,

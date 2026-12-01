@@ -24,6 +24,7 @@ export interface Corpse {
   id: string;
   tile: Tile;
   frame?: number | null; // Raster von tile: null/fehlt = Welt, sonst Frame-ID (gedrehtes Grundstueck, #76)
+  cell?: string | null; // Hex-Welt (#88): Zelle, deren Raster tile/frame meinen; null/fehlt = Einzel-Ausschnitt
   level?: number; // Ebene (#83): -1 Keller, 0 Erdgeschoss, 1.. Obergeschosse; fehlt = 0
   name: string | null;
   stage: number;
@@ -37,6 +38,7 @@ export interface Pet {
   name: string | null;
   tile?: Tile | null; // fehlt, solange das Tier nur gehoert wurde
   frame?: number | null;
+  cell?: string | null;
   level?: number;
   alive: boolean;
   following: boolean;
@@ -63,7 +65,9 @@ export interface BuildingInfo {
 export interface State {
   seed: number;
   time: { day: number; clock: string; minutes: number };
-  player: { node: string; node_name: string; tile: Tile; frame?: number | null; level?: number; alive: boolean };
+  player: { node: string; node_name: string; tile: Tile; frame?: number | null; cell?: string | null; level?: number; alive: boolean };
+  /** Hex-Welt (#88): nur im Zellmodus (`mode: 'cells'`); sonst fehlt das Feld. */
+  world?: { mode: 'area' | 'cells'; cell?: string | null; start_cell?: string; cells?: string[]; pending?: string[] };
   building?: BuildingInfo | null;
   status: Status;
   profile: { name: string; age: number; beruf: string; wohnort: string };
@@ -290,7 +294,7 @@ export interface Api {
   newGame(seed: number, answers: Answers | null): Promise<NewResp>;
   state(): Promise<State>;
   act(text: string): Promise<ActResp>;
-  move(tile: Tile, frame?: number | null, level?: number): Promise<MoveResp>;
+  move(tile: Tile, frame?: number | null, level?: number, cell?: string | null): Promise<MoveResp>;
   objects(): Promise<{ objects: WorldObject[] }>;
   interactOptions(ref: Ref, withItem?: string | null): Promise<OptionsResp>;
   interactIdeas(ref: Ref, withItem?: string | null): Promise<IdeasResp>;
@@ -343,7 +347,7 @@ export const realApi: Api = {
   newGame: (seed, answers) => req('/new', { seed, answers }),
   state: () => req('/state'),
   act: (text) => req('/act', { text }),
-  move: (tile, frame, level) => req('/move', { tile, frame: frame ?? null, level: level ?? 0 }),
+  move: (tile, frame, level, cell) => req('/move', { tile, frame: frame ?? null, level: level ?? 0, cell: cell ?? null }),
   objects: () => req('/objects'),
   interactOptions: (ref, withItem) => req('/interact/options', { ref, with_item: withItem ?? null }),
   interactIdeas: (ref, withItem) => req('/interact/ideas', { ref, with_item: withItem ?? null }, 180000),

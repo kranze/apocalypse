@@ -103,7 +103,27 @@ def set_world_file(path):
     _WORLD_FILE = str(path) if path else None
 
 
+_CELL_WORLD = None          # Hex-Welt (#88): hexworld.cells.CellWorld; None = Einzel-Ausschnitt
+
+
+def set_cell_world(cw):
+    """Hex-Welt (#88) statt Einzel-Ausschnitt: Starthaus aus der Startzelle, Orte aus der Menge
+    angelegter Zellen. ``None`` schaltet zurueck."""
+    global _CELL_WORLD
+    _CELL_WORLD = cw
+    _WORLD_CACHE.clear()
+
+
+def get_cell_world():
+    return _CELL_WORLD
+
+
 def get_world(seed):
+    if _CELL_WORLD is not None:
+        key = ("cells", id(_CELL_WORLD), seed)
+        if key not in _WORLD_CACHE:
+            _WORLD_CACHE[key] = build(seed, cells=_CELL_WORLD)
+        return _WORLD_CACHE[key]
     if _WORLD_FILE:
         key = ("file", _WORLD_FILE, seed)
         if key not in _WORLD_CACHE:

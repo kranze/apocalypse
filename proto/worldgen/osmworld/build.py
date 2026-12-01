@@ -121,7 +121,10 @@ def _is_tunnel(tags):
 
 # --------------------------------------------------------------------------- Aussenwelt
 
-def paint_outside(world, P, rng, stats):
+def paint_outside(world, P, rng, stats, owned=None, tree_rng=None):
+    """Aussenwelt malen. Zell-Modus (#88): ``owned`` = Maske der Kacheln, die diese Zelle besitzt
+    (Baeume/Baenke nur ganz darin), ``tree_rng(poly, i, j)`` = positionsgebundene Zufallsquelle,
+    damit Nachbarzellen dieselben Baeume setzen."""
     gr, st = world.ground, world.struct
     # Landnutzung: erst harte Flaechen/Parkplaetze, dann Gruen (kleinere Flaechen spaeter)
     areas = sorted(P["areas"], key=lambda a: -geo.poly_area(a["poly"]))
@@ -167,19 +170,19 @@ def paint_outside(world, P, rng, stats):
         asph, walk = ROAD_CLASSES[t["highway"]]
         asph = _width(t, asph, 2.5, 14.0)
         if walk > 0 and t.get("sidewalk") not in ("no", "none") and t.get("service") != "driveway":
-            tiles = geo.polyline_tiles(r["pts"], asph + 2 * walk, TILE_M, C0)
+            tiles = geo.polyline_tiles(r["pts"], asph + 2 * walk, TILE_M, C0, SIZE)
             paint_tiles(gr, tiles, G["sidewalk"], only={G["grass"], G["park_grass"], G["lot"]})
     for r in paths:
         t = r["tags"]
         w = _width(t, PATH_CLASSES[t["highway"]], 0.8, 6.0)
         code = G["sidewalk"] if t.get("footway") in ("sidewalk", "crossing") else G["path"]
-        paint_tiles(gr, geo.polyline_tiles(r["pts"], w, TILE_M, C0), code,
+        paint_tiles(gr, geo.polyline_tiles(r["pts"], w, TILE_M, C0, SIZE), code,
                     only={G["grass"], G["park_grass"], G["lot"], G["sidewalk"]})
     for r in sorted(roads, key=lambda r: _width(r["tags"], ROAD_CLASSES[r["tags"]["highway"]][0])):
         t = r["tags"]
         asph = _width(t, ROAD_CLASSES[t["highway"]][0], 2.5, 14.0)
         code = G["driveway"] if t.get("service") == "driveway" else G["asphalt"]
-        paint_tiles(gr, geo.polyline_tiles(r["pts"], asph, TILE_M, C0), code,
+        paint_tiles(gr, geo.polyline_tiles(r["pts"], asph, TILE_M, C0, SIZE), code,
                     only=None if code == G["asphalt"] else
                     {G["grass"], G["park_grass"], G["lot"], G["sidewalk"], G["path"]})
         stats[f"road:{t['highway']}"] += 1
@@ -195,7 +198,7 @@ def paint_outside(world, P, rng, stats):
                 stats[f"barrier:ignored:{k}"] += 1
             continue
         code = S["hedge"] if k == "hedge" else S["fence"]
-        for (x, y) in geo.polyline_tiles(b["pts"], 0.3 if FENCE_TAGS[k] == 1 else 0.5, TILE_M, C0):
+        for (x, y) in geo.polyline_tiles(b["pts"], 0.3 if FENCE_TAGS[k] == 1 else 0.5, TILE_M, C0, SIZE):
             if 0 <= x < SIZE and 0 <= y < SIZE:
                 i = y * SIZE + x
                 if st[i] == 0 and gr[i] in soft:
@@ -215,7 +218,7 @@ def paint_outside(world, P, rng, stats):
         for yy in (y, y + 1):
             for xx in (x, x + 1):
                 i = yy * SIZE + xx
-                if st[i] or gr[i] not in free:
+                if st[i] or gr[i] not in free or (owned is not None and not owned[i]):
                     return False
         world.set_struct_rect(x, y, 2, 2, g.S_TREE)
         return True
@@ -233,21 +236,26 @@ def paint_outside(world, P, rng, stats):
         pts = a["poly"]
         xs = [p[0] for p in pts]
         ys = [p[1] for p in pts]
-        x = min(xs)
+        x, ci = min(xs), 0
         while x < max(xs):
-            y = min(ys)
+            y, cj = min(ys), 0
             while y < max(ys):
-                jx, jy = rng.uniform(-2.5, 2.5), rng.uniform(-2.5, 2.5)
-                if geo.point_in_poly(x + jx, y + jy, pts) and rng.random() < 0.45:
+                rr = tree_rng(a, ci, cj) if tree_rng else rng
+                jx, jy = rr.uniform(-2.5, 2.5), rr.uniform(-2.5, 2.5)
+                if geo.point_in_poly(x + jx, y + jy, pts) and rr.random() < 0.45:
                     stats["tree:field"] += tree(*_tile(x + jx, y + jy))
                 y += 5.0
+                cj += 1
             x += 5.0
+            ci += 1
     # Baenke
     for p in P["pois"]:
         if p["tags"].get("amenity") == "bench":
             cx, cy = _tile(*p["pt"])
             x, y = int(round(cx)) - 3, int(round(cy)) - 1
             if 0 <= x and x + 7 <= SIZE and 0 <= y and y + 2 <= SIZE \
+                    and (owned is None or all(owned[yy * SIZE + xx] for yy in (y, y + 1)
+                                              for xx in range(x, x + 7))) \
                     and g.rect_free(st, SIZE, x, y, 7, 2) \
                     and all(gr[yy * SIZE + xx] in (G["grass"], G["park_grass"], G["sidewalk"],
                                                   G["path"], G["lot"])
@@ -658,21 +666,53 @@ def world_clear(world, names):
 
 # --------------------------------------------------------------------------- Hauptfunktion
 
+def buffer_mask(arr, poly_m, buf_m):
+    """Kacheln innerhalb ``buf_m`` Metern um das Polygon (inkl. Innenraum) in ``arr`` setzen
+    (grobes 1-m-Raster, Zell-Modus #88)."""
+    step = int(round(1.0 / TILE_M))
+    xs = [p[0] for p in poly_m]
+    ys = [p[1] for p in poly_m]
+    gx0, gx1 = int(math.floor(min(xs) - buf_m)), int(math.ceil(max(xs) + buf_m))
+    gy0, gy1 = int(math.floor(min(ys) - buf_m)), int(math.ceil(max(ys) + buf_m))
+    for gy in range(gy0, gy1 + 1):
+        for gx in range(gx0, gx1 + 1):
+            px, py = gx + 0.5, gy + 0.5
+            if geo.point_in_poly(px, py, poly_m) or geo.dist_point_poly(px, py, poly_m) <= buf_m:
+                tx, ty = int(round(C0 + gx / TILE_M)), int(round(C0 + gy / TILE_M))
+                for yy in range(max(0, ty), min(SIZE, ty + step)):
+                    a = yy * SIZE
+                    x0, x1 = max(0, tx), min(SIZE, tx + step)
+                    if x1 > x0:
+                        arr[a + x0:a + x1] = b"\x01" * (x1 - x0)
+
+
 def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_level=None,
-                          report=None):
+                          report=None, cell=None):
     """Welt-Dict (Export-Format des Generators) aus Overpass-Roh-JSON. (lat, lon) = geokodierter
-    Startpunkt (nur Bezugspunkt der Projektion; wird nicht exportiert)."""
+    Startpunkt (nur Bezugspunkt der Projektion; wird nicht exportiert).
+
+    ``cell`` (Hex-Welt #88; sonst None = bisheriges Verhalten): Detail fuer EINE Zelle im
+    gemeinsamen metrischen System um (lat, lon). Dict mit ``origin_m`` (Zellmitte in globalen
+    Metern, auf das Kachelraster gerastet = Welt-Ursprung des Rasters), ``hex`` (Zellumriss,
+    globale Meter), ``owned(b)`` (gehoert das Gebaeude ``b`` dieser Zelle?), ``start`` (Start-
+    gebaeude hier suchen). Gebaeude anderer Zellen werden ausgespart (Kacheln ``void``), eigene
+    ganz erzeugt."""
     stats = Counter()
+    cellmode = cell is not None
     P = parse.parse(raw, lat, lon)
     stats["holes_ignored"] = P["stats"]["holes_ignored"]
     stats["open_buildings"] = P["stats"]["open_buildings"]
     rng = random.Random(f"{seed}|osm|layout")
-    if not P["buildings"]:
+    if not P["buildings"] and not cellmode:
         raise OsmWorldError("keine Gebaeude im Ausschnitt")
     # ---- Gebaeude klassifizieren (Geometrie je Gebaeude)
     pois_by = assign_pois(P)
     infos = []
+    foreign = []                            # Zell-Modus: Umrisse fremder Gebaeude (ausgespart)
     for i, b in enumerate(P["buildings"]):
+        if cellmode and not cell["owned"](b):
+            foreign.append(b["poly"])
+            continue
         poly = b["poly"]
         cx, cy = geo.centroid(poly)
         th = geo.min_area_angle(poly)
@@ -683,6 +723,7 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
                                  landuse_at(P, cx, cy), stats)
         info.update({"idx": i, "c": (cx, cy), "area": area, "short": sh, "long": lo,
                      "poly": poly, "osm_id": b["id"], "tags": b["tags"],
+                     **({"osm_key": f"{b['kind'][0]}{b['id']}"} if cellmode else {}),
                      "roof_levels": classify.parse_levels({"levels": b["tags"].get("roof:levels")})})
         infos.append(info)
     # ---- Startgebaeude
@@ -692,24 +733,24 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
                                            geo.dist_point_poly(0.0, 0.0, inf["poly"]),
                                            inf["osm_id"]))
     start_info = None
-    for inf in order:
+    for inf in (order if (not cellmode or cell.get("start")) else ()):
         if hosts_house(inf) and (inf["type"] == "house" or
                                  geo.point_in_poly(0.0, 0.0, inf["poly"])):
             start_info = inf
             break
-    if start_info is None:
+    if start_info is None and (not cellmode or cell.get("start")):
         raise OsmWorldError("kein geeignetes Wohnhaus als Startgebaeude")
-    if start_info["type"] != "house":
+    if start_info is not None and start_info["type"] != "house":
         stats["start_override"] += 1
         start_info.update({"type": "house", "name": classify.NAMES_OSM["house"],
                            "template": classify.house_template(start_info["tags"],
                                                                start_info["area"],
                                                                start_info["short"],
                                                                start_info["levels"])})
-    if start_info is not order[0]:
+    if start_info is not None and start_info is not order[0]:
         stats["start_not_containing"] += 1
-    # ---- Welt um das Startgebaeude zentrieren
-    ox, oy = start_info["c"]
+    # ---- Welt um das Startgebaeude (Zell-Modus: um die Zellmitte) zentrieren
+    ox, oy = cell["origin_m"] if cellmode else start_info["c"]
     for inf in infos:
         inf["poly"] = [(x - ox, y - oy) for x, y in inf["poly"]]
         inf["c"] = (inf["c"][0] - ox, inf["c"][1] - oy)
@@ -725,6 +766,7 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
     P["trees"] = [(x - ox, y - oy) for x, y in P["trees"]]
     for p in P["pois"]:
         p["pt"] = (p["pt"][0] - ox, p["pt"][1] - oy)
+    foreign = [[(x - ox, y - oy) for x, y in poly] for poly in foreign]
     for e in P["entrances"]:
         e["pt"] = (e["pt"][0] - ox, e["pt"][1] - oy)
     assign_entrances(P["entrances"], infos, stats)
@@ -732,9 +774,26 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
     # ---- Welt
     world = g.World(seed)
     world._rng = random.Random(f"{seed}|osm|start")
-    paint_outside(world, P, random.Random(f"{seed}|osm|outside"), stats)
+    owned = tree_rng = None
+    if cellmode:                            # Eigentum: Sechseck + Hof um eigene Gebaeude - Fremde
+        owned = bytearray(SIZE * SIZE)
+        fill_poly(owned, [(x - ox, y - oy) for x, y in cell["hex"]], 1)
+        for inf in infos:
+            buffer_mask(owned, inf["poly"], cell.get("buffer_m", 10.0))
+        for poly in foreign:
+            fill_poly(owned, poly, 0)
+        tree_rng = lambda a, i, j: random.Random(f"{seed}|osm|trees|{a['id']}|{i}|{j}")  # noqa: E731
+    paint_outside(world, P, random.Random(f"{seed}|osm|outside"), stats, owned, tree_rng)
+    if cellmode:                            # alles ausserhalb: nicht begehbar, nicht gezeichnet
+        void_s = FR.struct_names().index("void")
+        void_g = ROOF + 1
+        for i in range(SIZE * SIZE):
+            if not owned[i]:
+                world.ground[i] = void_g
+                world.struct[i] = void_s
     for inf in infos:                       # nur Gebaeude mit Schwerpunkt im Gebiet bekommen Frames
-        inf["inside"] = abs(inf["c"][0]) <= half - 3 and abs(inf["c"][1]) <= half - 3
+        inf["inside"] = True if cellmode else (
+            abs(inf["c"][0]) <= half - 3 and abs(inf["c"][1]) <= half - 3)
     for inf in infos:                       # Statistik nur ueber Gebaeude im Gebiet
         if inf["inside"]:
             stats[f"type:{inf['type']}"] += 1
@@ -876,27 +935,45 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
         if not c.locals:
             c.info["detail"] = "kein_lokaler_anker"
     wclear = world_clear(world, names)
-    first = accepted[0]
-    assert first.start
-    best = None
-    for attempt in range(4):
+    if start_info is None:
+        # Zelle ohne Startgebaeude: Wurzeln = je ein Anker jeder Wegekomponente (>= 100 Punkte);
+        # ohne Strasse in der Zelle zaehlen grosse zusammenhaengende Freiflaechen, sonst die groesste
+        roots, main, comps, covered = [], bytearray(SIZE * SIZE), [], bytearray(SIZE * SIZE)
+        for c in accepted:
+            for lp in c.locals:
+                anc = world_anchor_for(c.fr, lp, wclear)
+                if anc is None or covered[anc[1] * SIZE + anc[0]]:
+                    continue
+                seen = nav.reach(wclear, SIZE, SIZE, [anc])
+                covered = bytearray(a | b for a, b in zip(covered, seen))
+                comps.append((anc, seen.count(1), road_score(world, seen)))
+        roots = [a for a, _n, sc_ in comps if sc_ >= 100]             or [a for a, n, _s in comps if n >= 1500]             or ([max(comps, key=lambda t: t[1])[0]] if comps else [])
+        if roots:
+            main = nav.reach(wclear, SIZE, SIZE, roots)
+        start_anchor = None
+    else:
+        first = accepted[0]
+        assert first.start
         best = None
-        for lp in first.locals:
-            anc = world_anchor_for(first.fr, lp, wclear)
-            if anc is None:
-                continue
-            seen = nav.reach(wclear, SIZE, SIZE, [anc])
-            sc = road_score(world, seen)
-            if best is None or sc > best[0]:
-                best = (sc, lp, anc, seen)
-        if best and best[0] >= 100:
-            break
-        ax, ay = best[2] if best else (int(first.fr["origin"][0]), int(first.fr["origin"][1]))
-        carve(world, ax + 1, ay + 1, 14)
-        wclear = world_clear(world, names)
-    if best is None or best[0] < 100:
-        raise OsmWorldError("Startgebaeude ist nicht an das Wegenetz angebunden")
-    main, start_anchor = best[3], best[2]
+        for attempt in range(4):
+            best = None
+            for lp in first.locals:
+                anc = world_anchor_for(first.fr, lp, wclear)
+                if anc is None:
+                    continue
+                seen = nav.reach(wclear, SIZE, SIZE, [anc])
+                sc = road_score(world, seen)
+                if best is None or sc > best[0]:
+                    best = (sc, lp, anc, seen)
+            if best and best[0] >= 100:
+                break
+            ax, ay = best[2] if best else (int(first.fr["origin"][0]), int(first.fr["origin"][1]))
+            carve(world, ax + 1, ay + 1, 14)
+            wclear = world_clear(world, names)
+        if best is None or best[0] < 100:
+            raise OsmWorldError("Startgebaeude ist nicht an das Wegenetz angebunden")
+        main, start_anchor = best[3], best[2]
+        roots = [start_anchor]
     carves = 0
     for c in accepted:
         ok = []
@@ -909,13 +986,13 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
             if math.hypot(anc[0] - (dpx - 1), anc[1] - (dpy - 1)) > PATH_MIN and carve_line(
                     world, (dpx - 1, dpy - 1), anc):
                 wclear = world_clear(world, names)
-                main = nav.reach(wclear, SIZE, SIZE, [start_anchor])
+                main = nav.reach(wclear, SIZE, SIZE, roots)
                 stats["door_paths"] += 1
             if not main[anc[1] * SIZE + anc[0]] and carves < 80:
                 carves += 1
                 if carve(world, anc[0] + 1, anc[1] + 1, 14):
                     wclear = world_clear(world, names)
-                    main = nav.reach(wclear, SIZE, SIZE, [start_anchor])
+                    main = nav.reach(wclear, SIZE, SIZE, roots)
                     stats["carved_gaps"] += 1
             if main[anc[1] * SIZE + anc[0]]:
                 ok.append((lp, anc))
@@ -934,7 +1011,8 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
         c.ok = ok
         final.append(c)
     # Supermarkt/Apotheke muessen unter den Frames existieren (die Sim erwartet sie)
-    ensure_required_types([c.info for c in final], start_info, stats)
+    if not cellmode:
+        ensure_required_types([c.info for c in final], start_info, stats)
     # ---- ids vergeben, Welt-Listen fuellen
     for fid, c in enumerate(final):
         c.fr["id"] = fid
@@ -942,7 +1020,7 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
                            for k, (lp, a) in enumerate(c.ok)]
         world.frames.append(c.fr)
         _stamp_frame(world, c, fid, stats)
-    sc = next(c for c in final if c.start)
+    sc = next((c for c in final if c.start), None) if start_info is not None else None
     stats["frames"] = len(final)
     stats["portals"] = sum(len(c.fr["portals"]) for c in final)
     for c in final:
@@ -953,7 +1031,7 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
     for inf in infos:
         if inf.get("fail"):
             stats[f"dropped:{inf['fail']}"] += 1
-    world.player_start_frame = sc.fr["id"]
+    world.player_start_frame = sc.fr["id"] if sc is not None else None
     world.roads, world.plots = [], []
     world.meta["network"] = {"source": "osm", "frames": len(final),
                              "portals": stats["portals"]}
@@ -963,14 +1041,14 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
                                      if b.get("levels")})
     for k, v in lv.items():
         stats[f"levels:{k}"] = v
-    sbld = world.buildings[world.start_building]
+    sbld = world.buildings[world.start_building] if start_info is not None else {}
     if sbld.get("flats"):                     # Mehrfamilienhaus: Spieler wohnt in einer Wohnung
         LV.choose_start_flat(world, sbld, seed, start_level)
     if report is not None:
         report.extend(_building_report(infos, final, half))
     data = g.export(world)
     data["source"] = "osm"
-    data["legend"]["ground"] = list(g.GROUND) + ["roof"]
+    data["legend"]["ground"] = list(g.GROUND) + ["roof"] + (["void"] if cellmode else [])
     data["osm_stats"] = {k: int(v) for k, v in sorted(stats.items())}
     return data
 
@@ -1069,7 +1147,8 @@ def _stamp_frame(world, c, fid, stats):
         "plot": -1, "rect": [0, 0, geom["W"], geom["H"]], "facing": "S",
         "front_door": doors[0][:4], "doors": doors, "windows": lb.windows, "rooms": gid,
         "start": c.start, "frame": fid, "levels": inf.get("levels"),
-        "roof_levels": inf.get("roof_levels")})
+        "roof_levels": inf.get("roof_levels"),
+        **({"osm": inf["osm_key"]} if "osm_key" in inf else {})})
 
 
 def _room_of_anchor(lb, i, w):

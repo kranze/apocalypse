@@ -126,7 +126,9 @@ class OverviewDB:
 
     def __init__(self, path):
         self.path = str(path)
-        self.con = sqlite3.connect(self.path)
+        # Server (Thread-Pool) und Hintergrund-Anlegen teilen die Verbindung; Aufrufer sperren selbst
+        # (``hexworld.cells.CellWorld``), reines Lesen.
+        self.con = sqlite3.connect(self.path, check_same_thread=False)
         self.con.row_factory = sqlite3.Row
 
     def close(self):

@@ -61,6 +61,7 @@ class Node:
         self.rtype = ""
         self.rects = []         # Raum-Rechtecke (x, y, w, h) in Kacheln (nur Raeume des Starthauses)
         self.frame = None       # Raster, in dem pos/rects liegen: None = Welt, sonst Frame-ID (#76)
+        self.cell = None        # Hex-Welt (#88): Zelle, deren Raster pos/frame gehoeren; None = Einzel-Ausschnitt
         self.level = 0          # Ebene im Gebaeude (#83): -1 Keller, 0 EG, 1.. Obergeschosse
         self.flat = None        # Wohnung (Mehrfamilienhaus, #83): Wohnungs-ID, sonst None
 
@@ -95,6 +96,9 @@ class World:
         self.guard = {}                # Schloss-ID -> Knoten dahinter (dynamische Schloesser, #83)
         self.shafts = []               # Treppen/Aufzuege des Starthauses: dict(id, kind, rect, rooms)
         self.level_range = (0, 0)      # (tiefste, hoechste) Ebene des Starthauses
+        self.home_cell = None          # Hex-Welt (#88): Zelle des Starthauses (None = Einzel-Ausschnitt)
+        self.cells = None              # hexworld.cells.CellWorld oder None
+        self.cell_grids = {}           # Zelle -> Grids (Hex-Welt)
 
     def add_node(self, node):
         self.nodes[node.id] = node
@@ -116,14 +120,18 @@ class World:
         self.nodes[c.node].containers.append(c.id)
         self.nodes[c.node].containers.sort()
 
-    def node_at_tile(self, x, y, frame=None, level=0):
+    def node_at_tile(self, x, y, frame=None, level=0, cell=None):
         """Kachel -> Knoten (Darstellung/Klick-Bewegung, #71): der Raum (bzw. Wohnung/Keller, #83), dessen
         Rechteck die Kachel auf ``level`` enthaelt, sonst der naechste Aussenknoten (outside/outdoor)
         nach Luftlinie zwischen Kachel und Knotenposition. ``frame`` = Raster der Kachel (None =
         Welt, sonst Frame-ID, #76): Raeume gelten nur im Raster ihres Frames, Aussenknoten
         werden im Raster der Kachel gesucht (hat der Frame keinen, zaehlt das naechste Portal).
-        Auf Ebenen != 0 ohne passenden Raum: None (kein Aussenknoten)."""
-        if frame == self.home_frame:
+        Auf Ebenen != 0 ohne passenden Raum: None (kein Aussenknoten). ``cell`` (Hex-Welt #88): Zelle,
+        deren Raster die Kachel meint (None = Zelle des Starthauses bzw. Einzel-Ausschnitt)."""
+        cell = cell or self.home_cell
+        home = cell == self.home_cell
+        grids = self.cell_grids.get(cell) if self.cell_grids else self.grids
+        if home and frame == self.home_frame:
             for nid in self.home_rooms:
                 n = self.nodes[nid]
                 if n.level != level:
@@ -139,20 +147,67 @@ class World:
         if level != 0:
             return None
         outs = [n for n in self.nodes.values() if n.kind in ("outside", "outdoor") and n.pos
-                and n.frame == frame]
+                and n.frame == frame and n.cell == cell]
         if not outs:
             outs = [n for n in self.nodes.values() if n.kind in ("outside", "outdoor") and n.pos
-                    and n.frame is None]
-            if frame is not None and self.grids is not None:
-                x, y = self.grids.world_anchor(frame, (int(x), int(y)))
+                    and n.frame is None and n.cell == cell]
+            if frame is not None and grids is not None:
+                x, y = grids.world_anchor(frame, (int(x), int(y)))
+        if not outs:                    # Zelle ohne Aussenknoten: naechste Zelle mit welchen
+            outs = [n for n in self.nodes.values() if n.kind in ("outside", "outdoor") and n.pos]
+            return min(outs, key=lambda n: (n.cell != cell, n.id)).id
         best = min(outs, key=lambda n: (math.hypot(n.pos[0] - x, n.pos[1] - y), n.id))
-        if frame is None and self.home_frame is not None and self.grids is not None                 and "outside" in self.nodes:
+        if home and frame is None and self.home_frame is not None and grids is not None                 and "outside" in self.nodes:
             # Welt-Kacheln direkt vor dem Tor des gedrehten Grundstuecks gehoeren zu "Vor dem Haus"
             gate = min((math.hypot(p["world"][0] - x, p["world"][1] - y)
-                        for p in self.grids.portals[self.home_frame]), default=1e9)
+                        for p in grids.portals[self.home_frame]), default=1e9)
             if gate <= 12 and gate < math.hypot(best.pos[0] - x, best.pos[1] - y):
                 return "outside"
         return best.id
+
+    def sync_cells(self):
+        """Hex-Welt (#88): fuer jede angelegte Zelle ohne Knoten einen Gelaendeknoten ``cell_<id>``
+        anlegen (damit jede Kachel einen Ort hat) und ihn mit den Nachbarzellen sowie den
+        Aussenknoten derselben Zelle verbinden (Luftlinie x 1,35). Idempotent, monoton. Rueckgabe:
+        neue Knoten-IDs. Wird nach dem Vorausladen und vor jedem Zug aufgerufen."""
+        cw = self.cells
+        if cw is None:
+            return []
+        new = []
+        for c in cw.materialized():
+            nid = f"cell_{c}"
+            if nid in self.nodes:
+                continue
+            ex = cw.export(c)
+            gr = self.cell_grids.get(c)
+            if gr is None:
+                gr = self.cell_grids[c] = Grids(ex)
+            W = gr.size
+            clr = gr.clear[None]
+            best = min((((x - W // 2) ** 2 + (y - W // 2) ** 2, y, x) for y in range(0, W - 1, 4)
+                        for x in range(0, W - 1, 4) if clr[y * W + x]), default=None)
+            pos = (best[2], best[1]) if best else (W // 2, W // 2)
+            n = Node(nid, "Gelände", "outdoor", pos=pos)
+            n.zone, n.cell = "cell", c
+            self.add_node(n)
+            org = ex["cell"]["origin_tile"]
+            g = (pos[0] + org[0], pos[1] + org[1])
+            for o in self.nodes.values():
+                if o.id == nid or o.kind not in ("outside", "outdoor") or not o.pos or o.cell is None:
+                    continue
+                oo = cw.export(o.cell)["cell"]["origin_tile"]
+                op = o.pos
+                if o.frame is not None and o.cell in self.cell_grids:
+                    op = self.cell_grids[o.cell].world_anchor(o.frame, op)
+                gg = (op[0] + oo[0], op[1] + oo[1])
+                d = math.hypot(g[0] - gg[0], g[1] - gg[1]) * TILE_M
+                if o.cell == c or o.id.startswith("cell_"):
+                    if o.cell != c and d > 400.0:         # nur echte Nachbarn verbinden
+                        continue
+                    mm = d * 1.35
+                    self.add_edge(nid, o.id, max(0.1, mm / SPEED_M_MIN), outside=True, meters=mm)
+            new.append(nid)
+        return new
 
     def container_name(self, cid):
         c = self.containers.get(cid)
@@ -273,10 +328,69 @@ def _path_minutes(clear, W, H, a, b):
     return steps * TILE_M / SPEED_M_MIN
 
 
-def build(seed, wd=None):
+def _cell_pool(cells):
+    """Angelegte Zellen der Hex-Welt: [(Zell-ID, Export)] (Startzelle zuerst)."""
+    st = cells.start_cell()
+    ids = [st] + [c for c in cells.materialized() if c != st]
+    return [(c, cells.export(c)) for c in ids]
+
+
+def _ensure_cell_places(cells, want_types=("supermarket", "pharmacy"), ring=1):
+    """Hex-Welt (#88): Startzelle samt Ring anlegen; fehlende Pflichtorte (Supermarkt, Apotheke)
+    aus den Uebersichtsdaten suchen und nach Ort anlegen (alle beruehrten Zellen)."""
+    st = cells.start_cell()
+    cells.ensure_ring(st, ring)
+    for want in want_types:
+        if any(b["type"] == want for _c, wd in _cell_pool(cells) for b in wd["buildings"]):
+            continue
+        for pl in cells.find_places(want, st, limit=3):
+            cells.materialize_place(pl["id"])
+            if any(b["type"] == want for _c, wd in _cell_pool(cells) for b in wd["buildings"]):
+                break
+
+
+class _Ctx:
+    """Raster-Kontext einer Zelle (bzw. des Einzel-Ausschnitts): Export, Begehbarkeit, Raster-
+    Verbund, Boden-Codes und Strassenpunkte."""
+
+    def __init__(self, cid, wd, origin):
+        self.cid, self.wd, self.origin = cid, wd, origin      # origin: globale Kachel von (0, 0)
+        self.W = wd["width"]
+        self.clear = nav.clearance(nav.walk_map(wd), self.W, self.W)
+        self.grids = Grids(wd, self.clear)
+        self.gnd = nav.decode_layer(wd["ground"], self.W, self.W)
+        self.gcode = {nm: i for i, nm in enumerate(wd["legend"]["ground"])}
+        self.plots = {p["id"]: p for p in wd["plots"]}
+        self.streets = _street_tiles(self.gnd, self.gcode, self.clear, self.W, self.W)
+        self.frames_by_id = {f["id"]: f for f in wd.get("frames", [])}
+
+    def b_center(self, b):
+        """Gebaeudemitte in Kacheln des Welt-Rasters dieser Zelle (Gebaeude in Frames liegen in
+        lokalen Kacheln, #81)."""
+        cx, cy = b["rect"][0] + b["rect"][2] / 2.0, b["rect"][1] + b["rect"][3] / 2.0
+        if b.get("frame") is not None:
+            return FR.to_world(self.frames_by_id[b["frame"]], cx, cy)
+        return cx, cy
+
+    def g_center(self, b):
+        """Gebaeudemitte in globalen Kacheln."""
+        x, y = self.b_center(b)
+        return x + self.origin[0], y + self.origin[1]
+
+
+def build(seed, wd=None, cells=None):
+    """Weltgraph. ``cells`` (Hex-Welt #88): ``hexworld.cells.CellWorld`` - Starthaus aus der
+    Startzelle, Nachbarhaeuser/Supermarkt/Apotheke aus allen angelegten Zellen; ohne ``cells``
+    (Standard) der bisherige Einzel-Ausschnitt."""
+    if cells is not None:
+        _ensure_cell_places(cells)
+        wd = cells.export(cells.start_cell())
     wd = wd or generate(seed)
     W = H = wd["width"]
     w = World(seed)
+    home_cell = wd["cell"]["id"] if cells is not None else None
+    w.home_cell = home_cell
+    w.cells = cells
     rng = random.Random(f"{seed}|housesim|world")
     B = {b["id"]: b for b in wd["buildings"]}
     sb = B[wd["start_building"]]
@@ -474,53 +588,88 @@ def build(seed, wd=None):
     if hf is not None:                   # Starthaus im Frame: Mittelpunkt in Weltkacheln
         sc = FR.to_world(next(f for f in wd["frames"] if f["id"] == hf), *sc)
 
-    frames_by_id = {f["id"]: f for f in wd.get("frames", [])}
+    # Raster-Kontexte: Einzel-Ausschnitt = ein Kontext (Zelle None); Hex-Welt = je angelegte Zelle
+    ctxs = {}
 
-    def b_center(b):
-        """Gebaeudemitte in Weltkacheln (Gebaeude in Frames liegen in lokalen Kacheln, #81)."""
-        cx, cy = b["rect"][0] + b["rect"][2] / 2.0, b["rect"][1] + b["rect"][3] / 2.0
-        if b.get("frame") is not None:
-            return FR.to_world(frames_by_id[b["frame"]], cx, cy)
-        return cx, cy
+    def ctx_of(cid):
+        if cid not in ctxs:
+            if cells is None:
+                ctxs[cid] = _Ctx(None, wd, (0, 0))
+            else:
+                ex = cells.export(cid)
+                ctxs[cid] = _Ctx(cid, ex, tuple(ex["cell"]["origin_tile"]))
+        return ctxs[cid]
 
-    def dist(b):
-        bx, by = b_center(b)
-        return math.hypot(bx - sc[0], by - sc[1])
+    C0x = ctx_of(home_cell)
+    pool = [(home_cell, wd)] if cells is None else _cell_pool(cells)
 
-    neigh = sorted([b for b in wd["buildings"] if b["type"] == "house" and b["id"] != sb["id"]],
-                   key=lambda b: (dist(b), b["id"]))[:2]
-    super_b = sorted([b for b in wd["buildings"] if b["type"] == "supermarket"],
-                     key=lambda b: (dist(b), b["id"]))[0]
-    pharm_b = sorted([b for b in wd["buildings"] if b["type"] == "pharmacy"],
-                     key=lambda b: (dist(b), b["id"]))[0]
-    clear = nav.clearance(nav.walk_map(wd), W, H)
-    grids = w.grids = Grids(wd, clear)
-    gnd = nav.decode_layer(wd["ground"], W, H)
-    gcode = {nm: i for i, nm in enumerate(wd["legend"]["ground"])}
-    plots = {p["id"]: p for p in wd["plots"]}
-    streets = _street_tiles(gnd, gcode, clear, W, H)
+    def dist(cb):
+        cid, b = cb
+        bx, by = ctx_of(cid).g_center(b)
+        return math.hypot(bx - (sc[0] + C0x.origin[0]), by - (sc[1] + C0x.origin[1]))
 
-    def anchor(pt, frame=None):
-        fw, fh = grids.dims[frame]
-        return _anchor_near(grids.clear[frame], fw, fh, int(pt[0]), int(pt[1]))
+    allb = [(cid, b) for cid, e in pool for b in e["buildings"]]
+    neigh = sorted([cb for cb in allb if cb[1]["type"] == "house"
+                    and not (cb[0] == home_cell and cb[1]["id"] == sb["id"])],
+                   key=lambda cb: (dist(cb), cb[0] or "", cb[1]["id"]))[:2]
+    def pick(want, order):
+        """Naechstes Gebaeude des Typs; nur in der Hex-Welt (kein ``ensure_required_types`` im
+        Generator) ersatzweise das naechste passende Ersatzgebaeude (wie dort umgewidmet)."""
+        for typ in (want, *(order if cells is not None else ())):
+            pool_ = sorted([cb for cb in allb if cb[1]["type"] == typ and cb[1] is not sb],
+                           key=lambda cb: (dist(cb), cb[0] or "", cb[1]["id"]))
+            if pool_:
+                return pool_[0]
+        raise IndexError(f"kein Gebaeude fuer {want}")
 
-    pts = {"outside": anchor(w.nodes["outside"].pos, hf)}
+    super_b = pick("supermarket", ("kiosk", "warehouse", "public", "bakery", "hardware"))
+    pharm_b = pick("pharmacy", ("kiosk", "bakery", "flower_shop", "hardware", "public"))
+    if cells is not None and super_b is pharm_b:        # Ersatz: nicht dasselbe Haus zweimal
+        pharm_b = next(cb for cb in sorted(allb, key=lambda cb: (dist(cb), cb[0] or "", cb[1]["id"]))
+                       if cb[1]["type"] in ("kiosk", "bakery", "public", "house", "warehouse")
+                       and cb is not super_b and cb[1] is not sb)
+    clear = C0x.clear
+    grids = w.grids = C0x.grids
+    w.cell_grids = {home_cell: grids}
+    gnd, gcode, plots, streets = C0x.gnd, C0x.gcode, C0x.plots, C0x.streets
+
+    def anchor(pt, frame=None, cid=None):
+        gr = ctx_of(cid).grids
+        fw, fh = gr.dims[frame]
+        return _anchor_near(gr.clear[frame], fw, fh, int(pt[0]), int(pt[1]))
+
+    pts = {"outside": anchor(w.nodes["outside"].pos, hf, home_cell)}
     ptf = {"outside": hf}                # Raster (Frame-ID | None) je Ankerpunkt
+    ptc = {"outside": home_cell}         # Zelle je Ankerpunkt (None = Einzel-Ausschnitt)
+
+    def gpos(nid):
+        """Globale Kachel eines Ankerpunkts (nur Hex-Welt)."""
+        z = ctx_of(ptc[nid])
+        p = pts[nid]
+        if ptf[nid] is not None:
+            p = z.grids.world_anchor(ptf[nid], p)
+        return p[0] + z.origin[0], p[1] + z.origin[1]
 
     def plen(a, b):
-        """Weglaenge in Metern zwischen zwei Ankerpunkten (A* je Raster, Spruenge ueber Portale)."""
+        """Weglaenge in Metern zwischen zwei Ankerpunkten (A* je Raster, Spruenge ueber Portale;
+        zwischen Zellen: Luftlinie der globalen Kacheln x 1,35)."""
         if pts[a] is None or pts[b] is None:
             return None
-        t = grids.length(ptf[a], pts[a], ptf[b], pts[b])
+        if ptc[a] != ptc[b]:
+            (ax, ay), (bx, by) = gpos(a), gpos(b)
+            return math.hypot(ax - bx, ay - by) * TILE_M * 1.35
+        t = ctx_of(ptc[a]).grids.length(ptf[a], pts[a], ptf[b], pts[b])
         return None if t is None else t * TILE_M
 
-    def add_outdoor(nid, name, pt, zone, frame=None):
+    def add_outdoor(nid, name, pt, zone, frame=None, cid=None):
         n = Node(nid, name, "outdoor", pos=pt)
         n.zone = zone
         n.frame = frame
+        n.cell = cid
         w.add_node(n)
-        pts[nid] = anchor(pt, frame)
+        pts[nid] = anchor(pt, frame, cid)
         ptf[nid] = frame
+        ptc[nid] = cid
         return n
 
     def link(a, b, minutes_min=0.1):
@@ -529,8 +678,12 @@ def build(seed, wd=None):
             mm = _dist_m(w.nodes[a].pos, w.nodes[b].pos) * 1.35
         w.add_edge(a, b, max(minutes_min, mm / SPEED_M_MIN), outside=True, meters=mm)
 
-    def plot_nodes(zone, b, label, kinds):
-        """Eingang + optional Einfahrt/Garten/Parkplatz + Strassenpunkt eines Grundstuecks."""
+    def plot_nodes(zone, b, label, kinds, cid=None):
+        """Eingang + optional Einfahrt/Garten/Parkplatz + Strassenpunkt eines Grundstuecks
+        (``cid``: Zelle des Gebaeudes in der Hex-Welt)."""
+        Z = ctx_of(cid)
+        grids, clear, gnd, gcode, plots, streets = (Z.grids, Z.clear, Z.gnd, Z.gcode, Z.plots,
+                                                    Z.streets)
         pl = plots.get(b["plot"])
         front = "outside" if zone == "home" else f"{zone}_front"
         zf = hf if zone == "home" else None          # Raster der Grundstuecks-Knoten
@@ -538,12 +691,13 @@ def build(seed, wd=None):
             ep = _outside_point(b)
             if b.get("frame") is not None:      # Gebaeude in eigenem Frame: Eingang = Welt-Anker
                 ep = grids.world_anchor(b["frame"], ep)
-            add_outdoor(front, f"Eingang {label}", ep, zone)
-        z_gnd, z_clear, z_w = gnd, clear, W
+            add_outdoor(front, f"Eingang {label}", ep, zone, None, cid)
+        z_gnd, z_clear, z_w = gnd, clear, Z.W
         if zf is not None:                           # gedrehtes Grundstueck: lokales Raster
             fr = grids.frames[zf]
             pl = {"x": 0, "y": 0, "w": fr["width"], "h": fr["height"]}
-            z_gnd, z_clear, z_w = nav.decode_layer(fr["ground"], fr["width"], fr["height"]),                 grids.clear[zf], fr["width"]
+            z_gnd, z_clear, z_w = nav.decode_layer(fr["ground"], fr["width"], fr["height"]), \
+                grids.clear[zf], fr["width"]
         made = []
         if pl is not None:
             for kind in kinds:
@@ -557,7 +711,7 @@ def build(seed, wd=None):
                     nm = "Garten" if zone == "home" else f"Garten {label}"
                 else:
                     nm = f"Parkplatz {label}"
-                add_outdoor(nid, nm, pt, zone, zf)
+                add_outdoor(nid, nm, pt, zone, zf, cid)
                 made.append(nid)
         sid = f"street_{zone}"
         st = _nearest_street(streets, grids.world_anchor(ptf[front], pts[front])
@@ -565,24 +719,27 @@ def build(seed, wd=None):
         sn = Node(sid, "Strasse vor dem Haus" if zone == "home" else f"Strasse vor {STREET_OF.get(zone, label)}",
                   "outdoor", pos=st)
         sn.zone = zone
+        sn.cell = cid
         w.add_node(sn)
         pts[sid] = st
         ptf[sid] = None
+        ptc[sid] = cid
         for nid in made:
             link(front, nid)
         link(front, sid)
         return front
 
-    plot_nodes("home", sb, "Haus", ("drive", "garden"))
+    plot_nodes("home", sb, "Haus", ("drive", "garden"), home_cell)
     specs = [("n1", "Nachbarhaus 1", neigh[0], "n1_door", rng.random() < 0.5, "house"),
              ("n2", "Nachbarhaus 2", neigh[1], "n2_door", rng.random() < 0.5, "house"),
              ("super", "Supermarkt", super_b, "super_door", rng.random() < 0.8, "shop"),
              ("pharm", "Apotheke", pharm_b, "pharm_door", True, "shop")]
     coarse = []
-    for (nid, name, b, lock, locked, kind) in specs:
-        front = plot_nodes(nid, b, name, ("garden",) if kind == "house" else ("lot",))
+    for (nid, name, (bcid, b), lock, locked, kind) in specs:
+        front = plot_nodes(nid, b, name, ("garden",) if kind == "house" else ("lot",), bcid)
         n = Node(nid, name, "coarse", pos=w.nodes[front].pos)
         n.zone = nid
+        n.cell = bcid
         if kind == "house":
             n.looted_base, n.looted_per_day = 0.10, 0.05
         else:
@@ -590,10 +747,11 @@ def build(seed, wd=None):
             n.public = True
             n.cart_ok = True
         w.add_node(n)
-        for o in wd["objects"]:
+        pre = "" if bcid == home_cell else f"{bcid}:"       # IDs je Zelle eindeutig
+        for o in ctx_of(bcid).wd["objects"]:
             if o["building"] == b["id"] and o["loot_tag"]:
-                w.add_container(Container(f"o{o['id']}", nid, o["type"], o["loot_tag"], o["type"],
-                                          xy=(o["x"], o["y"])))
+                w.add_container(Container(f"{pre}o{o['id']}", nid, o["type"], o["loot_tag"],
+                                          o["type"], xy=(o["x"], o["y"])))
         w.add_edge(front, nid, DOOR_MIN + 0.2, lock=lock, outside=True)
         coarse.append((nid, lock, locked))
     # Strassenabschnitte verbinden: Spannbaum (Prim) + je Strasse die 2 naechsten
@@ -641,7 +799,13 @@ def build(seed, wd=None):
         if locked:
             locks_init[lid] = "locked"
     w.locks_init = locks_init
+    if cells is not None:                 # Hex-Welt: jeder Knoten gehoert zu einer Zelle
+        for n in w.nodes.values():
+            if n.cell is None:
+                n.cell = home_cell
+        w.cell_grids = {c: ctx_of(c).grids for c in ctxs}
     w.finalize_names()
+    w.sync_cells()
     if w.player_start and w.player_start_level:      # Wohnung im Obergeschoss: dort starten
         w.start_node = w.node_at_tile(*w.player_start, frame=hf, level=w.player_start_level)
     r_super = w.route("outside", "super")
@@ -670,14 +834,17 @@ def _path_len_m(clear, W, H, a, b):
 
 def _street_tiles(gnd, gcode, clear, W, H):
     """Freie Gehweg-Kacheln (Strassenrand) als Kandidaten fuer Strassenpunkte."""
-    code = gcode.get("sidewalk")
-    out = []
-    for y in range(0, H - 1, 2):
-        row = y * W
-        for x in range(0, W - 1, 2):
-            if gnd[row + x] == code and clear[row + x]:
-                out.append((x, y))
-    return out
+    for name in ("sidewalk", "asphalt", None):
+        code = gcode.get(name) if name else None
+        out = []
+        for y in range(0, H - 1, 2):
+            row = y * W
+            for x in range(0, W - 1, 2):
+                if clear[row + x] and (code is None or gnd[row + x] == code):
+                    out.append((x, y))
+        if out:
+            return out
+    return [(W // 2, H // 2)]
 
 
 def _nearest_street(streets, pt):

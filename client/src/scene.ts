@@ -85,6 +85,8 @@ export class WorldScene extends Phaser.Scene {
   private useLabel: string | null = null; // "Benutzen mit"-Modus: Name des Gegenstands
   /** Klick auf den Boden (z. B. "Benutzen mit"-Modus beenden). */
   onGround: (() => void) | null = null;
+  /** Hex-Welt (#88): Klick auf eine Kachel, die eine andere Zelle besitzt (`void`) - der Server bewegt die Figur hinueber. */
+  onVoidClick: ((tile: Tile) => void) | null = null;
 
   // Sim-Kern-Sync
   private sync: MoveSync | null = null;
@@ -160,6 +162,10 @@ export class WorldScene extends Phaser.Scene {
       }
       this.arrive = null;
       const loc = this.grids.locate(wx / TILE_W, wy / TILE_W); // Klick in einem gedrehten Grundstueck: in den Frame zurueckrechnen
+      if (loc.f === null && this.onVoidClick && this.isVoid(loc.x, loc.y)) {
+        this.onVoidClick([Math.floor(loc.x), Math.floor(loc.y)]);
+        return;
+      }
       this.walkTo(loc.f, loc.x, loc.y);
       this.onGround?.();
     });
@@ -360,6 +366,14 @@ export class WorldScene extends Phaser.Scene {
   }
 
   // ---- Anbindung an den Sim-Kern -------------------------------------------------------------
+
+  /** Gehoert die Welt-Kachel einer anderen Hex-Zelle (Boden `void`, #88)? Ausserhalb des Rasters: ja. */
+  private isVoid(x: number, y: number): boolean {
+    const n = this.world.n;
+    const tx = Math.floor(x), ty = Math.floor(y);
+    if (tx < 0 || ty < 0 || tx >= n || ty >= n) return true;
+    return this.world.json.legend.ground[this.world.ground[ty * n + tx]] === 'void';
+  }
 
   /** Aktiviert das Rueckmelden (POST /api/move) bei Raumwechsel bzw. Ankunft. */
   enableSync(handler: MoveSync): void {

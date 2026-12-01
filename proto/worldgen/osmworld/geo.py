@@ -194,8 +194,10 @@ def rect_cover(mask, w, h, max_rects=3, min_side=8):
     return rects, got / total
 
 
-def polyline_tiles(pts_m, width_m, tile_m, c0):
-    """Kacheln (x, y) entlang einer Polylinie (Meter) mit Breite; c0 = Kachel des Ursprungs."""
+def polyline_tiles(pts_m, width_m, tile_m, c0, clip=None):
+    """Kacheln (x, y) entlang einer Polylinie (Meter) mit Breite; c0 = Kachel des Ursprungs.
+    ``clip`` (Rastergroesse): Abtastpunkte weit ausserhalb des Rasters werden ausgelassen (Kacheln
+    innerhalb bleiben gleich, ausserhalb fehlen sie)."""
     out = set()
     r = max(0.5, width_m / 2.0 / tile_m)
     for (x1, y1), (x2, y2) in zip(pts_m, pts_m[1:]):
@@ -206,6 +208,8 @@ def polyline_tiles(pts_m, width_m, tile_m, c0):
             cx = c0 + (x1 + (x2 - x1) * t) / tile_m
             cy = c0 + (y1 + (y2 - y1) * t) / tile_m
             ri = int(math.ceil(r))
+            if clip is not None and (cx < -ri or cy < -ri or cx > clip + ri or cy > clip + ri):
+                continue
             for dy in range(-ri, ri + 1):
                 for dx in range(-ri, ri + 1):
                     if dx * dx + dy * dy <= r * r + 0.25:

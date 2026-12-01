@@ -49,9 +49,60 @@ def build_overview(location, radius_km, out, cache_dir, tile_res=hfetch.TILE_RES
     return stats
 
 
+def materialize(overview, save, seed=42, ring=1, building=None, poi=None, want=None,
+                extracts=None, detail_radius_m=700.0, cache_dir=None, log=print):
+    """Zellen anlegen und im Spielstand ``save`` (SQLite) speichern: Startzelle + ``ring`` Ringe,
+    optional ein Gebaeude/POI (alle beruehrten Zellen) oder der naechste Ort eines Typs
+    (``want``, z. B. ``pharmacy``). Rueckgabe: Zaehler und Zeiten (keine Koordinaten)."""
+    import statistics
+
+    from . import cells as hcells
+    db = OverviewDB(overview)
+    srcs = []
+    if extracts:
+        lat, lon = db.meta()["origin"]
+        srcs.append(hcells.ExtractSource(hextract.list_pbf(extracts), lat, lon, detail_radius_m,
+                                         cache_dir, log=log))
+    srcs.append(hcells.OverviewSource(db))
+    cw = hcells.CellWorld(hcells.CompositeSource(*srcs), db, hcells.CellStore(save), seed)
+    t0 = time.time()
+    start = cw.start_cell()
+    new = list(cw.ensure_ring(start, ring)) if ring >= 0 else []
+    out = {"start_cell_s": round(time.time() - t0, 2), "ring": ring}
+    place = None
+    if want:
+        place = next((p for p in cw.find_places(want, start, 8) if not p["materialized"]), None)
+        if place:
+            building = place["id"]
+    if building or poi:
+        t1 = time.time()
+        got = cw.materialize_place(building) if building else cw.materialize_poi(poi)
+        new += got
+        out["place"] = {"dist_m": place["dist_m"] if place else None, "new_cells": len(got),
+                        "s": round(time.time() - t1, 2)}
+    ts = [t for _c, t, _n in cw.timings]
+    out.update({"cells": len(cw.materialized()), "generated": len(ts),
+                "gen_avg_s": round(statistics.mean(ts), 2) if ts else None,
+                "gen_max_s": round(max(ts), 2) if ts else None,
+                "save_mb": round(Path(save).stat().st_size / 1e6, 2)})
+    cw.close()
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="hexworld")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    m = sub.add_parser("materialize", help="Hexfelder anlegen und im Spielstand speichern (#88)")
+    m.add_argument("--overview", required=True, help="Uebersichts-DB (build-overview)")
+    m.add_argument("--save", required=True, help="Spielstand-SQLite, z. B. local/saves/welt.sqlite")
+    m.add_argument("--seed", type=int, default=42)
+    m.add_argument("--ring", type=int, default=1, help="Ringe um die Startzelle (-1: keine)")
+    m.add_argument("--building", help="Gebaeude-ID (w123/r123): alle beruehrten Zellen anlegen")
+    m.add_argument("--poi", help="POI-ID: Gebaeude bzw. Zelle des POI anlegen")
+    m.add_argument("--want", help="naechsten Ort dieses Typs anlegen (supermarket, pharmacy)")
+    m.add_argument("--extracts", help="PBF-Auszuege fuer Detail-Daten (sonst Uebersichtsdaten)")
+    m.add_argument("--detail-radius-m", type=float, default=700.0)
+    m.add_argument("--cache-dir", help="Cache der Detail-Auszuege (Standard: extract_cache neben --save)")
     b = sub.add_parser("build-overview", help="OSM-Uebersicht fuer einen Umkreis bauen")
     b.add_argument("--location", required=True, help="JSON mit address oder lat/lon (nur lokal)")
     b.add_argument("--radius-km", type=float, default=5.0)
@@ -65,6 +116,11 @@ def main(argv=None):
                    help="Rueckfall: Overpass statt lokaler Auszuege (oeffentliche Server lehnen "
                         "automatisierte Nutzung ab)")
     a = ap.parse_args(argv)
+    if a.cmd == "materialize":
+        cache = a.cache_dir or Path(a.save).parent / "extract_cache"
+        print(json.dumps(materialize(a.overview, a.save, a.seed, a.ring, a.building, a.poi, a.want,
+                                     a.extracts, a.detail_radius_m, cache)))
+        return
     loc_path = Path(a.location)
     loc = json.loads(loc_path.read_text(encoding="utf-8"))
     out = a.out or str(loc_path.parent / "overview.sqlite")
