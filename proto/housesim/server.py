@@ -28,6 +28,7 @@ from . import interact as IA
 from . import climate as CLIM
 from . import items as IT
 from . import phone as PHONE
+from . import travel as TR
 from . import pets as PETS
 from . import profile as PROF
 from .intent import get_planner
@@ -288,6 +289,25 @@ class Session:
         return {"ok": not res.rejected, "reason": None, "narration": res.narration,
                 "events": res.events, "state": self.state()}
 
+    def travel_go(self, spec, mode):
+        """Reise (#89): Sim-Kern fuehrt aus (``Game.travel``); danach steht die Figur am Ziel."""
+        from . import travel as TR
+        sim = self.sim
+        turn, res = self.game.travel(spec, mode)
+        if res.get("arrived"):
+            a = res["arrival"]
+            self.node = sim.pos
+            self.cell, self.tile = a["cell"], (a["tile"][0], a["tile"][1])
+            self.frame, self.level = None, 0
+            self.world_tick()
+        elif res.get("died"):
+            self._resync_tile()
+        return {"ok": bool(res.get("ok")), "reason": res.get("reason"), "died": bool(res.get("died")),
+                "arrived": bool(res.get("arrived")), "minutes": res.get("minutes", 0.0),
+                "narration": turn.narration or None, "events": turn.events,
+                "travel": {k: v for k, v in res.items() if k not in ("events",)},
+                "travel_events": res.get("events", []), "state": self.state()}
+
     def world_tick(self):
         """Hex-Welt (#88): Gelaendeknoten fuer neu angelegte Zellen und Vorausladen, wenn sich die
         Figur dem Zellrand naehert (Hintergrund, ohne Spielstopp)."""
@@ -461,6 +481,15 @@ class MaterializeReq(BaseModel):
     poi: str | None = None
     around: str | None = None
     ring: int = 1
+
+
+class TravelReq(BaseModel):
+    """Reise (#89): Ziel als Ort (``place``: Gebaeude-/POI-ID), Zelle oder Koordinate."""
+    place: str | None = None
+    cell: str | None = None
+    lat: float | None = None
+    lon: float | None = None
+    mode: str | None = None           # foot | bicycle | car (plan: leer = alle)
 
 
 class RefReq(BaseModel):
@@ -644,6 +673,42 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
     def places(kind: str = "supermarket", limit: int = 5):
         cw = cellworld()
         return {"places": cw.find_places(kind, None, max(1, min(20, limit)))}
+
+    # ---- Reisen ueber das Strassennetz (#89): der Client fragt, der Sim-Kern rechnet und bucht
+    def _travel_spec(req):
+        return {"place": req.place, "cell": req.cell, "lat": req.lat, "lon": req.lon}
+
+    @app.get("/api/travel")
+    def travel_status():
+        s = need()
+        with s.lock:
+            return TR.status(s.sim)
+
+    @app.post("/api/travel/plan")
+    def travel_plan(req: TravelReq):
+        s = need()
+        if req.mode is not None and req.mode not in TR.MODES:
+            raise HTTPException(400, "mode: foot | bicycle | car")
+        with s.lock:
+            try:
+                return TR.plan(s.sim, _travel_spec(req), [req.mode] if req.mode else None)
+            except TR.TravelError as e:
+                raise HTTPException(e.status, str(e))
+
+    @app.post("/api/travel/go")
+    def travel_go(req: TravelReq):
+        s = need()
+        if req.mode not in TR.MODES:
+            raise HTTPException(400, "mode: foot | bicycle | car")
+        with s.lock:
+            if s.sim.world.cells is None:
+                return {"ok": False, "available": False,
+                        "reason": "Reisen gibt es nur in der Hex-Welt (Server mit --cells)",
+                        "narration": None, "events": [], "state": s.state()}
+            try:
+                return s.travel_go(_travel_spec(req), req.mode)
+            except TR.TravelError as e:
+                raise HTTPException(e.status, str(e))
 
     @app.get("/api/objects")
     def objects():

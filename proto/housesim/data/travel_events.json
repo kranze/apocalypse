@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "doc": "Unterwegs-Ereignisse (#89): datengetrieben, gewaltfrei. rate_per_h = erwartete Haeufigkeit je Reisestunde (Modus-spezifisch ueber modes). effects: delay{minutes:[min,max]}, mood{delta}, find{items:[[item,qty,gewicht],..]}, stat{key}, drain{resource,amount}. once = hoechstens einmal je Fahrt. Nur der Sim-Kern wendet die Wirkungen an.",
+  "max_per_trip": 4,
+  "events": [
+    {"id": "deer", "modes": ["foot", "bicycle", "car"], "rate_per_h": 0.15,
+     "text": "Ein Reh steht mitten auf der Strasse und starrt dich an, dann springt es ins Unterholz.",
+     "effects": [{"kind": "delay", "minutes": [3, 8]}, {"kind": "mood", "delta": 0.03}]},
+    {"id": "dogs", "modes": ["foot", "bicycle"], "rate_per_h": 0.10,
+     "text": "Verwilderte Hunde ziehen in einiger Entfernung ueber die Felder. Du wartest, bis sie weg sind.",
+     "effects": [{"kind": "delay", "minutes": [8, 20]}, {"kind": "mood", "delta": -0.04}]},
+    {"id": "life_sign", "modes": ["foot", "bicycle", "car"], "rate_per_h": 0.12,
+     "text": "In der Ferne steigt dunkler Rauch auf, wie von einem Lagerfeuer. Jemand lebt noch.",
+     "effects": [{"kind": "mood", "delta": 0.10}, {"kind": "stat", "key": "travel_life_signs"}]},
+    {"id": "wreck_row", "modes": ["car", "bicycle"], "rate_per_h": 0.25,
+     "text": "Eine lange Reihe verlassener Autos zwingt dich zum Schlangenlinienfahren.",
+     "effects": [{"kind": "delay", "minutes": [6, 18]}]},
+    {"id": "debris", "modes": ["foot", "bicycle", "car"], "rate_per_h": 0.15,
+     "text": "Ein umgestuerzter Ast versperrt die Fahrbahn. Du raeumst ihn zur Seite.",
+     "effects": [{"kind": "delay", "minutes": [5, 12]}, {"kind": "drain", "resource": "sleep", "amount": 0.01}]},
+    {"id": "puncture", "modes": ["bicycle"], "rate_per_h": 0.12,
+     "text": "Ein Reifen verliert Luft. Du pumpst nach und flickst notduerftig.",
+     "effects": [{"kind": "delay", "minutes": [15, 30]}]},
+    {"id": "rest_stop", "modes": ["foot", "bicycle", "car"], "rate_per_h": 0.20, "once": true,
+     "text": "An einem verlassenen Rastplatz liegt etwas am Strassenrand.",
+     "effects": [{"kind": "find", "items": [["bottled_water", 1, 3], ["canned_food", 1, 3], ["snacks", 1, 2],
+                                            ["batteries", 1, 1], ["bandages", 1, 1]]},
+                 {"kind": "delay", "minutes": [3, 6]}]},
+    {"id": "weather", "modes": ["foot", "bicycle"], "rate_per_h": 0.10,
+     "text": "Ein kalter Schauer erwischt dich. Du suchst kurz Schutz unter einer Bruecke.",
+     "effects": [{"kind": "delay", "minutes": [10, 25]}, {"kind": "mood", "delta": -0.03}]}
+  ]
+}

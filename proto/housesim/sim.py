@@ -18,6 +18,7 @@ from . import bodies as BODIES
 from . import pets as PETS
 from . import items as IT
 from . import catalog as CAT
+from . import travel as TR
 from .names import de, de_text
 from .world import LOCKS, SPEED_M_MIN, build
 
@@ -213,7 +214,7 @@ class Sim:
         for item in ("key_ring", "wallet", "clothes", "phone"):
             st = self._stack(item, 1)
             if item == "key_ring" and self.world.key_container is None:
-                st["keys"] = ("garage", "cellar")    # eigener Haus-Schluessel: am Bund
+                st["keys"] = ("garage", "cellar", "car")    # eigener Haus-Schluessel: am Bund
             if item == "phone" and on_stand:
                 self.floors.setdefault(self.pos, []).append(st)
             else:
@@ -1345,6 +1346,7 @@ class Sim:
             raise LedgerError("Festlegungen ueber dem Budget")
         BODIES.audit(self)
         PETS.audit(self)
+        TR.audit(self)
         return True
 
     # ------------------------------------------------------------------ options

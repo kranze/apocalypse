@@ -292,6 +292,55 @@ Startzelle) per `GET /api/cell/<id>?create=1`. Klick auf eine `void`-Kachel (and
 `state.player.cell`, lädt der Client die Seite neu (Sitzung läuft serverseitig weiter, `sessionStorage` überspringt den Dialog).
 Mehrzellen-Zusammensetzung in einer Ansicht (Nachbarzellen sichtbar zeichnen) ist noch offen (#89/#90).
 
+## Reisen über das Straßennetz (#89)
+
+Nur in der Hex-Welt (Server mit `--cells`). Der Client fragt nur; **Route, Dauer, Kosten, Sperren und Ereignisse entscheidet
+allein der Sim-Kern** (`proto/housesim/travel.py`, deterministisch aus Seed und Kante, kein LLM). Im Einzel-Ausschnitt ist Reisen
+„nicht verfügbar“: `plan`/`GET /api/travel` liefern `available: false` + `reason`, `go` liefert `ok: false, available: false`.
+
+**Ziel** (in `plan` und `go`, genau eines): `{"place": "w123" | "n123"}` (Gebäude/POI aus `GET /api/places`), `{"cell": "<Zell-ID>"}`
+oder `{"lat": .., "lon": ..}`. Unbekannter Ort → 404, fehlendes/ungültiges Ziel oder `mode` → 400.
+
+### `GET /api/travel` → Zustand für die Karte (keine Zeit)
+`{available, reason, position: {cell, lat, lon}, vehicles: [{id, kind: "car"|"bicycle", cell, lat, lon, nearby, model?, fuel_level?,
+fuel_l?, capacity_l?, l_per_100km?, has_key?}], carried_fuel_l, has_car_key, bike_in_pack, trips: [{t, mode, to, minutes, km, fuel_l, events, arrived}]}`
+
+### `POST /api/travel/plan` `{Ziel…, "mode": "foot|bicycle|car"?}` → Plan (nur lesend, keine Zeit)
+```json
+{"available": true, "reason": null, "origin": {"cell", "lat", "lon"},
+ "destination": {"kind": "place|cell|point", "id", "cell", "lat", "lon", "type", "name", "materialized": false},
+ "air_m": 8157.9, "recommended": "car" | null,
+ "modes": {"foot|bicycle|car": {
+   "mode", "available": true, "reason": null | "kein Auto in der Nähe" | "kein Autoschlüssel" | "Treibstoff reicht nicht: …" | "Der Weg ist versperrt, …",
+   "distance_m", "minutes", "polyline": [[lat, lon], …] (≤ 400 Punkte),
+   "costs": {"hunger", "thirst", "sleep", "fuel_l"}, "after": {"hunger", "thirst", "sleep"}, "warnings": ["Danach sehr niedrig: Durst"],
+   "detour": {"extra_m", "extra_min", "blocked": [{"eid", "hw", "kind", "lat", "lon"}]},
+   "fuel": {"need_l", "tank_l", "canister_l", "capacity_l"} (nur Auto), "vehicle": "car1"|"bike1"|null}}}
+```
+Ohne `mode` alle drei; Modi ohne Fahrzeug tragen nur `mode/available/reason`. `costs` sind Abnahmen der Bedürfnisse (0..1-Skala
+wie `status.*`), `after` die Werte danach. `detour.blocked` = Sperrstellen auf der **direkten** Route (mit Ort und Art); die Route in
+`polyline` umgeht sie, `extra_min` ist der Zeitverlust (`extra_m` kann negativ sein, wenn die schnellere Ausweichroute kürzer ist).
+
+### `POST /api/travel/go` `{Ziel…, "mode": "foot|bicycle|car"}` → Fahrt ausführen
+`{ok, reason, died, arrived, minutes, narration, events: [Event kind "travel"], travel: {…, arrival}, travel_events: [{kind: "travel", id, text,
+at_min, lat, lon}], state}`. `ok: false` (Modus nicht möglich, Ziel schon hier, Ziel nicht anlegbar) bucht nichts. Bei `arrived: true`:
+`travel.arrival = {cell, tile: [x, y], node, node_name, new_cells: [..], destination}`; `state.player.{cell, tile}` zeigen den neuen
+Standort, der Client lädt wie beim Zellwechsel (`/api/cell/<id>?create=1`) die Zielzelle. Zusätzlich `travel.distance_m`, `fuel_used_l`,
+`fuel_left_l` (Auto), `detour`, `extra_event_min`.
+
+**Kostenmodell (Sim-Kern):** Fuß 4,5 km/h, Rad 14 km/h (nur Kanten mit `foot`), Auto je Straßenklasse (35–110 km/h × 0,8 für Wracks,
+Einbahnstraßen beachtet). Last bremst Gehen wie `Sim.edge_cost` (+50 % bei voller Last), Rad halb so stark, Auto gar nicht. Zu-/Abgang
+(Tür ↔ nächster Straßenknoten) zu Fuß. Zeit und Bedürfnisse bucht `Sim._advance` (Hunger/Durst/Schlaf; Durst zusätzlich je Fuß-km, Rad 0,7×,
+Auto nur Zugang). **Auto** braucht ein Fahrzeug im Umkreis von 150 m (`vehicles[].nearby`), den Schlüssel („car“ am Schlüsselbund) und
+Treibstoff: Verbrauch/h aus der Objekt-DB bei 40 km/h Reisetempo gibt l/km; fehlt Sprit im Tank, werden `fuel_canister` (10 l) vor der
+Abfahrt nachgefüllt (4 min je Kanister). Treibstoff ist kein Ledger-Gegenstand (`stats_f.fuel_burned_l`); das Auto steht nach der Fahrt am Ziel.
+**Sperren:** je Kante deterministisch aus (Seed, Kante) („liegengebliebene Autos“, „umgestürzter Baum“ …); das Auto trifft sie viel häufiger als
+Rad/Fuß (Fuß-Sperren ⊂ Rad-Sperren ⊂ Auto-Sperren). Die Route weicht aus; gibt es keinen Umweg, ist der Modus `available: false`.
+**Ereignisse** (`proto/housesim/data/travel_events.json`, datengetrieben, gewaltfrei): Wirkungen nur Verzögerung, Stimmung, Fund am Straßenrand
+(Ledger-Quelle `roadside`), Lebenszeichen; deterministisch je Fahrt, höchstens 4; ihre Position (`lat`, `lon`) liegt auf der Route.
+**Ankunft:** die Zielzellen werden angelegt (alle vom Gebäude berührten, `materialize_place`), der Weltgraph nachgezogen (`sync_cells`), die Figur
+steht an der Haustür des Zielgebäudes (bei Zelle/Koordinate/POI nahe dem Ziel auf freier Kachel).
+
 ## Smartphone-Overlay (#75)
 Aufbereitung in `proto/housesim/phone.py`; der Client (`client/src/phone.ts`) zeigt nur an. **Jede Handlung ist eine
 Sim-Kern-Aktion** über `Game.interact` (ein Zug: Zeit, Akku, Chronik, Diagnose-Log; Erzählung nur als Vorlage, nie LLM –

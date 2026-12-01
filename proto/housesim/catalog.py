@@ -32,7 +32,7 @@ ROOT = HERE.parents[1]
 DEFAULT_PATH = ROOT / "tools" / "objdb" / "runs" / "full" / "objects.json"
 TOOLS = ROOT / "tools" / "objdb"
 CACHE_DIR = HERE / ".cache"
-LOADER_VERSION = 3
+LOADER_VERSION = 4
 
 # Eigene Ids, die die DB nicht belegen darf (virtuelle Sim-Gegenstaende)
 RESERVED_IDS = ("tap_water",)
@@ -209,7 +209,7 @@ def derive_game(o):
     fu = o.get("fuel")
     if fu and fu["capacity"] > 0:
         g["fuel"] = dict(type=fu["fuel_type"], capacity=float(fu["capacity"]), unit=fu["unit"],
-                         role=fu["role"])
+                         role=fu["role"], per_h=float(fu.get("consumption_per_h") or 0.0))
     st = [v for v in o["state"] if v in STATE_VARS]
     if (e and e["battery_wh"] > 0 and "charge" in st) or (fu and "fuel_level" in st) \
             or "fill_level" in st:

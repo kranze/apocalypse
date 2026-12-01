@@ -873,6 +873,48 @@ class Game:
         res.ok = (node == self.sim.pos)
         return res
 
+    def travel(self, spec, mode):
+        """Reise (#89): Sim-Kern-Fahrt ueber das Strassennetz (``travel.go``), ohne LLM. Ereignisse
+        unterwegs und Ankunft werden erzaehlt (Vorlage), geloggt und in die Chronik geschrieben.
+        Rueckgabe (``TurnResult``, Ergebnis-Dict von ``travel.go``)."""
+        from . import travel as TR
+        box = {}
+
+        def go():
+            sim = self.sim
+            self.turn += 1
+            t0, day0 = sim.t, int(sim.t // DAY)
+            res = box["res"] = TR.go(sim, spec, mode)
+            lines = [e["text"] for e in res.get("events", [])]
+            for e in res.get("events", []):
+                self._event("travel", e["text"], at_min=e["at_min"], lat=e["lat"], lon=e["lon"])
+            if res.get("arrived"):
+                a = res["arrival"]
+                lines.append(f"Nach {int(res['minutes'])} Minuten ({res['distance_m'] / 1000.0:.1f} km) "
+                             f"bist du am Ziel.")
+                self._event("travel", lines[-1], arrived=True, cell=a["cell"])
+                self.chron.add(sim.t, f"Reise ({mode}) ueber {res['distance_m'] / 1000.0:.1f} km, "
+                                      f"{int(res['minutes'])} Minuten.")
+            elif res.get("died"):
+                lines.append("Du schaffst es nicht bis ans Ziel.")
+            elif not res.get("ok"):
+                lines.append(f"Die Reise geht nicht: {res.get('reason')}")
+            if not sim.alive:
+                self.say(f"Du bist gestorben: {CAUSE.get(sim.cause, sim.cause)} ({clock(sim.death_t)}).")
+            for ln in lines:
+                self.say(ln)
+            self.say(status_line(sim), status=True)
+            rec = {"kind": "turn", "turn": self.turn, "t": t0, "day": day0, "input": f"[reise {mode}]",
+                   "input_kind": "travel", "understanding": "Reise", "plan": [], "gaps": [],
+                   "ambiguous": None, "invalid": [], "proposals": [], "latency_s": 0.0, "cost_usd": 0.0,
+                   "llm_error": None, "status": "ok" if res.get("ok") else "rejected",
+                   "minutes": round(sim.t - t0, 1), "t_end": sim.t, "calls": [], "rejections": [],
+                   "narration": "\n".join(lines), "facts": lines, "alive": sim.alive,
+                   "travel": {k: res.get(k) for k in ("ok", "reason", "minutes", "distance_m", "mode")}}
+            self._log(rec)
+        r = self._run_turn(go)
+        return r, box["res"]
+
     def interact(self, label, steps, llm=True):
         """Klick-Interaktion (#73): vom Sim-Kern geprueftes Schrittpaket wie ein Zug ausfuehren (Zeit,
         Ledger, Entdeckungen, Erzaehler, Log) - nur ohne Planer-LLM. ``rejected`` = Sim-Kern lehnte ab.

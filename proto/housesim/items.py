@@ -79,7 +79,7 @@ ITEMS = {
     "newspaper": dict(mass=0.2), "paper": dict(mass=0.1),
     # Persoenliches (#60): am Koerper, zaehlt nicht zur Traglast (Taschen/getragen)
     "phone": dict(mass=0.2, device="phone", pocket=True),
-    "key_ring": dict(mass=0.05, keys=("garage",), pocket=True),
+    "key_ring": dict(mass=0.05, keys=("garage", "car"), pocket=True),
     "wallet": dict(mass=0.1, pocket=True),
     "clothes": dict(mass=1.2, worn=True),
 }
