@@ -137,6 +137,13 @@
   "tile_m": 2.0,
   "anchor": "topleft"
  },
+ "boiler": {
+  "file": "boiler.png",
+  "kind": "sprite",
+  "width_m": 0.664,
+  "height_m": 0.703,
+  "anchor": "center"
+ },
  "car_blau": {
   "file": "car_blau.png",
   "kind": "sprite",
@@ -294,6 +301,13 @@
   "anchor": "topleft",
   "note": "Scharnier oben; Blatt 90 Grad aufgeschwenkt"
  },
+ "elevator": {
+  "file": "elevator.png",
+  "kind": "sprite",
+  "width_m": 1.406,
+  "height_m": 1.5,
+  "anchor": "center"
+ },
  "fence": {
   "file": "fence.png",
   "kind": "autotile",
@@ -431,6 +445,13 @@
   "height_m": 0.398,
   "anchor": "center"
  },
+ "mailboxes": {
+  "file": "mailboxes.png",
+  "kind": "sprite",
+  "width_m": 0.992,
+  "height_m": 0.297,
+  "anchor": "center"
+ },
  "metal_rack": {
   "file": "metal_rack.png",
   "kind": "sprite",
@@ -548,6 +569,13 @@
   "kind": "sprite",
   "width_m": 2.0,
   "height_m": 0.898,
+  "anchor": "center"
+ },
+ "stairs": {
+  "file": "stairs.png",
+  "kind": "sprite",
+  "width_m": 0.805,
+  "height_m": 2.0,
   "anchor": "center"
  },
  "storage_crate": {
@@ -669,6 +697,13 @@
   "file": "wardrobe.png",
   "kind": "sprite",
   "width_m": 1.25,
+  "height_m": 0.602,
+  "anchor": "center"
+ },
+ "washer": {
+  "file": "washer.png",
+  "kind": "sprite",
+  "width_m": 0.562,
   "height_m": 0.602,
   "anchor": "center"
  },

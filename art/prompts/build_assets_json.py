@@ -19,6 +19,8 @@ REUSE = {
     # Runde 5: Leichen und Haustiere (make_state_refs.py, Kopf oben)
     "corpse_covered": (0.6, 1.8), "corpse_fresh": (0.6, 1.8), "corpse_decayed": (0.6, 1.8),
     "corpse_skeleton": (0.6, 1.8),
+    # Runde 7: Etagen (#83)
+    "stairs": (1.0, 2.0), "elevator": (1.5, 1.5), "boiler": (0.7, 0.7), "washer": (0.6, 0.6), "mailboxes": (1.0, 0.3),
     # Runde 6: Kinderzimmer (#82)
     "bed_kid": (0.8, 1.6), "kids_wardrobe": (1.0, 0.5), "kids_desk": (1.0, 0.55), "desk_chair": (0.4, 0.4),
     "toy_chest": (0.7, 0.4), "kids_shelf": (0.8, 0.3), "rug": (1.2, 0.9), "pet_dog": (0.35, 0.9), "pet_cat": (0.25, 0.6), "pet_cage": (0.8, 0.45),

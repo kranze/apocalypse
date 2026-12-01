@@ -1808,5 +1808,117 @@
    "aspect deviation 30.3% > 15%"
   ],
   "file": "toy_chest.jpg"
+ },
+ {
+  "name": "boiler",
+  "kind": "sprite",
+  "key_color": "#F303E0",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   85,
+   90
+  ],
+  "target_px": [
+   90,
+   90
+  ],
+  "aspect_dev_pct": 5.8,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0005,
+  "touches_border": false,
+  "warnings": [],
+  "file": "boiler.jpg"
+ },
+ {
+  "name": "elevator",
+  "kind": "sprite",
+  "key_color": "#FC03FA",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   180,
+   192
+  ],
+  "target_px": [
+   192,
+   192
+  ],
+  "aspect_dev_pct": 6.0,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0002,
+  "touches_border": false,
+  "warnings": [],
+  "file": "elevator.jpg"
+ },
+ {
+  "name": "mailboxes",
+  "kind": "sprite",
+  "key_color": "#F806A6",
+  "key_noise": 2.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   127,
+   38
+  ],
+  "target_px": [
+   128,
+   38
+  ],
+  "aspect_dev_pct": 1.1,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0,
+  "touches_border": false,
+  "warnings": [],
+  "file": "mailboxes.jpg"
+ },
+ {
+  "name": "stairs",
+  "kind": "sprite",
+  "key_color": "#F907CE",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   103,
+   256
+  ],
+  "target_px": [
+   128,
+   256
+  ],
+  "aspect_dev_pct": 19.6,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0462,
+  "touches_border": false,
+  "warnings": [
+   "aspect deviation 19.6% > 15%"
+  ],
+  "file": "stairs.jpg"
+ },
+ {
+  "name": "washer",
+  "kind": "sprite",
+  "key_color": "#B91B76",
+  "key_noise": 4.0,
+  "key_lo": 36,
+  "key_hi": 96,
+  "size_px": [
+   72,
+   77
+  ],
+  "target_px": [
+   77,
+   77
+  ],
+  "aspect_dev_pct": 6.0,
+  "fringe_score": 0.0,
+  "transparent_share": 0.0005,
+  "touches_border": false,
+  "warnings": [],
+  "file": "washer.jpg"
  }
 ]

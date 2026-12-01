@@ -346,6 +346,36 @@
   "height_m": 1.8,
   "keep_aspect": true
  },
+ "stairs": {
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 2.0,
+  "keep_aspect": true
+ },
+ "elevator": {
+  "kind": "sprite",
+  "width_m": 1.5,
+  "height_m": 1.5,
+  "keep_aspect": true
+ },
+ "boiler": {
+  "kind": "sprite",
+  "width_m": 0.7,
+  "height_m": 0.7,
+  "keep_aspect": true
+ },
+ "washer": {
+  "kind": "sprite",
+  "width_m": 0.6,
+  "height_m": 0.6,
+  "keep_aspect": true
+ },
+ "mailboxes": {
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 0.3,
+  "keep_aspect": true
+ },
  "bed_kid": {
   "kind": "sprite",
   "width_m": 0.8,

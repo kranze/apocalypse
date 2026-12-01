@@ -22,6 +22,11 @@
   "post": "post"
  },
  "objects": {
+  "stairs": "stairs",
+  "elevator": "elevator",
+  "boiler": "boiler",
+  "washer": "washer",
+  "mailboxes": "mailboxes",
   "bed_double": "bed_double",
   "bed_single": "bed_single",
   "bed_kid": "bed_kid",
@@ -53,10 +58,6 @@
   "storage_crate": "storage_crate",
   "storage_rack": "storage_rack",
   "workbench": "workbench",
-  "cellar_shelf": "storage_rack",
-  "cellar_crate": "storage_crate",
-  "tool_box": "tool_chest",
-  "storage_cage": "storage_rack",
   "metal_rack": "metal_rack",
   "high_rack": "high_rack",
   "lathe": "lathe",
@@ -70,7 +71,11 @@
   "fuel_pump": "fuel_pump",
   "shed": "shed",
   "bench": "bench",
-  "remains": "remains"
+  "remains": "remains",
+  "cellar_shelf": "storage_rack",
+  "cellar_crate": "storage_crate",
+  "tool_box": "tool_chest",
+  "storage_cage": "storage_rack"
  },
  "extra": {
   "objects_variants": {

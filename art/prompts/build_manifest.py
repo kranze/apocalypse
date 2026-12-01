@@ -46,11 +46,14 @@ mapping = {
         "hedge": "hedge", "tree": "tree_a", "post": "post",
     },
     "objects": {t: t for t in (
-        "bed_double bed_single bed_kid kids_wardrobe kids_desk desk_chair toy_chest kids_shelf rug wardrobe nightstand fridge kitchen_counter kitchen_cabinet kitchen_table "
+        "stairs elevator boiler washer mailboxes bed_double bed_single bed_kid kids_wardrobe kids_desk desk_chair toy_chest kids_shelf rug wardrobe nightstand fridge kitchen_counter kitchen_cabinet kitchen_table "
         "toilet sink shower bathroom_cabinet sofa tv_stand living_room_shelf coffee_table hallway_cabinet "
         "shelf counter cooler oven storage_crate storage_rack workbench metal_rack high_rack lathe "
         "tool_chest car_lift tire_rack assembly_line parts_bin_rack office_desk office_cabinet fuel_pump "
-        "shed bench remains").split()},
+        "shed bench remains").split()} | {
+        # Aliase ohne eigenes Sprite (#83 Keller): vorhandene Sprites wiederverwenden
+        "cellar_shelf": "storage_rack", "cellar_crate": "storage_crate", "tool_box": "tool_chest",
+        "storage_cage": "storage_rack"},
     # additive Hinweise fuer den Client (Pflichtteile oben bleiben vertragskonform)
     "extra": {
         "objects_variants": {"car": ["car_grau", "car_rot", "car_blau", "car_weiss", "car_orange"]},
