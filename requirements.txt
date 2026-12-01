@@ -2,3 +2,4 @@ fastapi
 uvicorn[standard]
 requests
 anthropic
+h3>=4.0,<5
