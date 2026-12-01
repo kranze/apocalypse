@@ -611,6 +611,7 @@ export class WorldScene extends Phaser.Scene {
 
     const z = cam.zoom;
     const vw = cam.width / z, vh = cam.height / z;
+    for (const v of this.views) v.focus(v.fr.id === this.fFrame);
     this.terrain.update({ x: cam.scrollX + cam.width / 2 - vw / 2, y: cam.scrollY + cam.height / 2 - vh / 2, w: vw, h: vh }, z);
 
     // Zeiger -> Kachel

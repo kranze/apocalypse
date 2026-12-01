@@ -564,12 +564,18 @@ def main(argv=None):
     ap.add_argument("--rotate-start", type=float, default=0.0,
                     help="Starthaus-Grundstueck um diesen Winkel drehen (Frame, #76); muss zur "
                          "Karte des Clients passen (npm run worldgen -- --rotate-start N)")
+    ap.add_argument("--world-file",
+                    help="Welt aus exportierter JSON-Datei (python -m proto.worldgen --source osm, "
+                         "#81); muss zur Karte des Clients passen (prepare.mjs --source osm)")
     ap.add_argument("--legacy-only", action="store_true",
                     help="Behaelter nur mit den festen Loot-Tabellen (ohne Objekt-DB, #74)")
     a = ap.parse_args(argv)
     if a.rotate_start:
         from .sim import set_start_rotation
         set_start_rotation(a.rotate_start)
+    if a.world_file:
+        from .sim import set_world_file
+        set_world_file(a.world_file)
     if a.legacy_only:
         from . import items as _IT
         _IT.LEGACY_ONLY = True

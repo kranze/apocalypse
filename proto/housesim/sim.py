@@ -88,7 +88,23 @@ def set_start_rotation(deg):
     _ROTATE_START_DEG = float(deg)
 
 
+_WORLD_FILE = None          # vorgefertigter Welt-Export (z. B. OSM-Ort, #81); None = Generator
+
+
+def set_world_file(path):
+    """Welt aus einer exportierten JSON-Datei (``--source osm``) statt aus dem Generator."""
+    global _WORLD_FILE
+    _WORLD_FILE = str(path) if path else None
+
+
 def get_world(seed):
+    if _WORLD_FILE:
+        key = ("file", _WORLD_FILE, seed)
+        if key not in _WORLD_CACHE:
+            import json
+            with open(_WORLD_FILE, encoding="utf-8") as f:
+                _WORLD_CACHE[key] = build(seed, json.load(f))
+        return _WORLD_CACHE[key]
     key = (seed, _ROTATE_START_DEG) if _ROTATE_START_DEG else seed
     if key not in _WORLD_CACHE:
         if _ROTATE_START_DEG:

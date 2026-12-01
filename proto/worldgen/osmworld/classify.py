@@ -1,0 +1,184 @@
+"""Typ-Zuordnung der OSM-Gebaeude (#81).
+
+Ergebnis je Gebaeude: ``{"type", "template", "name", "reason"}`` mit ``type`` aus dem Vokabular des
+Generators (``house``, ``garage``, Laeden, Betriebe) plus ``public`` (oeffentlich) und den
+Nicht-Rahmen-Typen ``carport`` (offen) und ``solid`` (massiv, ohne Innenraum). Reihenfolge:
+Tags -> POI im Gebaeude -> Flaeche + Landnutzung (Rueckfall). Unbekannte Tag-Werte werden
+gezaehlt (``unknown``), nie geraten und verschwiegen."""
+from __future__ import annotations
+
+from collections import Counter
+
+from ..data import NAMES
+
+# building=* -> Grundtyp
+GARAGE_TAGS = {"garage", "garages"}
+OPEN_TAGS = {"carport", "roof", "canopy", "stable_open"}
+SOLID_TAGS = {"shed", "hut", "cabin", "greenhouse", "service", "farm_auxiliary", "container",
+              "transformer_tower", "silo", "tank", "bunker", "ruins", "toilets", "gatehouse",
+              "bridge", "construction", "digester", "storage_tank", "static_caravan", "kiosk_hut"}
+HOUSE_TAGS = {"house", "detached", "semidetached_house", "terrace", "residential", "apartments",
+              "bungalow", "dormitory", "villa", "farm", "duplex", "townhouse"}
+APARTMENT_TAGS = {"apartments", "dormitory"}
+TERRACE_TAGS = {"terrace", "semidetached_house", "duplex", "townhouse"}
+PUBLIC_TAGS = {"school", "kindergarten", "church", "chapel", "cathedral", "mosque", "synagogue",
+               "temple", "hospital", "civic", "public", "government", "university", "college",
+               "fire_station", "train_station", "transportation", "hotel", "office",
+               "sports_hall", "sports_centre", "grandstand", "stadium", "museum", "theatre",
+               "riding_hall", "community_centre", "clinic", "religious", "parking"}
+INDUSTRIAL_TAGS = {"industrial", "warehouse", "factory", "manufacture", "hangar", "workshop",
+                   "depot", "storage"}
+SHOP_BUILDING_TAGS = {"retail", "supermarket", "commercial", "kiosk", "shop", "mall"}
+
+# shop=* / amenity=* -> Laden-Typ des Generators
+SHOP_TYPES = {
+    "supermarket": "supermarket", "department_store": "supermarket", "mall": "supermarket",
+    "convenience": "kiosk", "kiosk": "kiosk", "newsagent": "kiosk", "tobacco": "kiosk",
+    "chemist": "pharmacy", "pharmacy": "pharmacy", "bakery": "bakery", "pastry": "bakery",
+    "florist": "flower_shop", "garden_centre": "flower_shop",
+    "electronics": "electronics_shop", "computer": "electronics_shop",
+    "mobile_phone": "electronics_shop", "appliance": "electronics_shop",
+    "doityourself": "hardware", "hardware": "hardware", "trade": "hardware",
+    "fuel": "gas_station", "car_repair": "car_repair", "car": "car_repair",
+}
+KNOWN_OTHER_SHOPS = {"clothes", "shoes", "hairdresser", "kitchen", "baby_goods", "beauty",
+                     "bicycle", "books", "furniture", "gift", "jewelry", "optician", "toys",
+                     "variety_store", "second_hand", "sports", "stationery", "pet", "butcher",
+                     "greengrocer", "alcohol", "beverages", "interior_decoration", "carpet",
+                     "fabric", "frame", "hearing_aids", "massage", "tattoo", "travel_agency",
+                     "ticket", "laundry", "dry_cleaning", "copyshop", "photo", "art", "music"}
+OTHER_AMENITY_SHOP = {"pharmacy": "pharmacy", "fuel": "gas_station", "bank": "kiosk",
+                      "restaurant": "kiosk", "cafe": "bakery", "fast_food": "kiosk",
+                      "post_office": "kiosk", "music_school": "public", "school": "public",
+                      "kindergarten": "public", "place_of_worship": "public",
+                      "doctors": "public", "dentist": "public", "hospital": "public",
+                      "community_centre": "public", "townhall": "public"}
+
+NAMES_OSM = dict(NAMES)
+NAMES_OSM.update({
+    "house": "Wohnhaus", "public": "Oeffentliches Gebaeude", "shop": "Laden",
+    "mfh": "Mehrfamilienhaus", "terrace": "Reihenhaus",
+})
+MIN_HOUSE_AREA = 28.0
+MIN_HOUSE_SIDE = 5.0
+MIN_GARAGE_AREA = 8.0
+MIN_GARAGE_SIDE = 2.4
+MIN_SHOP_AREA = 20.0
+MIN_SHOP_SIDE = 4.0
+MIN_HALL_AREA = 30.0
+MIN_HALL_SIDE = 4.5
+
+
+def house_template(tags, area, short_side, levels):
+    b = tags.get("building", "")
+    if b in APARTMENT_TAGS or (levels or 0) >= 3 or area > 260:
+        return "mfh"
+    if b in TERRACE_TAGS or (short_side <= 8.0 and area < 130):
+        return "dhh"
+    return "efh_large" if area >= 130 else "efh_small"
+
+
+def parse_levels(tags):
+    for k in ("building:levels", "levels"):
+        v = tags.get(k)
+        if v:
+            try:
+                return max(1, int(float(str(v).split(";")[0].replace(",", "."))))
+            except ValueError:
+                return None
+    return None
+
+
+def poi_type(tags):
+    """Typ eines POI (shop/amenity) oder None; zweiter Wert: unbekannter Tag-Wert."""
+    s = tags.get("shop")
+    if s:
+        if s in SHOP_TYPES:
+            return SHOP_TYPES[s], None
+        return "kiosk", (None if s in KNOWN_OTHER_SHOPS else f"shop={s}")
+    a = tags.get("amenity")
+    if a in OTHER_AMENITY_SHOP:
+        return OTHER_AMENITY_SHOP[a], None
+    return None, None
+
+
+def classify(tags, area, short_side, long_side, poi_tags, landuse, stats):
+    """Typ eines Gebaeudes. ``poi_tags``: Liste der POI-Tag-Dicts im/am Gebaeude, ``landuse``:
+    Landnutzung am Schwerpunkt (oder None). ``stats``: Counter, wird mit Gruenden gefuellt."""
+    b = tags.get("building", "yes")
+    levels = parse_levels(tags)
+
+    unk = []
+
+    def out(t, tpl=None, reason=""):
+        return {"type": t, "template": tpl or t, "name": NAMES_OSM.get(tpl or t, t),
+                "reason": reason, "levels": levels, "unknown": unk}
+
+    if b in OPEN_TAGS:
+        return out("carport", reason=f"tag:{b}")
+    if area < 6.0:
+        return out("solid", reason="winzig")
+    if b in SOLID_TAGS:
+        return out("solid", reason=f"tag:{b}")
+    # POI im Gebaeude (Laden/oeffentlich) vor der Flaechenregel
+    best = None
+    for pt in poi_tags:
+        t, unk_ = poi_type(pt)
+        if unk_:
+            unk.append(unk_)
+        if t and (best is None or t == "supermarket"):
+            best = t
+    if "shop" in tags:
+        t, unk_ = poi_type(tags)
+        if unk_:
+            unk.append(unk_)
+        best = t or best
+    if best == "public":
+        if area >= MIN_HALL_AREA and short_side >= MIN_HALL_SIDE:
+            return out("public", reason="poi")
+        best = None
+    if best:
+        if area >= MIN_SHOP_AREA and short_side >= MIN_SHOP_SIDE:
+            return out(best, reason="poi")
+        return out("solid", reason="poi_zu_klein")
+    if b in GARAGE_TAGS:
+        if area >= MIN_GARAGE_AREA and short_side >= MIN_GARAGE_SIDE:
+            return out("garage", reason=f"tag:{b}")
+        return out("solid", reason="garage_zu_klein")
+    if b in PUBLIC_TAGS:
+        if area >= MIN_HALL_AREA and short_side >= MIN_HALL_SIDE:
+            return out("public", reason=f"tag:{b}")
+        return out("solid", reason="public_zu_klein")
+    if b in INDUSTRIAL_TAGS or landuse == "industrial" and b not in HOUSE_TAGS:
+        if area >= MIN_HALL_AREA and short_side >= MIN_HALL_SIDE:
+            return out("warehouse" if area >= 120 else "metal_works", reason="industrial")
+        return out("solid", reason="industrial_zu_klein")
+    if b in SHOP_BUILDING_TAGS:
+        if area >= MIN_SHOP_AREA and short_side >= MIN_SHOP_SIDE:
+            t = "supermarket" if (b in ("supermarket", "mall") or area >= 600) else "kiosk"
+            return out(t, reason=f"tag:{b}")
+        return out("solid", reason="shop_zu_klein")
+    if b in HOUSE_TAGS:
+        if area >= MIN_HOUSE_AREA and short_side >= MIN_HOUSE_SIDE:
+            return out("house", house_template(tags, area, short_side, levels), reason=f"tag:{b}")
+        if area >= MIN_GARAGE_AREA and short_side >= MIN_GARAGE_SIDE:
+            return out("garage", reason=f"haus_zu_klein:{b}")
+        return out("solid", reason="haus_zu_klein")
+    # building=yes oder unbekannt: Flaeche + Landnutzung
+    if b != "yes":
+        unk.append(f"building={b}")
+    if landuse in ("retail", "commercial") and area >= 80:
+        return out("kiosk" if area < 600 else "supermarket", reason="flaeche+landuse")
+    if area < 16:
+        return out("solid", reason="flaeche<16")
+    if area < MIN_HOUSE_AREA + 12 or short_side < MIN_HOUSE_SIDE:
+        if area >= MIN_GARAGE_AREA and short_side >= MIN_GARAGE_SIDE:
+            return out("garage", reason="flaeche_klein")
+        return out("solid", reason="flaeche_klein")
+    if area > 400 and landuse != "residential":
+        return out("warehouse", reason="flaeche_gross")
+    return out("house", house_template(tags, area, short_side, levels), reason="flaeche")
+
+
+def new_stats():
+    return Counter()

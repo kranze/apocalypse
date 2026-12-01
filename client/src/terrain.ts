@@ -59,6 +59,7 @@ export class Terrain {
   private styleCache = new Map<string, Fill>();
   private avgCache = new Map<string, string>();
   private floorBuilding = new Map<number, string>();
+  private whole: { img: Phaser.GameObjects.Image; key: string } | null = null;
 
   private readonly layer: TerrainLayer;
   private readonly prefix: string;
@@ -125,8 +126,8 @@ export class Terrain {
    * Chunk-Bilder wurden gedreht teilweise unvollstaendig gezeichnet; ein Bild hat weder Naehte noch
    * Luecken. Raster > 4096 px je Seite wuerden eine kleinere Aufloesung brauchen (Prototyp: 32 px/Kachel).
    */
-  buildAll(): void {
-    const px = LOD_PX[0];
+  buildAll(lod = 0): void {
+    const px = LOD_PX[lod];
     const nCx = Math.ceil(this.layer.w / CHUNK_TILES), nCy = Math.ceil(this.layer.h / CHUNK_TILES);
     const cv = document.createElement('canvas');
     cv.width = this.layer.w * px;
@@ -134,14 +135,14 @@ export class Terrain {
     const x = cv.getContext('2d')!;
     for (let cy = 0; cy < nCy; cy++) {
       for (let cx = 0; cx < nCx; cx++) {
-        const c = this.build(0, cx, cy);
+        const c = this.build(lod, cx, cy);
         x.drawImage(this.scene.textures.get(c.key).getSourceImage() as HTMLCanvasElement, (cx * CHUNK_TILES - PAD) * px, (cy * CHUNK_TILES - PAD) * px);
         c.img.destroy();
         this.scene.textures.remove(c.key);
         this.bytes -= c.bytes;
       }
     }
-    const key = `${this.prefix}:whole`;
+    const key = `${this.prefix}:whole${lod}`;
     const tex = this.scene.textures.addCanvas(key, cv)!;
     tex.setFilter(Phaser.Textures.FilterMode.LINEAR); // gedrehte Textur: lineare Filterung
     const img = this.scene.add
@@ -150,6 +151,17 @@ export class Terrain {
       .setDisplaySize(this.layer.w * 8, this.layer.h * 8)
       .setDepth(0);
     this.opts.place?.(img, 0, 0);
+    this.whole = { img, key };
+  }
+
+  /** Ganzbild verwerfen und mit anderer Aufloesung neu aufbauen (viele Frames, #81). */
+  rebuildAll(lod: number): void {
+    if (this.whole) {
+      this.whole.img.destroy();
+      this.scene.textures.remove(this.whole.key);
+      this.whole = null;
+    }
+    this.buildAll(lod);
   }
 
   private evict(): void {

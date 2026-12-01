@@ -323,9 +323,18 @@ def build(seed, wd=None):
     if hf is not None:                   # Starthaus im Frame: Mittelpunkt in Weltkacheln
         sc = FR.to_world(next(f for f in wd["frames"] if f["id"] == hf), *sc)
 
+    frames_by_id = {f["id"]: f for f in wd.get("frames", [])}
+
+    def b_center(b):
+        """Gebaeudemitte in Weltkacheln (Gebaeude in Frames liegen in lokalen Kacheln, #81)."""
+        cx, cy = b["rect"][0] + b["rect"][2] / 2.0, b["rect"][1] + b["rect"][3] / 2.0
+        if b.get("frame") is not None:
+            return FR.to_world(frames_by_id[b["frame"]], cx, cy)
+        return cx, cy
+
     def dist(b):
-        return math.hypot(b["rect"][0] + b["rect"][2] / 2.0 - sc[0],
-                          b["rect"][1] + b["rect"][3] / 2.0 - sc[1])
+        bx, by = b_center(b)
+        return math.hypot(bx - sc[0], by - sc[1])
 
     neigh = sorted([b for b in wd["buildings"] if b["type"] == "house" and b["id"] != sb["id"]],
                    key=lambda b: (dist(b), b["id"]))[:2]
@@ -375,7 +384,10 @@ def build(seed, wd=None):
         front = "outside" if zone == "home" else f"{zone}_front"
         zf = hf if zone == "home" else None          # Raster der Grundstuecks-Knoten
         if zone != "home":
-            add_outdoor(front, f"Eingang {label}", _outside_point(b), zone)
+            ep = _outside_point(b)
+            if b.get("frame") is not None:      # Gebaeude in eigenem Frame: Eingang = Welt-Anker
+                ep = grids.world_anchor(b["frame"], ep)
+            add_outdoor(front, f"Eingang {label}", ep, zone)
         z_gnd, z_clear, z_w = gnd, clear, W
         if zf is not None:                           # gedrehtes Grundstueck: lokales Raster
             fr = grids.frames[zf]
@@ -418,7 +430,7 @@ def build(seed, wd=None):
     coarse = []
     for (nid, name, b, lock, locked, kind) in specs:
         front = plot_nodes(nid, b, name, ("garden",) if kind == "house" else ("lot",))
-        n = Node(nid, name, "coarse", pos=_outside_point(b))
+        n = Node(nid, name, "coarse", pos=w.nodes[front].pos)
         n.zone = nid
         if kind == "house":
             n.looted_base, n.looted_per_day = 0.10, 0.05

@@ -11,6 +11,7 @@ import { Terrain } from './terrain';
 import type { World } from './world';
 
 const T = 8; // Weltpixel pro Kachel
+const SMALL_TILES = 1600; // Frames bis zu dieser Flaeche immer voll aufgeloest
 
 export type FrameLayer = 'ground' | 'shadow' | 'prop' | 'roof';
 const DEPTH: Record<FrameLayer, number> = { ground: 0.5, shadow: 5, prop: 10, roof: 50 };
@@ -26,7 +27,19 @@ export class FrameView {
       { w: fr.w, h: fr.h, ground: fr.ground, struct: fr.struct, bld: fr.bld },
       { place: (img, x, y) => this.place(img, x, y, 'ground'), keyPrefix: `frame${fr.id}`, transparent: true },
     );
-    this.terrain.buildAll();
+    // Viele Frames (#81): grosse Frames zunaechst grob (8 px/Kachel), voll aufgeloest nur, solange die Figur drin steht
+    this.lod = fr.w * fr.h <= SMALL_TILES ? 0 : 1;
+    this.terrain.buildAll(this.lod);
+  }
+
+  private lod = 0;
+
+  /** Aufloesung an den Fokus koppeln: hohe Detailstufe fuer den Frame der Figur. */
+  focus(on: boolean): void {
+    const want = on || this.fr.w * this.fr.h <= SMALL_TILES ? 0 : 1;
+    if (want === this.lod) return;
+    this.lod = want;
+    this.terrain.rebuildAll(want);
   }
 
   /** Lokale Pixel (Kachel * 8) -> Weltpixel. */
