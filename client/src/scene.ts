@@ -13,7 +13,7 @@ import type { World } from './world';
 
 const TILE_W = 8; // Weltpixel pro Kachel
 const V_MIN = 8; // sichtbare Meter (Breite) bei maximalem Zoom
-const V_MAX = 50; // ... bei minimalem Zoom (Gesamtkarte G darf darueber hinaus)
+const V_MAX = 300; // ... bei minimalem Zoom; seit der Hex-Welt deutlich weiter (Gesamtkarte G darf darueber hinaus)
 const ROOF_FADE_V = 16; // unterhalb dieser Sichtbreite (m) verschwinden alle Daecher
 const WALK_MS = 1.4; // Gehtempo (m/s)
 const RUN_MS = 3; // Laufen mit Shift (m/s)

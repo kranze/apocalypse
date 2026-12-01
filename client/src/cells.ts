@@ -59,8 +59,8 @@ interface CellSummary {
   center_m: [number, number];
 }
 
-const LOAD_M = 200; // Zellen, deren Mitte naeher als das an der Figur liegt, werden mitgezeichnet (Hex-Radius ~66 m + Sicht)
-const UNLOAD_M = 450; // weiter entfernte Nachbarzellen werden wieder verworfen
+const LOAD_M = 350; // Zellen, deren Mitte naeher als das an der Figur liegt, werden mitgezeichnet (Sicht bis 300 m)
+const UNLOAD_M = 600; // weiter entfernte Nachbarzellen werden wieder verworfen
 
 /**
  * Haelt die angelegten Zellen in der Naehe der Figur geladen und zeichnet sie ueber `scene.addCell` mit.
