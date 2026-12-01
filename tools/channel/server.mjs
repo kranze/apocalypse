@@ -23,7 +23,9 @@ const log = (...a) => console.error('[channel]', ...a)
 
 // ---------------------------------------------------------------- Zustand
 const pending = new Map() // id -> {tools, toolChoice, resolve, timer, t0}
-const stats = { total: 0, answered: 0, timeouts: 0, schemaErrors: 0, sinceClear: 0, lastLatencyS: null }
+const stats = { total: 0, answered: 0, timeouts: 0, schemaErrors: 0, sinceClear: 0, lastLatencyS: null, nudges: 0 }
+// Sekunden bis zur Erinnerung an eine offene Anfrage (Claude antwortete gelegentlich als Text)
+const NUDGE_S = (process.env.CHANNEL_NUDGE_S || '12,35,70').split(',').map(Number).filter(n => n > 0)
 let sessionConnected = false
 
 // ---------------------------------------------------------------- Schema-Validierung
@@ -180,6 +182,7 @@ mcp.setRequestHandler(CallToolRequestSchema, async req => {
   if (!ev.ok) { log(`reply ${args.id} abgelehnt: ${ev.error.split('\n')[0]}`); return toolError(ev.error) }
   pending.delete(String(args.id))
   clearTimeout(entry.timer)
+  entry.nudges?.forEach(clearTimeout)
   stats.answered++
   stats.lastLatencyS = Math.round(Date.now() - entry.t0) / 1000
   entry.resolve({ status: 200, body: { id: args.id, ...ev.result, latency_s: stats.lastLatencyS } })
@@ -207,7 +210,7 @@ const health = () => ({
   ok: true, session_connected: sessionConnected, pending: pending.size,
   requests_total: stats.total, answered: stats.answered, timeouts: stats.timeouts, schema_errors: stats.schemaErrors,
   since_clear: stats.sinceClear, clear_after: CLEAR_AFTER, needs_clear: stats.sinceClear >= CLEAR_AFTER,
-  last_latency_s: stats.lastLatencyS, default_timeout_s: DEFAULT_TIMEOUT_S,
+  last_latency_s: stats.lastLatencyS, default_timeout_s: DEFAULT_TIMEOUT_S, nudges: stats.nudges,
 })
 
 async function handleRequest(req, res) {
@@ -221,9 +224,23 @@ async function handleRequest(req, res) {
   const tools = Array.isArray(body.tools) ? body.tools : []
   const answer = new Promise(resolve => {
     const timer = setTimeout(() => {
-      if (pending.delete(id)) { stats.timeouts++; log(`Timeout ${id} nach ${timeoutS}s`); resolve({ status: 504, body: { id, error: 'timeout', timeout_s: timeoutS } }) }
+      const e = pending.get(id)
+      if (e) { e.nudges.forEach(clearTimeout); pending.delete(id); stats.timeouts++; log(`Timeout ${id} nach ${timeoutS}s`); resolve({ status: 504, body: { id, error: 'timeout', timeout_s: timeoutS } }) }
     }, timeoutS * 1000)
-    pending.set(id, { tools, toolChoice: body.tool_choice || null, resolve, timer, t0: Date.now() })
+    // Erinnerung, falls Claude als Text statt ueber reply antwortet (beobachtet): nach NUDGE_S
+    // Sekunden ohne reply eine kurze Kanal-Nachricht mit der offenen id
+    const nudges = NUDGE_S.filter(s => s < timeoutS).map(s => setTimeout(() => {
+      if (!pending.has(id)) return
+      stats.nudges++
+      log(`Erinnerung ${id} nach ${s}s`)
+      mcp.notification({
+        method: 'notifications/claude/channel',
+        params: { content: `ERINNERUNG: Anfrage ${id} ist noch offen. Antworten zaehlen NUR ueber das Werkzeug reply `
+          + `(id="${id}"). Falls du schon als Text geantwortet hast: rufe jetzt reply mit genau dieser Antwort auf.`,
+          meta: { request_id: id, kind: 'reminder' } },
+      }).catch(() => {})
+    }, s * 1000))
+    pending.set(id, { tools, toolChoice: body.tool_choice || null, resolve, timer, nudges, t0: Date.now() })
   })
   stats.total++; stats.sinceClear++
   if (stats.sinceClear === CLEAR_AFTER) log(`${CLEAR_AFTER} Anfragen seit dem letzten Leeren: bitte in der Sitzung /clear eingeben (Kontext waechst).`)
@@ -233,7 +250,7 @@ async function handleRequest(req, res) {
       params: { content: formatContent(id, body), meta: { request_id: id, kind: tools.length ? 'tool' : 'text', max_tokens: String(body.max_tokens ?? '') } },
     })
   } catch (e) {
-    const entry = pending.get(id); if (entry) { clearTimeout(entry.timer); pending.delete(id) }
+    const entry = pending.get(id); if (entry) { clearTimeout(entry.timer); entry.nudges?.forEach(clearTimeout); pending.delete(id) }
     return send(res, 502, { id, error: `Notification fehlgeschlagen: ${e.message}` })
   }
   const out = await answer
