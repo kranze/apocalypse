@@ -1,6 +1,8 @@
 {
   "permissions": {
     "allow": ["mcp__wasteland__reply"],
-    "deny": ["Bash", "Read", "Write", "Edit", "WebFetch", "WebSearch"]
-  }
+    "deny": ["Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch",
+             "Read(//c/Users/marti/claude/apocalypse/CLAUDE.md)"]
+  },
+  "enabledMcpjsonServers": ["wasteland"]
 }
