@@ -24,12 +24,14 @@ def _is_closed(geom):
 
 def parse(raw, lat0, lon0):
     out = {"buildings": [], "roads": [], "areas": [], "barriers": [], "trees": [],
-           "tree_rows": [], "pois": [], "stats": {"holes_ignored": 0, "open_buildings": 0}}
+           "tree_rows": [], "pois": [], "entrances": [], "stats": {"holes_ignored": 0, "open_buildings": 0}}
     for e in raw.get("elements", []):
         t = e.get("tags", {}) or {}
         typ = e["type"]
         if typ == "node":
             p = geo.project(e["lat"], e["lon"], lat0, lon0)
+            if t.get("entrance") not in (None, "no"):
+                out["entrances"].append({"pt": p, "tags": t, "id": e["id"]})
             if t.get("natural") == "tree":
                 out["trees"].append(p)
             elif "shop" in t or "amenity" in t or "barrier" in t:

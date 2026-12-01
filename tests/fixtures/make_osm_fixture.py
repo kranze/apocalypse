@@ -65,8 +65,25 @@ def build():
             -52 + math.sin(a) * (x - 7) + math.cos(a) * (y - 5)) for x, y in L]
     els.append(way(nid(), pts, {"building": "house"}, True))
     # Dreieck (stark unregelmaessig -> Hauptrechteck)
-    tri = [(-100, 20), (-86, 20), (-100, 6)]
+    tri = [(-78, -20), (-64, -20), (-78, -34)]
     els.append(way(nid(), tri, {"building": "yes"}, True))
+    # #84: Faelle gegen "schwarze Gebaeude" (alles erfunden)
+    els.append(way(nid(), rect(-40, -52, 10, 8, 0), {"building": "house"}, True))
+    for k in range(4):        # Haus von Hecke umschlossen (Tuer blickt auf Hecke, Garten dahinter)
+        a, b = [(-48, -58), (-32, -58), (-32, -46), (-48, -46), (-48, -58)][k:k + 2]
+        els.append(way(nid(), [a, b], {"barrier": "hedge"}))
+    els.append(way(nid(), [(-52, -70), (-28, -70), (-28, -60), (-52, -60)],
+                   {"leisure": "garden"}, True))
+    els.append(way(nid(), rect(32, 82, 2.6, 2.4, 0), {"building": "shed"}, True))      # Schuppen
+    els.append(way(nid(), rect(5, -85, 3.0, 1.9, 0), {"building": "hut"}, True))       # winzig
+    els.append(way(nid(), rect(94, 20, 14, 8, 0), {"building": "house"}, True))        # Randgebaeude
+    els.append(way(nid(), rect(-8, -62, 10, 8, 0), {"building": "house"}, True))       # ueberlappende Teile
+    els.append(way(nid(), rect(-2, -60, 10, 8, 0), {"building": "house"}, True))
+    els.append(way(nid(), rect(70, 20, 5, 4, 0), {"building": "garage"}, True))        # kleine Garage
+    # #84: entrance=main an der Ostkante des Hauses (27, -8), Kante liegt im Frame-Winkel 15 Grad
+    a15 = math.radians(15)
+    els.append({"type": "node", "id": nid(), "tags": {"entrance": "main"},
+                **ll(27 + math.cos(a15) * 5.0, -8 + math.sin(a15) * 5.0)})
     # POIs
     els.append({"type": "node", "id": nid(), "tags": {"shop": "supermarket", "name": "Testmarkt"},
                 **ll(72, 62)})

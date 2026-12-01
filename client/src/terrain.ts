@@ -15,7 +15,7 @@ const MAX_CACHE_BYTES = 450 * 1024 * 1024;
 
 export const GROUND_COLORS: Record<string, string> = {
   grass: '#5b8c4a', park_grass: '#4f8a3c', asphalt: '#3a3a3f', sidewalk: '#9a9a9a', path: '#c9b88a',
-  driveway: '#7d7d82', lot: '#6e6e73', floor: '#d8c9a8', canopy: '#8fa3b8', buffer: '#466e3c', carport: '#aaaa96',
+  driveway: '#7d7d82', lot: '#6e6e73', floor: '#d8c9a8', canopy: '#8fa3b8', buffer: '#466e3c', carport: '#aaaa96', roof: '#a4573f',
 };
 export const STRUCT_COLORS: Record<string, string> = {
   wall: '#1b1b1b', door: '#8b5a2b', window: '#7ec8e3', fence: '#a67c52', hedge: '#2f6b2f', tree: '#2e5e22', post: '#000000',
@@ -207,7 +207,8 @@ export class Terrain {
     const ck = `${slot}:${name}:${floorVariant ?? ''}:${lod >= 2 ? 'avg' : 'tex'}`;
     const hit = this.styleCache.get(ck);
     if (hit) return hit;
-    const asset = (slot === 'g' ? this.assets.ground : this.assets.struct).get(name);
+    // 'roof' (massive Gebaeude, z. B. am Gebietsrand): Dach-Textur der Sprite-Zuordnung, sonst Dachfarbe
+    const asset = (slot === 'g' ? this.assets.ground : this.assets.struct).get(name) ?? (slot === 'g' && name === 'roof' ? this.assets.roof ?? undefined : undefined);
     const img = asset ? this.assetImage(asset) : null;
     let fill: Fill;
     if (asset && img) {
@@ -284,8 +285,15 @@ export class Terrain {
           x++;
           continue;
         }
+        const roofAt = (i: number) => gl[w.ground[i]] === 'roof';
+        const onRoof = sl[code] === 'wall' && roofAt(y * n + x);
         let x2 = x + 1;
-        while (x2 < xb && w.struct[y * n + x2] === code) x2++;
+        while (x2 < xb && w.struct[y * n + x2] === code && (sl[code] !== 'wall' || roofAt(y * n + x2) === onRoof)) x2++;
+        if (onRoof) {
+          // Wand unter einem Dach: blockiert nur, Zeichnung kommt vom Dach-Boden (nie schwarz)
+          x = x2;
+          continue;
+        }
         if (sl[code] !== 'frame' && sl[code] !== 'void') {
           // 'frame' = Footprint-Maske unter einem gedrehten Grundstueck (#76): unsichtbar, der Frame zeichnet darueber;
           // 'void' = ausserhalb des Gebaeude-Grundrisses auf einer Ebene (#83)

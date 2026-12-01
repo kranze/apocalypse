@@ -92,6 +92,36 @@ def build_query(bbox, timeout=90):
 out geom;"""
 
 
+def build_entrance_query(bbox, timeout=60):
+    b = ",".join(f"{v:.6f}" for v in bbox)
+    return f"""[out:json][timeout:{timeout}];
+node["entrance"]({b});
+out;"""
+
+
+def entrances(bbox, cache_dir, retries=2):
+    """Eingangs-Knoten (entrance=*) der Box; eigener Cache neben dem Hauptcache, damit dessen
+    Eintraege gueltig bleiben. Bei Netzfehlern leere Liste (Heuristik-Rueckfall)."""
+    cache_dir = Path(cache_dir)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    q = build_entrance_query(bbox)
+    f = cache_dir / f"ent_{_key(QUERY_VERSION, q)}.json"
+    if f.exists():
+        return json.loads(f.read_text(encoding="utf-8")).get("elements", [])
+    for k in range(retries):
+        try:
+            _throttle(2.0)
+            r = requests.post(OVERPASS[k % len(OVERPASS)], data={"data": q}, headers=UA, timeout=90)
+            r.raise_for_status()
+            d = r.json()
+            if "elements" in d:
+                f.write_text(json.dumps(d), encoding="utf-8")
+                return d["elements"]
+        except Exception:  # noqa: BLE001
+            time.sleep(3 * 2 ** k)
+    return []
+
+
 def overpass(bbox, cache_dir, retries=6):
     """Overpass-Roh-JSON fuer die Box; gecacht (ein Treffer = nie wieder Netz)."""
     cache_dir = Path(cache_dir)
@@ -129,4 +159,10 @@ def load(location, cache_dir, half_m=None):
     else:
         lat, lon = geocode(location["address"], cache_dir)
     half = half_m or (radius / 2.0 + 80.0)
-    return lat, lon, overpass(bbox_around(lat, lon, half), cache_dir)
+    bbox = bbox_around(lat, lon, half)
+    raw = overpass(bbox, cache_dir)
+    ents = entrances(bbox, cache_dir)
+    if ents:
+        raw = dict(raw)
+        raw["elements"] = list(raw.get("elements", [])) + ents
+    return lat, lon, raw

@@ -204,7 +204,16 @@ def public(rng, w, h, tpl="public", door_range=None):
 
 # --------------------------------------------------------------------------- weitere Typen
 
-def hall(rng, w, h, name="Halle", rtype="halle", tpl="hall", furn=None):
+def _door_span(xa, xb, width, door_range):
+    """Start-x-Bereich [xa, xb-width] der Tuer, auf ``door_range`` (OSM-Eingang) eingeengt."""
+    if door_range:
+        lo, hi = max(xa, door_range[0]), min(xb, door_range[1])
+        if hi - lo >= width:
+            return lo, hi
+    return xa, xb
+
+
+def hall(rng, w, h, name="Halle", rtype="halle", tpl="hall", furn=None, door_range=None):
     """Ein Raum, Tuer unten (Rueckfall und Basis fuer Garage/Kirche)."""
     lb = LB(w, h)
     lb.template = tpl
@@ -212,7 +221,8 @@ def hall(rng, w, h, name="Halle", rtype="halle", tpl="hall", furn=None):
         raise LayoutError("zu klein")
     lb.add_room(name, rtype, [(EW, EW, w - EW, h - EW)])
     dw = min(T(DIMS_DOOR), w - 2 * EW - 2)
-    lb.door_h(h - EW, EW + 1, w - EW - 1, dw, "front", rng, EW)
+    xa, xb = _door_span(EW + 1, w - EW - 1, dw, door_range)
+    lb.door_h(h - EW, xa, xb, dw, "front", rng, EW)
     lb.reserve_doors()
     if furn:
         furn(lb, rng)
@@ -233,7 +243,7 @@ def garage(rng, w, h):
     lb.add_room("Garage", "garage", [(EW, EW, w - EW, h - EW)])
     n = max(1, min(4, int(round(iw / T(3.2)))))
     cell = iw // n
-    gate = max(6, min(T(2.5), cell - 3))
+    gate = max(4, min(T(2.5), cell - 3, cell - 2))
     for k in range(n):
         x0 = EW + k * cell
         lb.door_h(h - EW, x0 + 1, x0 + cell - 1, gate, "gate", rng, EW)
@@ -247,6 +257,28 @@ def garage(rng, w, h):
             if g._fits(lb, 0, x, y, cw, ch):
                 g._add_obj(lb, "car", x, y, cw, ch, "car", rng)
     add_windows(lb, rng, 0.2)
+    lb._bedroom = None
+    return lb
+
+
+def shed(rng, w, h, name="Schuppen", door_range=None):
+    """Rueckfall fuer alles Kleine (Schuppen, Huetten, kleine Garagen): ein offener Raum mit einer
+    Tuer unten, ohne Moebel. Minimum: 1 m x 1 m Innenflaeche."""
+    iw, ih = w - 2 * EW, h - 2 * EW
+    if iw < 4 or ih < 4:
+        raise LayoutError("zu klein")
+    lb = LB(w, h)
+    lb.template = "garage"
+    lb.add_room(name, "garage", [(EW, EW, w - EW, h - EW)])
+    dw = max(2, min(T(1.0), iw - 2))
+    xa, xb = _door_span(EW + 1, w - EW - 1, dw, door_range)
+    lb.door_h(h - EW, xa, xb, dw, "front", rng, EW)
+    lb.reserve_doors()
+    if iw >= T(2.5) and ih >= T(2.5):
+        try:
+            add_windows(lb, rng, 0.2)
+        except (ValueError, IndexError):
+            pass
     lb._bedroom = None
     return lb
 
@@ -285,15 +317,20 @@ def build_rect(rng, btype, tpl, w, h, start=False, remains=0, door_range=None):
     """Innenraum fuer ein Rechteck (w, h in Kacheln). LayoutError, wenn nichts passt."""
     if btype == "house":
         return _valid(residential, rng, w, h, tpl, start, remains, door_range)
+    if btype == "shed":
+        return _valid(shed, rng, w, h, "Schuppen", door_range)
     if btype == "garage":
-        return _valid(garage, rng, w, h)
+        try:
+            return _valid(garage, rng, w, h)
+        except (LayoutError, ValueError):
+            return _valid(shed, rng, w, h, "Garage")
     if btype == "public":
         return _valid(public, rng, w, h, "public", door_range)
     if btype in g.SHOP:
         return shop(rng, w, h, btype)
     if btype in g.IND:
         return industrial(rng, w, h, btype)
-    return _valid(hall, rng, w, h)
+    return _valid(hall, rng, w, h, "Halle", "halle", "hall", None, door_range)
 
 
 def valid_relaxed(lb):

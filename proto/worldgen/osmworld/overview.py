@@ -14,7 +14,7 @@ import sys
 GROUND = {"grass": (122, 164, 92), "park_grass": (98, 168, 98), "asphalt": (72, 72, 78),
           "sidewalk": (176, 174, 168), "path": (205, 190, 150), "driveway": (150, 148, 146),
           "lot": (132, 132, 138), "floor": (214, 196, 160), "canopy": (190, 190, 200),
-          "buffer": (110, 150, 85), "carport": (170, 160, 150)}
+          "buffer": (110, 150, 85), "carport": (170, 160, 150), "roof": (164, 87, 63)}
 STRUCT = {"wall": (38, 38, 42), "door": (230, 140, 40), "window": (110, 200, 235),
           "fence": (140, 100, 60), "hedge": (50, 110, 50), "tree": (30, 100, 40),
           "post": (90, 90, 90)}
@@ -36,6 +36,8 @@ def render(data, path, scale=3):
     for y in range(n):
         for x in range(n):
             c = scol[s[y * n + x]] if s[y * n + x] else None
+            if lg[g[y * n + x]] == "roof":               # massives Gebaeude: Dach statt schwarz
+                c = None
             c = c or gcol[g[y * n + x]]
             for dy in range(scale):
                 for dx in range(scale):

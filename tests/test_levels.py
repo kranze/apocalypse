@@ -221,7 +221,7 @@ def test_osm_building_levels_become_floors():
     for b in by[2]:
         assert b["level_range"][1] == 1                    # building:levels=2 -> EG + 1 OG
     for b in by[1]:
-        assert b["level_range"][1] == 0                    # building:levels=1 -> kein OG
+        assert b.get("level_range", [0, 0])[1] == 0                    # building:levels=1 -> kein OG
     top = [b for b in wd["buildings"] if b.get("levels") == 4]
     assert top and top[0]["level_range"][1] == 3
 

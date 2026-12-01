@@ -54,7 +54,7 @@ def test_export_format_like_generator():
     wd, ref = world(), generate(42)
     assert set(ref) - {"network"} <= set(wd) | {"network"}
     assert wd["width"] == wd["height"] == 800 and wd["tile_m"] == 0.25
-    assert wd["legend"]["struct"][-1] == "frame" and wd["legend"]["ground"] == ref["legend"]["ground"]
+    assert wd["legend"]["struct"][-1] == "frame" and wd["legend"]["ground"] == ref["legend"]["ground"] + ["roof"]
     n = 800
     assert len(dec(wd["ground"])) == n * n and len(dec(wd["struct"])) == n * n
     for lst in ("buildings", "rooms", "objects"):
@@ -112,7 +112,7 @@ def test_portals_valid_and_reachable():
             assert grids.free(None, tuple(p["world"]))
             assert math.hypot(*(a - b for a, b in zip(
                 FR.to_world(f, p["local"][0] + 1, p["local"][1] + 1),
-                (p["world"][0] + 1, p["world"][1] + 1)))) <= 12
+                (p["world"][0] + 1, p["world"][1] + 1)))) <= 40   # WIDE_HOP (#84)
             anchors.append(tuple(p["world"]))
     sb = wd["buildings"][wd["start_building"]]
     start = tuple(wd["frames"][sb["frame"]]["portals"][0]["world"])
@@ -183,7 +183,9 @@ def test_classify_rules():
         tags, a, sh, a / sh, list(pois), lu, st)["type"]
     assert c({"building": "garage"}, 18, 3) == "garage"
     assert c({"building": "house"}, 120) == "house"
-    assert c({"building": "yes"}, 5) == "solid"
+    assert c({"building": "yes"}, 2, 1.0) == "solid"
+    assert c({"building": "yes"}, 5) == "garage"            # Schuppen (ein Raum)
+    assert c({"building": "silo"}, 40, 6) == "solid"
     assert c({"building": "yes"}, 22, 4) == "garage"
     assert c({"building": "yes"}, 90) == "house"
     assert c({"building": "retail"}, 300, 12, [{"shop": "supermarket"}]) == "supermarket"
@@ -262,6 +264,7 @@ def test_missing_start_building_is_error():
 def test_fetch_load_uses_cache_layer(monkeypatch, tmp_path):
     raw, lat, lon = raw_fix()
     monkeypatch.setattr(fetch, "overpass", lambda bbox, cache: raw)
+    monkeypatch.setattr(fetch, "entrances", lambda bbox, cache: [])
     la, lo, r = fetch.load({"lat": lat, "lon": lon, "radius_m": 200}, tmp_path)
     assert (la, lo) == (lat, lon) and r is raw
 
@@ -274,3 +277,71 @@ def test_gen_source_unchanged():
     import hashlib
     for seed, sha in BASELINE.items():
         assert hashlib.sha256(dumps(generate(seed)).encode()).hexdigest() == sha
+
+
+# ------------------------------------------------------------------ #84: keine schwarzen Gebaeude
+
+def _report():
+    if "rep" not in _C:
+        from proto.worldgen.osmworld.diagnose import run
+        raw, lat, lon = raw_fix()
+        _C["rep"] = run(raw, lat, lon)
+    return _C["rep"]
+
+
+def test_every_building_inside_area_is_enterable():
+    bad = [r for r in _report() if r["fully_inside"] and r["status"] == "solid"]
+    assert not bad, bad
+    assert sum(1 for r in _report() if r["fully_inside"]) >= 15
+
+
+def test_fixture_cases_have_a_frame():
+    s = world()["osm_stats"]
+    assert s.get("overlap_resolved", 0) >= 1                   # ueberlappende Teile
+    assert s.get("shape:composite", 0) + s.get("shape:fallback", 0) >= 2   # L / Dreieck
+    assert not any(k.startswith("dropped:kein_portal") for k in s)        # Tuer zur Hecke/Garten
+    assert any(b["name"] == "Schuppen" for b in world()["buildings"])     # kleiner Schuppen
+
+
+def test_edge_and_tiny_buildings_render_as_roof_not_black():
+    wd = world()
+    roof = wd["legend"]["ground"].index("roof")
+    wall = wd["legend"]["struct"].index("wall")
+    g, st = dec(wd["ground"]), dec(wd["struct"])
+    n_roof = sum(1 for v in g if v == roof)
+    assert n_roof > 0                                          # Randgebaeude / winzige Huette
+    # jede massive Wandkachel im Weltraster liegt auf Dach-Boden (Client zeichnet sie nie schwarz)
+    stray = [i for i in range(len(st)) if st[i] == wall and g[i] != roof]
+    assert not stray
+
+
+def test_small_layouts_always_succeed():
+    import random
+    for w, h in ((9, 9), (10, 14), (11, 31), (12, 12)):
+        lb = layouts.build_rect(random.Random(1), "shed", "garage", w, h)
+        assert lb.rooms and lb.doors
+    for w, h in ((11, 20), (11, 31), (37, 10)):
+        assert layouts.build_rect(random.Random(1), "garage", "garage", w, h).doors
+
+
+def test_entrance_node_places_front_door():
+    """OSM entrance=main (#84): die Haustuer des Gebaeudes liegt am Eingangsknoten, die Tuerseite
+    ist dessen Kante (Frame unten)."""
+    from proto.worldgen import frames as FR
+    from proto.worldgen.osmworld import geo
+    raw, lat, lon = raw_fix()
+    ent = next(e for e in raw["elements"] if e["type"] == "node" and e.get("tags", {}).get("entrance"))
+    ex, ey = geo.project(ent["lat"], ent["lon"], lat, lon)       # Startgebaeude liegt im Ursprung
+    wd = world()
+    assert wd["osm_stats"].get("entrance:buildings") == 1
+    best = None
+    for b in wd["buildings"]:
+        fr = wd["frames"][b["frame"]]
+        x, y, w, h = b["front_door"]
+        wx, wy = FR.to_world(fr, x + w / 2.0, y + h / 2.0)
+        d = math.hypot((wx - 400) * 0.25 - ex, (wy - 400) * 0.25 - ey)
+        if best is None or d < best[0]:
+            best = (d, fr)
+    assert best[0] <= 3.0, best[0]
+    c, s = FR.rot_cs(best[1]["angle"])                         # lokale +y (Tuerseite) zeigt nach Osten (15 Grad)
+    assert (-s) * math.cos(math.radians(15)) + c * math.sin(math.radians(15)) > 0.9

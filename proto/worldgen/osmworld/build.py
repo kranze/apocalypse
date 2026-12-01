@@ -28,6 +28,9 @@ SIZE = g.SIZE
 C0 = SIZE // 2
 APRON = 4                      # Kacheln Vorplatz an der Strassenseite (Portal-Zone)
 MAX_HOP = 10
+PATH_MIN = 8                   # ab dieser Entfernung (Kacheln) Tuer->Anker wird ein Weg geschnitten
+WIDE_HOP = 40                  # Rueckfall-Suchradius (Kacheln) fuer Welt-Anker (Garten/Hof/Weg)
+EDGE_M = 2.0                   # Abstand zum Gebietsrand, ab dem ein Gebaeude als "voll im Gebiet" gilt
 MASK_OVERLAP_MAX = 160         # so viele Kacheln darf eine Maske in eine fruehere ragen
 G, S = g.G, g.S
 
@@ -265,6 +268,28 @@ def carve(world, cx, cy, r):
     return n
 
 
+def carve_line(world, a, b, half=2):
+    """Kurzer Weg von der Tuer (a) zum naechsten begehbaren Aussenbereich (b): Zaeune, Hecken und
+    Baeume entlang der Strecke entfernen, Gras zu Pfad. True, wenn etwas veraendert wurde."""
+    gr, st = world.ground, world.struct
+    n = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) * 2))
+    changed = False
+    for k in range(n + 1):
+        t = k / n
+        x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+        for yy in range(int(y) - half, int(y) + half + 2):
+            for xx in range(int(x) - half, int(x) + half + 2):
+                if not (0 <= xx < SIZE and 0 <= yy < SIZE) or (xx - x) ** 2 + (yy - y) ** 2 > (half + 0.5) ** 2:
+                    continue
+                i = yy * SIZE + xx
+                if st[i] in (S["fence"], S["hedge"], S["tree"]):
+                    st[i] = 0
+                    changed = True
+                if st[i] == 0 and gr[i] in (G["grass"], G["park_grass"], G["buffer"]):
+                    gr[i] = G["path"]
+    return changed
+
+
 # --------------------------------------------------------------------------- Gebaeude
 
 class Cand:
@@ -298,6 +323,58 @@ def assign_pois(P):
         if best:
             by.setdefault(best[1], []).append(t)
     return by
+
+
+ENTRANCE_RANK = {"main": 0, "yes": 1, "home": 1, "residence": 1, "service": 2, "garage": 3}
+ENTRANCE_MAX_D = 1.5           # m: so nah muss ein entrance-Knoten an der Gebaeudekante liegen
+
+
+def assign_entrances(entrances, infos, stats):
+    """OSM-``entrance=*``-Knoten an der Gebaeudekante dem Gebaeude zuordnen (``inf['entrance']``
+    = bester Eingang: main > yes > service > garage). Zaehlt Gebaeude mit Eingang."""
+    per = {}
+    for e in entrances:
+        best = None
+        for inf in infos:
+            d = geo.dist_point_poly(e["pt"][0], e["pt"][1], inf["poly"])
+            if d <= ENTRANCE_MAX_D and (best is None or d < best[0]):
+                best = (d, inf)
+        if best:
+            per.setdefault(id(best[1]), (best[1], []))[1].append(e)
+    for inf, es in per.values():
+        es.sort(key=lambda e: (ENTRANCE_RANK.get(e["tags"].get("entrance"), 4), e["id"]))
+        inf["entrance"] = es[0]["pt"]
+        stats["entrance:buildings"] += 1
+        stats["entrance:nodes"] += len(es)
+    stats["entrance:nodes_total"] = len(entrances)
+
+
+def entrance_dir(poly, pt):
+    """Nach aussen zeigende Normale der Gebaeudekante, an der der Eingang liegt."""
+    cx, cy = geo.centroid(poly)
+    best = None
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        d = geo.dist_point_seg(pt[0], pt[1], a, b)
+        if best is None or d < best[0]:
+            best = (d, a, b)
+    _d, a, b = best
+    nx, ny = -(b[1] - a[1]), b[0] - a[0]
+    n = math.hypot(nx, ny) or 1.0
+    nx, ny = nx / n, ny / n
+    mx, my = (a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cy
+    if nx * mx + ny * my < 0:
+        nx, ny = -nx, -ny
+    return (nx, ny)
+
+
+def entrance_hint_x(geom, pt):
+    """Kachel-x des Eingangs im (zugeschnittenen) Frame; None, wenn er nicht an der Unterkante liegt."""
+    u, v = geo.to_local([pt], geom["angle"])[0]
+    x = (u - geom["u0"]) / TILE_M
+    y = (v - geom["v0"]) / TILE_M
+    if geom["H"] - y > 8 or not (0 <= x <= geom["W"]):
+        return None
+    return int(round(x))
 
 
 def nearest_road_dir(roads, cx, cy, maxd=80.0):
@@ -375,6 +452,27 @@ def crop_rects(geom):
     return geom
 
 
+def clip_geometry(geom, owner):
+    """Maske um Welt-Kacheln verkleinern, die schon ein anderer Frame belegt; Rechtecke neu
+    bestimmen. False, wenn nichts Brauchbares bleibt."""
+    fr = {"angle": geom["angle"], "origin": frame_origin(geom)}
+    W, H = geom["W"], geom["H"]
+    mask = bytearray(geom["mask"])
+    for y in range(H):
+        for x in range(W):
+            if mask[y * W + x]:
+                wx, wy = FR.to_world(fr, x + 0.5, y + 0.5)
+                if (int(wx), int(wy)) in owner:
+                    mask[y * W + x] = 0
+    cov, cf = geo.rect_cover(mask, W, H, 3, 10)
+    if not cov:
+        return False
+    geom["mask"] = mask
+    geom["rects"] = cov
+    geom["shape"] = "composite" if len(cov) > 1 else "fallback"
+    return True
+
+
 def frame_origin(geom):
     a = geom["angle"]
     c, s = FR.rot_cs(a)
@@ -382,8 +480,12 @@ def frame_origin(geom):
     return [round(C0 + c * u - s * v, 4), round(C0 + s * u + c * v, 4)]
 
 
+ROOF = len(g.GROUND)           # Boden-Code "roof" (nur im OSM-Export in der Legende, #84)
+
+
 def solid_paint(world, poly):
-    fill_poly(world.ground, poly, G["floor"])
+    """Massives Gebaeude: Struktur blockiert, Boden = Dach (der Client zeichnet es als Dach)."""
+    fill_poly(world.ground, poly, ROOF)
     fill_poly(world.struct, poly, g.S_WALL)
 
 
@@ -391,46 +493,78 @@ def carport_paint(world, poly):
     fill_poly(world.ground, poly, G["carport"])
 
 
-def make_layout(rng, info, geom, start, remains):
-    """Innenraum fuer die geplante Geometrie. Rueckgabe (lb, btype, notes) oder None (massiv)."""
+_LAYOUT_ERRORS = (layouts.LayoutError, ValueError, RuntimeError, IndexError)
+
+
+def apply_rects(geom, rs):
+    """Geometrie auf die Teilrechtecke ``rs`` (Koordinaten im aktuellen Frame) einschraenken."""
+    bx0 = min(r[0] for r in rs)
+    by0 = min(r[1] for r in rs)
+    bx1 = max(r[0] + r[2] for r in rs)
+    by1 = max(r[1] + r[3] for r in rs)
+    geom["rects"] = [(x - bx0, y - by0, w, h) for (x, y, w, h) in rs]
+    geom["u0"] += bx0 * TILE_M
+    geom["v0"] += by0 * TILE_M
+    geom["W"], geom["H"] = bx1 - bx0, by1 - by0
+    geom["shape"] = "composite" if len(rs) > 1 else "fallback"
+
+
+def make_layout(rng, info, geom, start, remains, hint_x=None):
+    """Innenraum fuer die geplante Geometrie. Rueckgabe (lb, btype, notes) oder None (massiv).
+    Ein Layout gelingt immer, solange das Gebaeude gross genug fuer einen Schuppen ist (#84):
+    Typ -> Typ als Halle -> weniger Teilrechtecke -> Hauptrechteck -> offener Einzelraum."""
     btype, tpl = info["type"], info["template"]
-    rects = geom["rects"]
-    W, H = geom["W"], geom["H"]
     notes = []
+    rects0 = list(geom["rects"])
+    by_size = sorted(rects0, key=lambda r: -(r[2] * r[3]))
 
-    def attempt(bt, tp, rs, w, h):
-        if len(rs) > 1:
-            return layouts.build_composite(rng, bt, tp, rs, w, h, start, remains)
-        return layouts.build_rect(rng, bt, tp, rs[0][2], rs[0][3], start, remains)
+    def attempt(bt, tp, rs):
+        if len(rs) == 1:
+            dr = None
+            if hint_x is not None and bt != "garage":      # OSM-Eingang: Tuer moeglichst dort
+                dr = (hint_x - rs[0][0] - 5, hint_x - rs[0][0] + 5)
+            return layouts.build_rect(rng, bt, tp, rs[0][2], rs[0][3], start, remains, dr)
+        w = max(r[0] + r[2] for r in rs) - min(r[0] for r in rs)
+        h = max(r[1] + r[3] for r in rs) - min(r[1] for r in rs)
+        shifted = [(r[0] - min(q[0] for q in rs), r[1] - min(q[1] for q in rs), r[2], r[3])
+                   for r in rs]
+        return layouts.build_composite(rng, bt, tp, shifted, w, h, start, remains)
 
-    chain = [(btype, tpl)]
-    if btype == "house":
-        chain += [("public", "public")]
-    elif btype in ("public", "kiosk", "supermarket") or btype in g.SHOP or btype in g.IND:
-        chain += [("hall", "hall")]
+    if info.get("shed"):
+        chain = [("shed", "garage")]
+    else:
+        chain = [(btype, tpl)]
+        if btype == "house":
+            chain += [("public", "public")]
+        elif btype in ("public", "kiosk", "supermarket") or btype in g.SHOP or btype in g.IND:
+            chain += [("hall", "hall")]
+    if not start:
+        chain.append(("shed", "garage"))
+    # Teilrechtecke: alle, dann ohne das kleinste, ... bis zum Hauptrechteck
+    sets = [rects0]
+    k = len(by_size) - 1
+    while k >= 1:
+        sets.append(by_size[:k])
+        k -= 1
     for (bt, tp) in chain:
-        try:
-            return attempt(bt, tp, rects, W, H), bt, notes
-        except (layouts.LayoutError, ValueError, RuntimeError, IndexError):
-            notes.append(f"layout_failed:{bt}")
-            if len(rects) > 1:                                   # Rueckfall: nur Hauptrechteck
-                big = max(rects, key=lambda r: r[2] * r[3])
-                try:
-                    lb = layouts.build_rect(rng, bt, tp, big[2], big[3], start, remains)
-                    geom["rects"] = [(0, 0, big[2], big[3])]
-                    geom["shape"] = "fallback"
-                    geom["u0"] += big[0] * TILE_M
-                    geom["v0"] += big[1] * TILE_M
-                    geom["W"], geom["H"] = big[2], big[3]
-                    return lb, bt, notes
-                except (layouts.LayoutError, ValueError, RuntimeError, IndexError):
-                    pass
+        for rs in sets:
+            if bt == "shed" and len(rs) > 1:
+                continue
+            try:
+                lb = attempt(bt, tp, rs)
+            except _LAYOUT_ERRORS:
+                notes.append(f"layout_failed:{bt}:{len(rs)}")
+                continue
+            if len(rs) != len(rects0) or rs[0] != rects0[0]:
+                apply_rects(geom, rs)
+            return lb, bt, notes
     return None
 
 
 def frame_arrays(lb, geom):
     W, H = geom["W"], geom["H"]
-    fh = H + APRON
+    apron = geom.get("apron", APRON)
+    fh = H + apron
     ground = bytearray(W * fh)
     struct = bytearray(W * fh)
     struct[:W * H] = lb.struct
@@ -467,7 +601,7 @@ def local_portals(fr, lb, clear):
     return out
 
 
-def world_anchor_for(fr, local, wclear):
+def world_anchor_for(fr, local, wclear, wide=False):
     """Freier Welt-Anker vor dem unteren Frame-Rand (Strahl in lokaler +y-Richtung, seitlich
     suchen); (x, y) oder None."""
     c, s = FR.rot_cs(fr["angle"])
@@ -488,7 +622,23 @@ def world_anchor_for(fr, local, wclear):
                     best = (cost, wx, wy)
         if best and t >= best[0]:
             break
+    if best is None and wide:
+        best = _wide_anchor(px, py, wclear)
     return (best[1], best[2]) if best else None
+
+
+def _wide_anchor(px, py, wclear, radius=WIDE_HOP):
+    """Naechster freier Welt-Anker im Umkreis (Kacheln), egal in welcher Richtung (Garten, Hof,
+    Weg hinter/neben dem Haus). Rueckgabe (kosten, x, y) oder None."""
+    best = None
+    cx, cy = int(round(px)), int(round(py))
+    for wy in range(max(0, cy - radius), min(SIZE - 1, cy + radius + 1)):
+        for wx in range(max(0, cx - radius), min(SIZE - 1, cx + radius + 1)):
+            if wclear[wy * SIZE + wx]:
+                d = math.hypot(wx - px, wy - py)
+                if d <= radius and (best is None or d < best[0]):
+                    best = (d, wx, wy)
+    return best
 
 
 def road_score(world, seen):
@@ -508,7 +658,8 @@ def world_clear(world, names):
 
 # --------------------------------------------------------------------------- Hauptfunktion
 
-def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_level=None):
+def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_level=None,
+                          report=None):
     """Welt-Dict (Export-Format des Generators) aus Overpass-Roh-JSON. (lat, lon) = geokodierter
     Startpunkt (nur Bezugspunkt der Projektion; wird nicht exportiert)."""
     stats = Counter()
@@ -574,6 +725,9 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
     P["trees"] = [(x - ox, y - oy) for x, y in P["trees"]]
     for p in P["pois"]:
         p["pt"] = (p["pt"][0] - ox, p["pt"][1] - oy)
+    for e in P["entrances"]:
+        e["pt"] = (e["pt"][0] - ox, e["pt"][1] - oy)
+    assign_entrances(P["entrances"], infos, stats)
     half = radius_m / 2.0
     # ---- Welt
     world = g.World(seed)
@@ -595,23 +749,48 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
     remains = {i["idx"]: rng.randint(1, 2) for i in others[:4]}
     todo = sorted([i for i in infos if i["inside"] and i["type"] not in ("solid", "carport")],
                   key=lambda i: (0 if i is start_info else 1, -i["area"], i["osm_id"]))
-    for inf in todo:
-        is_start = inf is start_info
-        rd = nearest_road_dir(roads_for_dir, *inf["c"])
+    def plan_cand(inf, rd, is_start, shrink=0, apron=APRON, owner=None):
+        """Geometrie -> Layout -> Frame-Kandidat (oder None mit ``inf['fail']``)."""
+        if inf.get("entrance"):                      # Eingang bestimmt die Tuerseite (Frame unten)
+            rd = entrance_dir(inf["poly"], inf["entrance"])
         geom = plan_geometry(inf["poly"], rd)
-        stats[f"shape:{geom['shape']}"] += 1
         if geom["shape"] == "none":
             inf["fail"] = "keine_zerlegung"
-            continue
-        if geom["shape"] != "rect":
-            geom = crop_rects(geom) if geom["shape"] != "rect" else geom
-        res = make_layout(rng, inf, geom, is_start, remains.get(inf["idx"], 0))
+            return None
+        if owner:                                    # Ueberlappung: bereits belegte Kacheln abziehen
+            if not clip_geometry(geom, owner):
+                inf["fail"] = "ueberlappung"
+                return None
+            geom = crop_rects(geom)
+        elif shrink:                                 # Ueberlappung: Hauptrechteck rundum verkleinern
+            big = max(geom["rects"], key=lambda r: r[2] * r[3])
+            x, y, w, h = big
+            if w - 2 * shrink < 10 or h - 2 * shrink < 10:
+                inf["fail"] = "ueberlappung"
+                return None
+            apply_rects(geom, [(x + shrink, y + shrink, w - 2 * shrink, h - 2 * shrink)])
+        elif geom["shape"] != "rect":
+            geom = crop_rects(geom)
+        geom["apron"] = apron
+        res = make_layout(rng, inf, geom, is_start, remains.get(inf["idx"], 0),
+                          entrance_hint_x(geom, inf["entrance"]) if inf.get("entrance") else None)
         if res is None:
             inf["fail"] = "layout"
-            continue
+            return None
         lb, bt, notes = res
         if is_start and not _start_ok(lb):
             raise OsmWorldError("Startgebaeude zu klein fuer ein Haus mit Schlafzimmer/Bad/Kueche")
+        c = Cand()
+        c.info, c.geom, c.lb, c.start, c.bt, c.rd = inf, geom, lb, is_start, bt, rd
+        ground, struct, fh = frame_arrays(lb, geom)
+        c.fr = {"id": -1, "kind": "building", "plot": -1, "angle": float(geom["angle"]),
+                "origin": frame_origin(geom), "width": geom["W"], "height": fh,
+                "ground": ground, "struct": struct, "portals": []}
+        return c
+
+    def count_cand(c):
+        inf, geom, bt = c.info, c.geom, c.bt
+        stats[f"shape:{geom['shape']}"] += 1
         if geom["shape"] == "composite":
             stats["composite_rects:%d" % len(geom["rects"])] += 1
         if bt == "public" and inf["type"] == "house":
@@ -620,26 +799,45 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
             stats["house_as_public"] += 1
         if bt == "hall":
             stats["hall_fallback"] += 1
-        c = Cand()
-        c.info, c.geom, c.lb, c.start = inf, geom, lb, is_start
-        ground, struct, fh = frame_arrays(lb, geom)
-        c.fr = {"id": -1, "kind": "building", "plot": -1, "angle": float(geom["angle"]),
-                "origin": frame_origin(geom), "width": geom["W"], "height": fh,
-                "ground": ground, "struct": struct, "portals": []}
-        cands.append(c)
+        if bt == "shed" and not inf.get("shed"):
+            stats["shed_fallback"] += 1
+
+    for inf in todo:
+        is_start = inf is start_info
+        rd = nearest_road_dir(roads_for_dir, *inf["c"])
+        c = plan_cand(inf, rd, is_start)
+        if c is not None:
+            cands.append(c)
     # ---- Masken (Startgebaeude zuerst); Ueberlappung/Rand -> massiv
     owner = {}
     accepted = []
-    for c in cands:
+
+    def try_place(c):
+        """Maske des Kandidaten gegen Rand und Besitzer; (tiles, clash) oder None (Rand)."""
         fr = c.fr
         cs = [FR.to_world(fr, x, y) for x, y in ((0, 0), (fr["width"], 0),
                                                  (fr["width"], fr["height"]), (0, fr["height"]))]
-        if min(p[0] for p in cs) < 2 or min(p[1] for p in cs) < 2 \
-                or max(p[0] for p in cs) > SIZE - 3 or max(p[1] for p in cs) > SIZE - 3:
+        if min(p[0] for p in cs) < 2 or min(p[1] for p in cs) < 2                 or max(p[0] for p in cs) > SIZE - 3 or max(p[1] for p in cs) > SIZE - 3:
+            return None
+        tiles = FR.mask_tiles(fr, SIZE)
+        return tiles, sum(1 for t in tiles if t in owner)
+
+    for c in cands:
+        pl = try_place(c)
+        if pl is None:
             c.info["fail"] = "rand"
             continue
-        tiles = FR.mask_tiles(fr, SIZE)
-        clash = sum(1 for t in tiles if t in owner)
+        tiles, clash = pl
+        if clash > MASK_OVERLAP_MAX and not c.start:
+            # Ueberlappung aufloesen: kleinerer Vorplatz, dann Rechteck rundum schrumpfen
+            for (shrink, apron) in ((0, 2), (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (-1, 2), (-1, 0)):
+                c2 = plan_cand(c.info, c.rd, False, max(shrink, 0), apron, owner if shrink < 0 else None)
+                pl2 = try_place(c2) if c2 is not None else None
+                if pl2 is not None and pl2[1] <= MASK_OVERLAP_MAX:
+                    c.info.pop("fail", None)
+                    c, (tiles, clash) = c2, pl2
+                    stats["overlap_resolved"] += 1
+                    break
         if clash > MASK_OVERLAP_MAX:
             c.info["fail"] = "ueberlappung"
             if c.start:
@@ -649,15 +847,22 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
             owner.setdefault(t, id(c))
         c.tiles = [t for t in tiles if owner[t] == id(c)]
         accepted.append(c)
-    # massive/offene/gescheiterte Gebaeude malen (vor den Masken, diese gewinnen)
-    acc_infos = {id(c.info) for c in accepted}
+    # massive/offene/gescheiterte Gebaeude malen (vor den Masken, diese gewinnen); teilweise
+    # abgedeckte Gebaeude (nur ein Teil wurde Frame) bekommen den Rest als Dach
+    acc = {id(c.info): c for c in accepted}
     for inf in infos:
         if inf["type"] == "carport":
             carport_paint(world, inf["poly"])
             stats["painted:carport"] += 1
-        elif id(inf) not in acc_infos:
+        elif id(inf) not in acc:
             solid_paint(world, inf["poly"])
             stats["painted:solid"] += 1
+        else:
+            c = acc[id(inf)]
+            cov = sum(r[2] * r[3] for r in c.geom["rects"]) * TILE_M * TILE_M / max(1e-6, inf["area"])
+            if cov < 0.9:
+                solid_paint(world, inf["poly"])
+                stats["painted:partial_roof"] += 1
     names = FR.struct_names()
     code = names.index(FR.FRAME_STRUCT)
     for c in accepted:
@@ -668,6 +873,8 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
         c.clear = FR.frame_clear({"width": c.fr["width"], "height": c.fr["height"],
                                   "struct": bytes(c.fr["struct"])}, c.lb.objs)
         c.locals = local_portals(c.fr, c.lb, c.clear)
+        if not c.locals:
+            c.info["detail"] = "kein_lokaler_anker"
     wclear = world_clear(world, names)
     first = accepted[0]
     assert first.start
@@ -694,10 +901,17 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
     for c in accepted:
         ok = []
         for lp in c.locals:
-            anc = world_anchor_for(c.fr, lp, wclear)
+            anc = world_anchor_for(c.fr, lp, wclear, wide=True)
             if anc is None:
+                c.info["detail"] = "kein_welt_anker"
                 continue
-            if not main[anc[1] * SIZE + anc[0]] and carves < 25:
+            dpx, dpy = FR.to_world(c.fr, lp[0] + 1, lp[1] + 1)
+            if math.hypot(anc[0] - (dpx - 1), anc[1] - (dpy - 1)) > PATH_MIN and carve_line(
+                    world, (dpx - 1, dpy - 1), anc):
+                wclear = world_clear(world, names)
+                main = nav.reach(wclear, SIZE, SIZE, [start_anchor])
+                stats["door_paths"] += 1
+            if not main[anc[1] * SIZE + anc[0]] and carves < 80:
                 carves += 1
                 if carve(world, anc[0] + 1, anc[1] + 1, 14):
                     wclear = world_clear(world, names)
@@ -711,6 +925,7 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
         ok = [(lp, a) for (lp, a) in c.ok if main[a[1] * SIZE + a[0]]]
         if not ok:
             c.info["fail"] = "kein_portal"
+            c.info.setdefault("detail", "nicht_verbunden")
             for (x, y) in c.tiles:
                 world.struct[y * SIZE + x] = 0
             solid_paint(world, c.info["poly"])
@@ -731,6 +946,7 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
     stats["frames"] = len(final)
     stats["portals"] = sum(len(c.fr["portals"]) for c in final)
     for c in final:
+        count_cand(c)
         stats[f"frame:{c.info['type']}"] += 1
         if c.geom["shape"] != "rect":
             stats[f"frame_shape:{c.geom['shape']}"] += 1
@@ -750,10 +966,40 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
     sbld = world.buildings[world.start_building]
     if sbld.get("flats"):                     # Mehrfamilienhaus: Spieler wohnt in einer Wohnung
         LV.choose_start_flat(world, sbld, seed, start_level)
+    if report is not None:
+        report.extend(_building_report(infos, final, half))
     data = g.export(world)
     data["source"] = "osm"
+    data["legend"]["ground"] = list(g.GROUND) + ["roof"]
     data["osm_stats"] = {k: int(v) for k, v in sorted(stats.items())}
     return data
+
+
+def _building_report(infos, final, half):
+    """Je Gebaeude ein Diagnose-Eintrag (nur Zahlen/Gruende, keine Koordinaten): fuer
+    ``diagnose.py`` und Tests."""
+    got = {id(c.info): c for c in final}
+    out = []
+    for inf in infos:
+        c = got.get(id(inf))
+        full = all(abs(x) <= half - EDGE_M and abs(y) <= half - EDGE_M for x, y in inf["poly"])
+        area_t = inf["area"] / (TILE_M * TILE_M)
+        if inf["type"] == "carport":
+            status, why = "open", "carport"
+        elif c is not None:
+            cov = sum(r[2] * r[3] for r in c.geom["rects"]) / max(1.0, area_t)
+            status, why = ("enterable", "") if cov >= 0.6 else ("partial", f"cov={cov:.2f}")
+        elif inf["type"] == "solid":
+            status, why = "solid", f"klassifiziert:{inf['reason']}"
+        elif not inf["inside"]:
+            status, why = "solid", "ausserhalb"
+        else:
+            status, why = "solid", (inf.get("fail") or "unbekannt") + (
+                ":" + inf["detail"] if inf.get("detail") else "")
+        out.append({"idx": inf["idx"], "osm_id": inf["osm_id"], "type": inf["type"],
+                    "area_m2": round(inf["area"], 1), "fully_inside": full, "status": status,
+                    "reason": why})
+    return out
 
 
 def _start_ok(lb):

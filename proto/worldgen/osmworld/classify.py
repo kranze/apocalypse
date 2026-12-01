@@ -14,9 +14,12 @@ from ..data import NAMES
 # building=* -> Grundtyp
 GARAGE_TAGS = {"garage", "garages"}
 OPEN_TAGS = {"carport", "roof", "canopy", "stable_open"}
-SOLID_TAGS = {"shed", "hut", "cabin", "greenhouse", "service", "farm_auxiliary", "container",
-              "transformer_tower", "silo", "tank", "bunker", "ruins", "toilets", "gatehouse",
-              "bridge", "construction", "digester", "storage_tank", "static_caravan", "kiosk_hut"}
+# Nicht betretbar (Behaelter/Bauwerke ohne Innenraum): bleiben massiv, werden als Dach gezeichnet
+SOLID_TAGS = {"silo", "tank", "storage_tank", "digester", "bridge"}
+# Kleine Nebengebaeude: bekommen einen einzigen offenen Raum (Schuppen, #84)
+SHED_TAGS = {"shed", "hut", "cabin", "greenhouse", "service", "farm_auxiliary", "container",
+             "transformer_tower", "bunker", "ruins", "toilets", "gatehouse", "construction",
+             "static_caravan", "kiosk_hut"}
 HOUSE_TAGS = {"house", "detached", "semidetached_house", "terrace", "residential", "apartments",
               "bungalow", "dormitory", "villa", "farm", "duplex", "townhouse"}
 APARTMENT_TAGS = {"apartments", "dormitory"}
@@ -67,6 +70,8 @@ MIN_SHOP_AREA = 20.0
 MIN_SHOP_SIDE = 4.0
 MIN_HALL_AREA = 30.0
 MIN_HALL_SIDE = 4.5
+MIN_SHED_AREA = 3.0          # darunter bleibt es massiv (Dach)
+MIN_SHED_SIDE = 1.7
 
 
 def house_template(tags, area, short_side, levels):
@@ -114,12 +119,23 @@ def classify(tags, area, short_side, long_side, poi_tags, landuse, stats):
         return {"type": t, "template": tpl or t, "name": NAMES_OSM.get(tpl or t, t),
                 "reason": reason, "levels": levels, "unknown": unk}
 
+    def small(reason):
+        """Zu klein/untypisch fuer den Typ: Schuppen (ein Raum), erst darunter massiv."""
+        if area >= MIN_SHED_AREA and short_side >= MIN_SHED_SIDE:
+            r = out("garage", "garage", reason)
+            r["name"] = "Schuppen"
+            r["shed"] = True
+            return r
+        return out("solid", reason="winzig")
+
     if b in OPEN_TAGS:
         return out("carport", reason=f"tag:{b}")
-    if area < 6.0:
-        return out("solid", reason="winzig")
     if b in SOLID_TAGS:
         return out("solid", reason=f"tag:{b}")
+    if b in SHED_TAGS:
+        return small(f"tag:{b}")
+    if area < 6.0:
+        return small("winzig")
     # POI im Gebaeude (Laden/oeffentlich) vor der Flaechenregel
     best = None
     for pt in poi_tags:
@@ -140,41 +156,41 @@ def classify(tags, area, short_side, long_side, poi_tags, landuse, stats):
     if best:
         if area >= MIN_SHOP_AREA and short_side >= MIN_SHOP_SIDE:
             return out(best, reason="poi")
-        return out("solid", reason="poi_zu_klein")
+        return small("poi_zu_klein")
     if b in GARAGE_TAGS:
         if area >= MIN_GARAGE_AREA and short_side >= MIN_GARAGE_SIDE:
             return out("garage", reason=f"tag:{b}")
-        return out("solid", reason="garage_zu_klein")
+        return small("garage_zu_klein")
     if b in PUBLIC_TAGS:
         if area >= MIN_HALL_AREA and short_side >= MIN_HALL_SIDE:
             return out("public", reason=f"tag:{b}")
-        return out("solid", reason="public_zu_klein")
+        return small("public_zu_klein")
     if b in INDUSTRIAL_TAGS or landuse == "industrial" and b not in HOUSE_TAGS:
         if area >= MIN_HALL_AREA and short_side >= MIN_HALL_SIDE:
             return out("warehouse" if area >= 120 else "metal_works", reason="industrial")
-        return out("solid", reason="industrial_zu_klein")
+        return small("industrial_zu_klein")
     if b in SHOP_BUILDING_TAGS:
         if area >= MIN_SHOP_AREA and short_side >= MIN_SHOP_SIDE:
             t = "supermarket" if (b in ("supermarket", "mall") or area >= 600) else "kiosk"
             return out(t, reason=f"tag:{b}")
-        return out("solid", reason="shop_zu_klein")
+        return small("shop_zu_klein")
     if b in HOUSE_TAGS:
         if area >= MIN_HOUSE_AREA and short_side >= MIN_HOUSE_SIDE:
             return out("house", house_template(tags, area, short_side, levels), reason=f"tag:{b}")
         if area >= MIN_GARAGE_AREA and short_side >= MIN_GARAGE_SIDE:
             return out("garage", reason=f"haus_zu_klein:{b}")
-        return out("solid", reason="haus_zu_klein")
+        return small("haus_zu_klein")
     # building=yes oder unbekannt: Flaeche + Landnutzung
     if b != "yes":
         unk.append(f"building={b}")
     if landuse in ("retail", "commercial") and area >= 80:
         return out("kiosk" if area < 600 else "supermarket", reason="flaeche+landuse")
     if area < 16:
-        return out("solid", reason="flaeche<16")
+        return small("flaeche<16")
     if area < MIN_HOUSE_AREA + 12 or short_side < MIN_HOUSE_SIDE:
         if area >= MIN_GARAGE_AREA and short_side >= MIN_GARAGE_SIDE:
             return out("garage", reason="flaeche_klein")
-        return out("solid", reason="flaeche_klein")
+        return small("flaeche_klein")
     if area > 400 and landuse != "residential":
         return out("warehouse", reason="flaeche_gross")
     return out("house", house_template(tags, area, short_side, levels), reason="flaeche")
