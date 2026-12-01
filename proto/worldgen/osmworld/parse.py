@@ -34,7 +34,7 @@ def parse(raw, lat0, lon0):
                 out["entrances"].append({"pt": p, "tags": t, "id": e["id"]})
             if t.get("natural") == "tree":
                 out["trees"].append(p)
-            elif "shop" in t or "amenity" in t or "barrier" in t:
+            elif any(k in t for k in ("shop", "amenity", "craft", "office", "barrier")):
                 out["pois"].append({"pt": p, "tags": t, "id": e["id"]})
             continue
         if typ == "way":
@@ -57,7 +57,8 @@ def parse(raw, lat0, lon0):
                 out["tree_rows"].append({"pts": pts})
             elif closed and any(k in t for k in AREA_KEYS):
                 out["areas"].append({"poly": pts, "tags": t, "id": e["id"]})
-            if "shop" in t and "building" not in t and closed:
+            if any(k in t for k in ("shop", "craft", "office")) and "building" not in t \
+                    and closed:
                 out["pois"].append({"pt": geo.centroid(pts), "tags": t, "id": e["id"]})
         elif typ == "relation" and "building" in t:
             rings = []

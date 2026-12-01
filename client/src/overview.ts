@@ -5,7 +5,7 @@
 
 export interface OvRoadSet { [cls: string]: number[][] }
 export interface OvBuilding { id: string; t: string; a: number; p: number[] }
-export interface OvPoi { id: string; t: string; x: number; y: number }
+export interface OvPoi { id: string; t: string; x: number; y: number; b?: string }
 export interface OvCell { id: string; p: number[] }
 export interface OvTile {
   z: number;
@@ -27,6 +27,7 @@ export interface OvState {
   pending: string[];
 }
 export interface OvInfo {
+  standalone?: boolean; // einzelner POI ohne Gebaeude: Anlegen per poi
   id: string;
   res?: number;
   type: string;
@@ -72,7 +73,7 @@ export interface OverviewSource {
   state(): Promise<OvState>;
   cell(id: string): Promise<OvInfo>;
   building(id: string): Promise<OvInfo>;
-  materialize(body: { cells?: string[]; building?: string }): Promise<void>;
+  materialize(body: { cells?: string[]; building?: string; poi?: string }): Promise<void>;
   plan(target: { place?: string; cell?: string }): Promise<TravelPlan>;
   go(target: { place?: string; cell?: string }, mode: string): Promise<TravelGo>;
 }
@@ -729,8 +730,10 @@ export class OverviewMap {
     this.renderCard('lädt …');
     try {
       const info =
-        pk.kind === 'cell' ? await this.src.cell(pk.id) : pk.kind === 'building' ? await this.src.building(pk.b.id) : pk.poi.id.startsWith('n')
-          ? ({ id: pk.poi.id, type: pk.poi.t, center: [pk.poi.x, pk.poi.y], dist_m: this.distTo(pk.poi.x, pk.poi.y) } as OvInfo)
+        pk.kind === 'cell' ? await this.src.cell(pk.id) : pk.kind === 'building' ? await this.src.building(pk.b.id)
+          : pk.poi.b ? await this.src.building(pk.poi.b) // POI in einem Gebaeude (#86): das Gebaeude ist der Ort
+          : pk.poi.id.startsWith('n')
+          ? ({ id: pk.poi.id, type: pk.poi.t, center: [pk.poi.x, pk.poi.y], dist_m: this.distTo(pk.poi.x, pk.poi.y), standalone: true } as OvInfo)
           : await this.src.building(pk.poi.id);
       if (this.selected?.pick !== pk) return;
       this.selected.info = info;
@@ -813,7 +816,7 @@ export class OverviewMap {
   private async doMaterialize(pk: Pick, info: OvInfo): Promise<void> {
     this.say('Wird angelegt …');
     try {
-      await this.src.materialize(pk.kind === 'cell' ? { cells: [info.id] } : { building: info.id });
+      await this.src.materialize(pk.kind === 'cell' ? { cells: [info.id] } : info.standalone ? { poi: info.id } : { building: info.id });
       await this.refreshState();
       this.hooks.onMaterialized();
       if (this.selected) {

@@ -22,7 +22,7 @@ from .. import frames as FR
 from .. import generator as g
 from .. import nav
 from ..data import TILE_M
-from . import classify, geo, layouts, parse
+from . import classify, geo, layouts, parse, poiassign
 
 SIZE = g.SIZE
 C0 = SIZE // 2
@@ -317,19 +317,18 @@ def landuse_at(P, x, y):
 
 
 def assign_pois(P):
-    """Jedem POI das naechste Gebaeude (im Gebaeude oder <= 10 m) zuordnen."""
+    """Jeden Laden-/Betriebs-POI einem Gebaeude zuordnen (``poiassign``: im Gebaeude, sonst
+    naechstes passendes <= 25 m; mehrere POIs je Gebaeude moeglich)."""
     by = {}
+    cands = [(i, b["poly"], b["tags"].get("building", "yes"), geo.poly_area(b["poly"]))
+             for i, b in enumerate(P["buildings"])]
     for p in P["pois"]:
         t = p["tags"]
-        if "shop" not in t and t.get("amenity") not in classify.OTHER_AMENITY_SHOP:
+        if classify.poi_type(t)[0] is None:
             continue
-        best = None
-        for i, b in enumerate(P["buildings"]):
-            d = geo.dist_point_poly(p["pt"][0], p["pt"][1], b["poly"])
-            if d <= 10.0 and (best is None or d < best[0]):
-                best = (d, i)
-        if best:
-            by.setdefault(best[1], []).append(t)
+        i = poiassign.pick(p["pt"], cands)
+        if i is not None:
+            by.setdefault(i, []).append(t)
     return by
 
 
@@ -1010,9 +1009,6 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
             continue
         c.ok = ok
         final.append(c)
-    # Supermarkt/Apotheke muessen unter den Frames existieren (die Sim erwartet sie)
-    if not cellmode:
-        ensure_required_types([c.info for c in final], start_info, stats)
     # ---- ids vergeben, Welt-Listen fuellen
     for fid, c in enumerate(final):
         c.fr["id"] = fid
@@ -1085,30 +1081,6 @@ def _start_ok(lb):
     return {"schlafzimmer", "bad", "kueche", "wohnzimmer"} <= types
 
 
-def ensure_required_types(infos, start_info, stats):
-    """Die Sim braucht mind. einen Supermarkt und eine Apotheke. Fehlen sie im Ausschnitt, werden
-    die groessten geeigneten Nicht-Wohngebaeude umgewidmet (protokolliert)."""
-    for want, order in (("supermarket", ("supermarket", "kiosk", "warehouse", "public", "metal_works",
-                                         "bakery", "hardware", "electronics_shop", "flower_shop")),
-                        ("pharmacy", ("pharmacy", "kiosk", "bakery", "flower_shop", "hardware",
-                                      "electronics_shop", "public", "warehouse", "metal_works"))):
-        if any(i["inside"] and i["type"] == want for i in infos):
-            continue
-        pool = [i for i in infos if i["inside"] and i is not start_info
-                and i["type"] in order and i["area"] >= classify.MIN_SHOP_AREA
-                and i["short"] >= classify.MIN_SHOP_SIDE]
-        if not pool:
-            pool = [i for i in infos if i["inside"] and i is not start_info
-                    and i["type"] == "house" and i["area"] >= 60]
-        if not pool:
-            raise OsmWorldError(f"kein Gebaeude fuer Rolle {want}")
-        pool.sort(key=lambda i: (order.index(i["type"]) if i["type"] in order else 99,
-                                 -i["area"], i["osm_id"]))
-        pick = pool[0]
-        pick.update({"type": want, "template": want, "name": classify.NAMES_OSM[want]})
-        stats[f"role_reassigned:{want}"] += 1
-
-
 def _stamp_frame(world, c, fid, stats):
     """Teil-Grundriss in die Welt-Listen eintragen (lokale Koordinaten, ``frame`` = fid)."""
     lb, inf, geom = c.lb, c.info, c.geom
@@ -1147,6 +1119,7 @@ def _stamp_frame(world, c, fid, stats):
         "plot": -1, "rect": [0, 0, geom["W"], geom["H"]], "facing": "S",
         "front_door": doors[0][:4], "doors": doors, "windows": lb.windows, "rooms": gid,
         "start": c.start, "frame": fid, "levels": inf.get("levels"),
+        **({"units": inf["units"]} if len(inf.get("units") or ()) > 1 else {}),
         "roof_levels": inf.get("roof_levels"),
         **({"osm": inf["osm_key"]} if "osm_key" in inf else {})})
 

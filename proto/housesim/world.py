@@ -335,6 +335,15 @@ def _cell_pool(cells):
     return [(c, cells.export(c)) for c in ids]
 
 
+class PlaceMissing(IndexError):
+    """Pflichtort (Supermarkt/Apotheke) existiert weder im angelegten Gebiet noch in der
+    Uebersicht: \"nicht im Ort\" (#86), keine Umwidmung anderer Gebaeude."""
+
+    def __init__(self, want):
+        super().__init__(f"kein Gebaeude fuer {want} (nicht im Ort)")
+        self.want = want
+
+
 def _ensure_cell_places(cells, want_types=("supermarket", "pharmacy"), ring=1):
     """Hex-Welt (#88): Startzelle samt Ring anlegen; fehlende Pflichtorte (Supermarkt, Apotheke)
     aus den Uebersichtsdaten suchen und nach Ort anlegen (alle beruehrten Zellen)."""
@@ -612,22 +621,18 @@ def build(seed, wd=None, cells=None):
     neigh = sorted([cb for cb in allb if cb[1]["type"] == "house"
                     and not (cb[0] == home_cell and cb[1]["id"] == sb["id"])],
                    key=lambda cb: (dist(cb), cb[0] or "", cb[1]["id"]))[:2]
-    def pick(want, order):
-        """Naechstes Gebaeude des Typs; nur in der Hex-Welt (kein ``ensure_required_types`` im
-        Generator) ersatzweise das naechste passende Ersatzgebaeude (wie dort umgewidmet)."""
-        for typ in (want, *(order if cells is not None else ())):
-            pool_ = sorted([cb for cb in allb if cb[1]["type"] == typ and cb[1] is not sb],
-                           key=lambda cb: (dist(cb), cb[0] or "", cb[1]["id"]))
-            if pool_:
-                return pool_[0]
-        raise IndexError(f"kein Gebaeude fuer {want}")
+    def pick(want):
+        """Naechstes Gebaeude des Typs - echt (#86), keine Umwidmung anderer Gebaeude. Fehlt es im
+        angelegten Gebiet, wurde es vorher ueber die Uebersicht gesucht (``_ensure_cell_places``);
+        gibt es auch dort keines, ist es \"nicht im Ort\"."""
+        pool_ = sorted([cb for cb in allb if cb[1]["type"] == want and cb[1] is not sb],
+                       key=lambda cb: (dist(cb), cb[0] or "", cb[1]["id"]))
+        if pool_:
+            return pool_[0]
+        raise PlaceMissing(want)
 
-    super_b = pick("supermarket", ("kiosk", "warehouse", "public", "bakery", "hardware"))
-    pharm_b = pick("pharmacy", ("kiosk", "bakery", "flower_shop", "hardware", "public"))
-    if cells is not None and super_b is pharm_b:        # Ersatz: nicht dasselbe Haus zweimal
-        pharm_b = next(cb for cb in sorted(allb, key=lambda cb: (dist(cb), cb[0] or "", cb[1]["id"]))
-                       if cb[1]["type"] in ("kiosk", "bakery", "public", "house", "warehouse")
-                       and cb is not super_b and cb[1] is not sb)
+    super_b = pick("supermarket")
+    pharm_b = pick("pharmacy")
     clear = C0x.clear
     grids = w.grids = C0x.grids
     w.cell_grids = {home_cell: grids}

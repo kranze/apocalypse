@@ -398,9 +398,9 @@ class Overview:
         col = {10: "cell", 9: "c9", 8: "c8"}[res]
         out, seen = [], set()
         for ch in _chunks(cells):
-            q = (f"SELECT pid, kind, lat, lon, tags FROM pois WHERE {col} IN "
+            q = (f"SELECT pid, kind, lat, lon, tags, bid FROM pois WHERE {col} IN "
                  f"({','.join('?' * len(ch))})")
-            for pid, kind, la, lo, tags in self.db.con.execute(q, ch):
+            for pid, kind, la, lo, tags, bid in self.db.con.execute(q, ch):
                 if pid in seen:
                     continue
                 seen.add(pid)
@@ -410,7 +410,10 @@ class Overview:
                 t = poi_type(kind, json.loads(tags))
                 if t is None or not poi_allowed(z, kind, t.split(":", 1)[1]):
                     continue
-                out.append({"id": pid, "t": t, "x": round(x, 1), "y": round(y, 1)})
+                poi = {"id": pid, "t": t, "x": round(x, 1), "y": round(y, 1)}
+                if bid:
+                    poi["b"] = bid          # Gebaeude, dem der POI zugeordnet ist (#86): Ort zum Anlegen
+                out.append(poi)
         prio = {"shop": 0, "water": 1, "amenity": 2}
         out.sort(key=lambda p: (prio.get(p["t"].split(":", 1)[0], 3), p["id"]))
         return out[:CAPS["pois"]]

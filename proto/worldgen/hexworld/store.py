@@ -27,7 +27,7 @@ from pathlib import Path
 
 import h3
 
-from ..osmworld import geo
+from ..osmworld import classify, geo, poiassign
 from . import h3util, roads
 
 SCHEMA = """
@@ -246,6 +246,7 @@ class OverviewDB:
         con.executemany("INSERT OR REPLACE INTO buildings VALUES(?,?,?,?,?,?,?,?,?,?)", brows)
         con.executemany("INSERT INTO building_cells VALUES(?,?,?,?)", bcells)
         con.executemany("INSERT OR REPLACE INTO pois VALUES(?,?,?,?,?,?,?,?,?)", prows)
+        self.assign_node_pois()
         con.executemany("INSERT OR REPLACE INTO roads VALUES(?,?,?,?,?,?,?,?,?,?)", rrows)
         con.executemany("INSERT INTO road_cells VALUES(?,?,?,?)", rcells)
         con.executemany("INSERT OR REPLACE INTO areas VALUES(?,?,?,?,?,?,?,?,?,?,?)", arows)
@@ -257,6 +258,43 @@ class OverviewDB:
                           e["oneway"], e["rid"], _enc(e["geom"])) for e in edges])
         return {"buildings": nb, "pois": npoi, "roads": nroad, "areas": narea,
                 "graph_nodes": len(nodes), "graph_edges": len(edges)}
+
+    def assign_node_pois(self, dry_run=False):
+        """Knoten-POIs (shop/craft/amenity/office) ihrem Gebaeude zuordnen (#86): Punkt im Polygon,
+        sonst naechstes passendes Gebaeude <= ``poiassign.RADIUS_M``. Setzt ``pois.bid`` (nur fuer
+        Knoten ohne ``bid``; Gebaeude-POIs bleiben). Gibt Zaehler zurueck. Auch fuer bestehende
+        DBs nutzbar (Migration), idempotent."""
+        con = self.con
+        nodes = [r for r in con.execute(
+            "SELECT pid, lat, lon, tags FROM pois WHERE bid IS NULL AND substr(pid,1,1)='n' "
+            "AND kind IN ('shop','craft','amenity','office')")]
+        nodes = [(r["pid"], r["lat"], r["lon"], json.loads(r["tags"])) for r in nodes]
+        nodes = [n for n in nodes if classify.poi_type(n[3])[0] is not None]
+        if not nodes:
+            return {"nodes": 0, "assigned": 0}
+        step = 0.0006                                # Gitter ~65 m > Suchradius
+        grid = {}
+        for r in con.execute("SELECT bid, lat, lon, area_m2, btype, geom FROM buildings"):
+            ring = _dec(r["geom"])
+            las = [p[0] for p in ring]
+            los = [p[1] for p in ring]
+            rad = 0.00045                            # ~50 m Puffer um die Huelle
+            for gy in range(int((min(las) - rad) // step), int((max(las) + rad) // step) + 1):
+                for gx in range(int((min(los) - rad) // step), int((max(los) + rad) // step) + 1):
+                    grid.setdefault((gy, gx), []).append((r["bid"], ring, r["btype"], r["area_m2"]))
+        ups = []
+        for pid, la, lo, _t in nodes:
+            cands = []
+            for bid, ring, bt, area in grid.get((int(la // step), int(lo // step)), ()):
+                poly = [geo.project(a, b, la, lo) for a, b in ring]
+                cands.append((bid, poly, bt, area))
+            bid = poiassign.pick((0.0, 0.0), cands)
+            if bid is not None:
+                ups.append((bid, pid))
+        if not dry_run:
+            con.executemany("UPDATE pois SET bid=? WHERE pid=?", ups)
+            con.commit()
+        return {"nodes": len(nodes), "assigned": len(ups)}
 
     # ---- Lesen -----------------------------------------------------------------------------
     @staticmethod
@@ -302,6 +340,16 @@ class OverviewDB:
             q, a = q + " AND kind=?", a + [kind]
         out = []
         for r in self.con.execute(q + " ORDER BY pid", a):
+            d = dict(r)
+            d["tags"] = json.loads(d["tags"])
+            out.append(d)
+        return out
+
+    def pois_of_building(self, bid):
+        """Knoten-POIs, die einem Gebaeude zugeordnet sind (#86)."""
+        out = []
+        for r in self.con.execute("SELECT * FROM pois WHERE bid=? AND pid!=? ORDER BY pid",
+                                  (bid, bid)):
             d = dict(r)
             d["tags"] = json.loads(d["tags"])
             out.append(d)

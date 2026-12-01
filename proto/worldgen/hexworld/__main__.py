@@ -115,7 +115,16 @@ def main(argv=None):
     b.add_argument("--overpass", action="store_true",
                    help="Rueckfall: Overpass statt lokaler Auszuege (oeffentliche Server lehnen "
                         "automatisierte Nutzung ab)")
+    q = sub.add_parser("assign-pois", help="Knoten-POIs den Gebaeuden zuordnen (#86), fuer eine "
+                                           "bestehende Uebersichts-DB (am besten auf einer Kopie)")
+    q.add_argument("--overview", required=True)
+    q.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
+    if a.cmd == "assign-pois":
+        db = OverviewDB(a.overview)
+        print(json.dumps(db.assign_node_pois(dry_run=a.dry_run)))
+        db.close()
+        return
     if a.cmd == "materialize":
         cache = a.cache_dir or Path(a.save).parent / "extract_cache"
         print(json.dumps(materialize(a.overview, a.save, a.seed, a.ring, a.building, a.poi, a.want,

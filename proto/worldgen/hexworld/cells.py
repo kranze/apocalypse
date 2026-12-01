@@ -31,7 +31,7 @@ from pathlib import Path
 
 from ..data import TILE_M
 from ..osmworld import build as obuild
-from ..osmworld import classify, geo
+from ..osmworld import classify, geo, poiassign
 from . import h3util
 from . import store as hstore
 
@@ -214,6 +214,10 @@ class OverviewSource:
                 else:
                     add({"type": "way", "id": int(b["bid"][1:]), "tags": tags,
                          "geometry": geom(b["geom"])})
+                for p in db.pois_of_building(b["bid"]):
+                    if p["pid"][0] == "n":
+                        add({"type": "node", "id": int(p["pid"][1:]), "lat": p["lat"],
+                             "lon": p["lon"], "tags": p["tags"]})
             for r in db.roads_in_cell(c):
                 add({"type": "way", "id": int(r["rid"][1:]), "tags": r["tags"],
                      "geometry": geom(r["geom"])})
@@ -221,7 +225,7 @@ class OverviewSource:
                 add({"type": "way", "id": int(a["aid"][1:]), "tags": a["tags"],
                      "geometry": geom(a["geom"])})
             for p in db.pois_in_cell(c):
-                if p["bid"] or p["pid"][0] != "n":
+                if p["pid"][0] != "n":
                     continue
                 add({"type": "node", "id": int(p["pid"][1:]), "lat": p["lat"], "lon": p["lon"],
                      "tags": p["tags"]})
@@ -631,14 +635,12 @@ class CellWorld:
             if not (tags.get("shop") in WANT_TAGS[want] or tags.get("amenity") in WANT_TAGS[want]):
                 continue
             bid = r["bid"]
-            if not bid:                       # Knoten: naechstes Gebaeude im Umkreis von 15 m
-                best = None
+            if not bid and r["pid"][0] == "n":      # alte DB ohne Zuordnung: gleiche Regel (#86)
+                cands = []
                 for b in self.db.buildings_in_cell(r["cell"]):
                     poly = [geo.project(a, c2, r["lat"], r["lon"]) for a, c2 in b["geom"]]
-                    dd = 0.0 if geo.point_in_poly(0.0, 0.0, poly) else geo.dist_point_poly(0.0, 0.0, poly)
-                    if dd <= 15.0 and (best is None or dd < best[0]):
-                        best = (dd, b["bid"])
-                bid = best[1] if best else None
+                    cands.append((b["bid"], poly, b["tags"].get("building", "yes"), b["area_m2"]))
+                bid = poiassign.pick((0.0, 0.0), cands)
             key = bid or r["pid"]
             if key in seen:
                 continue

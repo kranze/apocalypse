@@ -43,6 +43,37 @@ SHOP_TYPES = {
     "mobile_phone": "electronics_shop", "appliance": "electronics_shop",
     "doityourself": "hardware", "hardware": "hardware", "trade": "hardware",
     "fuel": "gas_station", "car_repair": "car_repair", "car": "car_repair",
+    "car_parts": "car_repair", "tyres": "car_repair", "motorcycle": "car_repair",
+    "butcher": "bakery", "greengrocer": "bakery", "beverages": "kiosk", "alcohol": "kiosk",
+    "bicycle": "hardware", "hairdresser": "kiosk",
+}
+# craft=* -> Betrieb (vorhandene Hallen-Builder; Werkzeug/Werkbank je Typ)
+CRAFT_TYPES = {
+    "carpenter": "metal_works", "joiner": "metal_works", "cabinet_maker": "metal_works",
+    "electrician": "metal_works", "locksmith": "metal_works", "metal_construction": "metal_works",
+    "blacksmith": "metal_works", "welder": "metal_works", "plumber": "metal_works",
+    "hvac": "metal_works", "roofer": "metal_works", "tinsmith": "metal_works",
+    "car_repair": "car_repair", "electronics_repair": "electronics_shop",
+}
+OFFICE_TYPE = "public"      # office=*: Buerohalle (Objekt-DB: ``office``)
+# Spiel-Typ -> Fundort der Objekt-DB (``found_in.location``); neue Orte: tools/objdb/build_schema.py
+LOCATION_OF_TYPE = {
+    "supermarket": "supermarket", "bakery": "bakery", "pharmacy": "pharmacy",
+    "gas_station": "gas_station", "electronics_shop": "electronics_shop", "kiosk": "kiosk",
+    "hardware": "hardware", "flower_shop": "flower_shop", "metal_works": "metal_works",
+    "car_repair": "car_repair", "warehouse": "warehouse",
+    "electronics_factory": "electronics_factory", "public": "office",
+}
+# Feinere Fundorte je OSM-Wert (ueberschreiben ``LOCATION_OF_TYPE``)
+LOCATION_OF_OSM = {
+    ("shop", "butcher"): "butcher", ("shop", "beverages"): "beverage_store",
+    ("shop", "alcohol"): "beverage_store", ("shop", "bicycle"): "bicycle_shop",
+    ("amenity", "restaurant"): "restaurant", ("amenity", "cafe"): "restaurant",
+    ("amenity", "fast_food"): "restaurant", ("amenity", "bar"): "restaurant",
+    ("amenity", "doctors"): "doctors_office", ("amenity", "dentist"): "doctors_office",
+    ("amenity", "veterinary"): "doctors_office",
+    ("amenity", "clinic"): "clinic", ("amenity", "hospital"): "clinic",
+    ("amenity", "school"): "school", ("amenity", "kindergarten"): "school",
 }
 KNOWN_OTHER_SHOPS = {"clothes", "shoes", "hairdresser", "kitchen", "baby_goods", "beauty",
                      "bicycle", "books", "furniture", "gift", "jewelry", "optician", "toys",
@@ -55,7 +86,9 @@ OTHER_AMENITY_SHOP = {"pharmacy": "pharmacy", "fuel": "gas_station", "bank": "ki
                       "post_office": "kiosk", "music_school": "public", "school": "public",
                       "kindergarten": "public", "place_of_worship": "public",
                       "doctors": "public", "dentist": "public", "hospital": "public",
-                      "community_centre": "public", "townhall": "public"}
+                      "community_centre": "public", "townhall": "public", "clinic": "public",
+                      "veterinary": "public", "library": "public", "fire_station": "public",
+                      "police": "public", "bar": "kiosk", "pub": "kiosk"}
 
 NAMES_OSM = dict(NAMES)
 NAMES_OSM.update({
@@ -104,7 +137,21 @@ def poi_type(tags):
     a = tags.get("amenity")
     if a in OTHER_AMENITY_SHOP:
         return OTHER_AMENITY_SHOP[a], None
+    c = tags.get("craft")
+    if c:
+        return CRAFT_TYPES.get(c, "metal_works"), None
+    if tags.get("office"):
+        return OFFICE_TYPE, None
     return None, None
+
+
+def poi_location(tags):
+    """Fundort der Objekt-DB (``found_in.location``) fuer einen POI oder None."""
+    for k in ("shop", "amenity"):
+        if (k, tags.get(k)) in LOCATION_OF_OSM:
+            return LOCATION_OF_OSM[(k, tags[k])]
+    t, _ = poi_type(tags)
+    return LOCATION_OF_TYPE.get(t)
 
 
 def classify(tags, area, short_side, long_side, poi_tags, landuse, stats):
@@ -114,10 +161,12 @@ def classify(tags, area, short_side, long_side, poi_tags, landuse, stats):
     levels = parse_levels(tags)
 
     unk = []
+    units = []
 
     def out(t, tpl=None, reason=""):
         return {"type": t, "template": tpl or t, "name": NAMES_OSM.get(tpl or t, t),
-                "reason": reason, "levels": levels, "unknown": unk}
+                "reason": reason, "levels": levels, "unknown": unk,
+                "units": sorted(set(units))}
 
     def small(reason):
         """Zu klein/untypisch fuer den Typ: Schuppen (ein Raum), erst darunter massiv."""
@@ -144,7 +193,10 @@ def classify(tags, area, short_side, long_side, poi_tags, landuse, stats):
             unk.append(unk_)
         if t and (best is None or t == "supermarket"):
             best = t
-    if "shop" in tags:
+        if t:
+            units.append(t)
+    if any(k in tags for k in ("shop", "craft", "office")) \
+            or tags.get("amenity") in OTHER_AMENITY_SHOP:
         t, unk_ = poi_type(tags)
         if unk_:
             unk.append(unk_)
@@ -171,7 +223,7 @@ def classify(tags, area, short_side, long_side, poi_tags, landuse, stats):
         return small("industrial_zu_klein")
     if b in SHOP_BUILDING_TAGS:
         if area >= MIN_SHOP_AREA and short_side >= MIN_SHOP_SIDE:
-            t = "supermarket" if (b in ("supermarket", "mall") or area >= 600) else "kiosk"
+            t = "supermarket" if b in ("supermarket", "mall") else "kiosk"   # #86: nie nach Flaeche
             return out(t, reason=f"tag:{b}")
         return small("shop_zu_klein")
     if b in HOUSE_TAGS:
@@ -184,7 +236,7 @@ def classify(tags, area, short_side, long_side, poi_tags, landuse, stats):
     if b != "yes":
         unk.append(f"building={b}")
     if landuse in ("retail", "commercial") and area >= 80:
-        return out("kiosk" if area < 600 else "supermarket", reason="flaeche+landuse")
+        return out("kiosk", reason="flaeche+landuse")
     if area < 16:
         return small("flaeche<16")
     if area < MIN_HOUSE_AREA + 12 or short_side < MIN_HOUSE_SIDE:

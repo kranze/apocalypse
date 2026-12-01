@@ -117,7 +117,12 @@ MATERIALS = ["steel", "aluminium", "copper", "plastic", "glass", "wood", "cerami
 LOCATIONS = ["home_kitchen", "home_living", "home_bedroom", "home_kids_room", "home_bathroom", "home_office",
              "home_cellar", "home_garage", "home_garden", "home_roof", "supermarket", "bakery", "pharmacy",
              "gas_station", "electronics_shop", "kiosk", "hardware", "flower_shop", "electronics_factory",
-             "metal_works", "car_repair", "warehouse", "office", "school", "farm", "clinic"]
+             "metal_works", "car_repair", "warehouse", "office", "school", "farm", "clinic",
+             # #86: Fundorte fuer OSM-Laeden/Einrichtungen, die sich im Inventar deutlich vom
+             # naechstgelegenen Ort unterscheiden (Fleisch/Kuehlware, Getraenkekisten, Fahrrad-
+             # teile, Gastronomie-Vorraete, Arzneien/Verbandszeug in Praxen). Nur ``found_in``-
+             # Nachlauf noetig, nicht ausgefuehrt.
+             "butcher", "beverage_store", "bicycle_shop", "restaurant", "doctors_office"]
 FUELS = ["gasoline", "diesel", "propane_butane", "kerosene", "ethanol", "wood", "charcoal", "pellets",
          "heating_oil", "natural_gas"]
 STATE = ["charge", "fuel_level", "fill_level", "wear", "freshness", "on_off", "temperature", "open_closed",
