@@ -294,5 +294,5 @@ def test_cli_build_overview(tmp_path, monkeypatch):
     # CLI nutzt den gefuellten Cache: kein Netz noetig
     monkeypatch.setattr(requests, "post", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
     cli.main(["build-overview", "--location", str(loc), "--radius-km", "1.5",
-              "--cache-dir", str(tmp_path / "cache")])
+              "--cache-dir", str(tmp_path / "cache"), "--overpass"])
     assert (tmp_path / "overview.sqlite").exists()

@@ -150,7 +150,7 @@ def overpass(bbox, cache_dir, retries=6):
     raise RuntimeError(f"Overpass fehlgeschlagen ({last})")
 
 
-def load(location, cache_dir, half_m=None):
+def load(location, cache_dir, half_m=None, extracts=None):
     """location: Dict mit ``address`` (oder ``lat``/``lon``) und ``radius_m``.
     Rueckgabe: (lat, lon, raw) mit raw = Overpass-JSON fuer Radius + Rand."""
     radius = float(location.get("radius_m", 200))
@@ -160,6 +160,11 @@ def load(location, cache_dir, half_m=None):
         lat, lon = geocode(location["address"], cache_dir)
     half = half_m or (radius / 2.0 + 80.0)
     bbox = bbox_around(lat, lon, half)
+    if extracts:
+        from ..hexworld import extract as hx
+        els, _ = hx.load_elements(hx.list_pbf(extracts), bbox, "detail",
+                                  Path(cache_dir) / "extract")
+        return lat, lon, {"elements": els}
     raw = overpass(bbox, cache_dir)
     ents = entrances(bbox, cache_dir)
     if ents:

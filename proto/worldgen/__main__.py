@@ -22,6 +22,8 @@ def main(argv=None):
     ap.add_argument("--location", help="--source osm: JSON mit address/radius_m (nur lokal, nie committen)")
     ap.add_argument("--cache-dir", help="--source osm: Cache fuer Nominatim/Overpass "
                                         "(Standard: osm_cache neben der Location-Datei)")
+    ap.add_argument("--extracts", help="--source osm: Geofabrik-.osm.pbf-Datei/Verzeichnis statt "
+                                       "Overpass (Standard: osm_extracts neben der Location-Datei)")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -34,7 +36,9 @@ def main(argv=None):
         with open(loc_path, encoding="utf-8") as f:
             loc = json.load(f)
         cache = Path(a.cache_dir) if a.cache_dir else loc_path.parent / "osm_cache"
-        data = generate_osm(loc, a.seed, cache)
+        from .hexworld.extract import find_extracts
+        ext = a.extracts or find_extracts(loc_path)
+        data = generate_osm(loc, a.seed, cache, extracts=ext)
         with open(jp, "w", encoding="utf-8", newline="\n") as f:
             f.write(dumps(data))
         print(jp)

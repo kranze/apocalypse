@@ -1084,11 +1084,11 @@ def _room_of_anchor(lb, i, w):
     return r
 
 
-def generate_osm(location, seed=42, cache_dir=None, log=None):
+def generate_osm(location, seed=42, cache_dir=None, log=None, extracts=None):
     """Lokation laden (geokodieren + Overpass, gecacht) und die Welt erzeugen."""
     from . import fetch
     if cache_dir is None:
         raise ValueError("cache_dir fehlt (z. B. local/osm_cache)")
-    lat, lon, raw = fetch.load(location, cache_dir)
+    lat, lon, raw = fetch.load(location, cache_dir, extracts=extracts)
     return generate_osm_from_raw(raw, lat, lon, float(location.get("radius_m", 200)), seed, log,
                                  location.get("start_level"))
