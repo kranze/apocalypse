@@ -1,0 +1,932 @@
+{
+ "A": {
+  "n": 20,
+  "sec_per_img": 2.8,
+  "sec_max": 4.7,
+  "aspect_dev_median": 22.4,
+  "aspect_dev_gt15": 17,
+  "fringe_mean": 0.0038,
+  "fringe_warn": 0,
+  "touches_border": 0,
+  "transparent_median": 0.013,
+  "key_noise_median": 0.0,
+  "key_not_magenta": 0,
+  "per_object": {
+   "aquarium": {
+    "aspect": 1.6,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#FD0BBF"
+   },
+   "compact_car": {
+    "aspect": 25.4,
+    "fringe": 0.0,
+    "transp": 0.1868,
+    "border": false,
+    "key": "#C30992"
+   },
+   "diesel_generator": {
+    "aspect": 17.7,
+    "fringe": 0.0,
+    "transp": 0.0253,
+    "border": false,
+    "key": "#E609A3"
+   },
+   "dining_table": {
+    "aspect": 29.5,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#E709B9"
+   },
+   "electric_car_wallbox": {
+    "aspect": 47.2,
+    "fringe": 0.0,
+    "transp": 0.015,
+    "border": false,
+    "key": "#EB0AAC"
+   },
+   "electric_cooker": {
+    "aspect": 23.2,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#DD0BA7"
+   },
+   "football_goal": {
+    "aspect": 44.5,
+    "fringe": 0.0,
+    "transp": 0.0087,
+    "border": false,
+    "key": "#F90DCE"
+   },
+   "gaszentralheizungskessel": {
+    "aspect": 35.4,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#F00DC0"
+   },
+   "lawn_mower": {
+    "aspect": 17.4,
+    "fringe": 0.0,
+    "transp": 0.0237,
+    "border": false,
+    "key": "#ED0AC9"
+   },
+   "lpg_cylinder_large": {
+    "aspect": 49.8,
+    "fringe": 0.0769,
+    "transp": 0.0314,
+    "border": false,
+    "key": "#DA0EA4"
+   },
+   "metal_lathe": {
+    "aspect": 29.0,
+    "fringe": 0.0,
+    "transp": 0.0831,
+    "border": false,
+    "key": "#F509B7"
+   },
+   "office_chair": {
+    "aspect": 26.6,
+    "fringe": 0.0,
+    "transp": 0.2516,
+    "border": false,
+    "key": "#E813CA"
+   },
+   "piano": {
+    "aspect": 9.6,
+    "fringe": 0.0,
+    "transp": 0.01,
+    "border": false,
+    "key": "#DB01A9"
+   },
+   "rain_barrel": {
+    "aspect": 21.7,
+    "fringe": 0.0,
+    "transp": 0.0749,
+    "border": false,
+    "key": "#E90FC2"
+   },
+   "refrigerator": {
+    "aspect": 19.5,
+    "fringe": 0.0,
+    "transp": 0.0039,
+    "border": false,
+    "key": "#EF09C2"
+   },
+   "residential_pv_battery": {
+    "aspect": 16.3,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#D506A0"
+   },
+   "rooftop_photovoltaic_system": {
+    "aspect": 11.9,
+    "fringe": 0.0,
+    "transp": 0.0074,
+    "border": false,
+    "key": "#E10BC7"
+   },
+   "single_bed": {
+    "aspect": 15.8,
+    "fringe": 0.0,
+    "transp": 0.0193,
+    "border": false,
+    "key": "#F313EF"
+   },
+   "wardrobe": {
+    "aspect": 52.6,
+    "fringe": 0.0,
+    "transp": 0.0328,
+    "border": false,
+    "key": "#F50BCF"
+   },
+   "washing_machine": {
+    "aspect": 16.5,
+    "fringe": 0.0,
+    "transp": 0.0108,
+    "border": false,
+    "key": "#E108AA"
+   }
+  }
+ },
+ "A2": {
+  "n": 20,
+  "sec_per_img": 3.0,
+  "sec_max": 4.9,
+  "aspect_dev_median": 16.9,
+  "aspect_dev_gt15": 11,
+  "fringe_mean": 0.0002,
+  "fringe_warn": 0,
+  "touches_border": 0,
+  "transparent_median": 0.006,
+  "key_noise_median": 0.0,
+  "key_not_magenta": 0,
+  "per_object": {
+   "aquarium": {
+    "aspect": 3.1,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#DF0CB7"
+   },
+   "compact_car": {
+    "aspect": 18.0,
+    "fringe": 0.0,
+    "transp": 0.1576,
+    "border": false,
+    "key": "#B70C95"
+   },
+   "diesel_generator": {
+    "aspect": 12.3,
+    "fringe": 0.0,
+    "transp": 0.0035,
+    "border": false,
+    "key": "#CF0BA1"
+   },
+   "dining_table": {
+    "aspect": 33.9,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#CD0EA6"
+   },
+   "electric_car_wallbox": {
+    "aspect": 28.8,
+    "fringe": 0.0,
+    "transp": 0.0056,
+    "border": false,
+    "key": "#C50997"
+   },
+   "electric_cooker": {
+    "aspect": 18.0,
+    "fringe": 0.0,
+    "transp": 0.0016,
+    "border": false,
+    "key": "#BE0CA2"
+   },
+   "football_goal": {
+    "aspect": 46.8,
+    "fringe": 0.0,
+    "transp": 0.0028,
+    "border": false,
+    "key": "#DE0EC1"
+   },
+   "gaszentralheizungskessel": {
+    "aspect": 34.1,
+    "fringe": 0.0,
+    "transp": 0.0203,
+    "border": false,
+    "key": "#D510BF"
+   },
+   "lawn_mower": {
+    "aspect": 5.0,
+    "fringe": 0.0,
+    "transp": 0.0255,
+    "border": false,
+    "key": "#C80CC1"
+   },
+   "lpg_cylinder_large": {
+    "aspect": 49.1,
+    "fringe": 0.0,
+    "transp": 0.0244,
+    "border": false,
+    "key": "#B50C9F"
+   },
+   "metal_lathe": {
+    "aspect": 11.7,
+    "fringe": 0.0044,
+    "transp": 0.1109,
+    "border": false,
+    "key": "#E110D3"
+   },
+   "office_chair": {
+    "aspect": 12.9,
+    "fringe": 0.0,
+    "transp": 0.1701,
+    "border": false,
+    "key": "#C112B3"
+   },
+   "piano": {
+    "aspect": 7.4,
+    "fringe": 0.0,
+    "transp": 0.0064,
+    "border": false,
+    "key": "#BD039F"
+   },
+   "rain_barrel": {
+    "aspect": 10.9,
+    "fringe": 0.0,
+    "transp": 0.006,
+    "border": false,
+    "key": "#C90FBA"
+   },
+   "refrigerator": {
+    "aspect": 15.7,
+    "fringe": 0.0,
+    "transp": 0.0054,
+    "border": false,
+    "key": "#D30DBB"
+   },
+   "residential_pv_battery": {
+    "aspect": 11.0,
+    "fringe": 0.0,
+    "transp": 0.0222,
+    "border": false,
+    "key": "#BC078C"
+   },
+   "rooftop_photovoltaic_system": {
+    "aspect": 6.8,
+    "fringe": 0.0,
+    "transp": 0.0001,
+    "border": false,
+    "key": "#C30CAA"
+   },
+   "single_bed": {
+    "aspect": 21.1,
+    "fringe": 0.0,
+    "transp": 0.0222,
+    "border": false,
+    "key": "#E114E2"
+   },
+   "wardrobe": {
+    "aspect": 27.5,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#D90EDC"
+   },
+   "washing_machine": {
+    "aspect": 18.8,
+    "fringe": 0.0,
+    "transp": 0.0008,
+    "border": false,
+    "key": "#B60A9D"
+   }
+  }
+ },
+ "B": {
+  "n": 20,
+  "sec_per_img": 3.9,
+  "sec_max": 6.0,
+  "aspect_dev_median": 25.6,
+  "aspect_dev_gt15": 15,
+  "fringe_mean": 0.0028,
+  "fringe_warn": 0,
+  "touches_border": 0,
+  "transparent_median": 0.012,
+  "key_noise_median": 0.0,
+  "key_not_magenta": 0,
+  "per_object": {
+   "aquarium": {
+    "aspect": 27.6,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#EB0DA8"
+   },
+   "compact_car": {
+    "aspect": 18.7,
+    "fringe": 0.0,
+    "transp": 0.1275,
+    "border": false,
+    "key": "#BE0F83"
+   },
+   "diesel_generator": {
+    "aspect": 43.8,
+    "fringe": 0.0,
+    "transp": 0.0161,
+    "border": false,
+    "key": "#CB0F99"
+   },
+   "dining_table": {
+    "aspect": 40.8,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#D30AA0"
+   },
+   "electric_car_wallbox": {
+    "aspect": 42.5,
+    "fringe": 0.0,
+    "transp": 0.0038,
+    "border": false,
+    "key": "#CF1299"
+   },
+   "electric_cooker": {
+    "aspect": 9.3,
+    "fringe": 0.0,
+    "transp": 0.005,
+    "border": false,
+    "key": "#A7167E"
+   },
+   "football_goal": {
+    "aspect": 24.8,
+    "fringe": 0.0,
+    "transp": 0.0083,
+    "border": false,
+    "key": "#E10CA3"
+   },
+   "gaszentralheizungskessel": {
+    "aspect": 36.9,
+    "fringe": 0.0,
+    "transp": 0.019,
+    "border": false,
+    "key": "#D412A9"
+   },
+   "lawn_mower": {
+    "aspect": 6.4,
+    "fringe": 0.0085,
+    "transp": 0.0283,
+    "border": false,
+    "key": "#D509AB"
+   },
+   "lpg_cylinder_large": {
+    "aspect": 41.4,
+    "fringe": 0.0164,
+    "transp": 0.0234,
+    "border": false,
+    "key": "#A51A7E"
+   },
+   "metal_lathe": {
+    "aspect": 54.4,
+    "fringe": 0.0,
+    "transp": 0.0202,
+    "border": false,
+    "key": "#CB099C"
+   },
+   "office_chair": {
+    "aspect": 27.7,
+    "fringe": 0.0,
+    "transp": 0.0442,
+    "border": false,
+    "key": "#AF1E89"
+   },
+   "piano": {
+    "aspect": 17.9,
+    "fringe": 0.0016,
+    "transp": 0.0204,
+    "border": false,
+    "key": "#CB069F"
+   },
+   "rain_barrel": {
+    "aspect": 7.3,
+    "fringe": 0.0,
+    "transp": 0.0251,
+    "border": false,
+    "key": "#B11B8A"
+   },
+   "refrigerator": {
+    "aspect": 7.0,
+    "fringe": 0.0,
+    "transp": 0.0023,
+    "border": false,
+    "key": "#DC0FA5"
+   },
+   "residential_pv_battery": {
+    "aspect": 20.3,
+    "fringe": 0.0278,
+    "transp": 0.0072,
+    "border": false,
+    "key": "#B91182"
+   },
+   "rooftop_photovoltaic_system": {
+    "aspect": 35.7,
+    "fringe": 0.0,
+    "transp": 0.0059,
+    "border": false,
+    "key": "#D30B9E"
+   },
+   "single_bed": {
+    "aspect": 4.9,
+    "fringe": 0.0014,
+    "transp": 0.0318,
+    "border": false,
+    "key": "#D90DBB"
+   },
+   "wardrobe": {
+    "aspect": 26.5,
+    "fringe": 0.0,
+    "transp": 0.0074,
+    "border": false,
+    "key": "#D10CB3"
+   },
+   "washing_machine": {
+    "aspect": 17.4,
+    "fringe": 0.0,
+    "transp": 0.0006,
+    "border": false,
+    "key": "#A31679"
+   }
+  }
+ },
+ "C": {
+  "n": 20,
+  "sec_per_img": 5.2,
+  "sec_max": 247.2,
+  "aspect_dev_median": 0.8,
+  "aspect_dev_gt15": 0,
+  "fringe_mean": 0.0,
+  "fringe_warn": 0,
+  "touches_border": 0,
+  "transparent_median": 0.001,
+  "key_noise_median": 0.0,
+  "key_not_magenta": 0,
+  "per_object": {
+   "aquarium": {
+    "aspect": 1.1,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#F711EB"
+   },
+   "compact_car": {
+    "aspect": 10.7,
+    "fringe": 0.0,
+    "transp": 0.0792,
+    "border": false,
+    "key": "#E210D9"
+   },
+   "diesel_generator": {
+    "aspect": 3.6,
+    "fringe": 0.0,
+    "transp": 0.0113,
+    "border": false,
+    "key": "#E713DD"
+   },
+   "dining_table": {
+    "aspect": 0.4,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#F313ED"
+   },
+   "electric_car_wallbox": {
+    "aspect": 0.6,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#E217DE"
+   },
+   "electric_cooker": {
+    "aspect": 2.1,
+    "fringe": 0.0,
+    "transp": 0.0003,
+    "border": false,
+    "key": "#EF0EE3"
+   },
+   "football_goal": {
+    "aspect": 0.6,
+    "fringe": 0.0,
+    "transp": 0.0047,
+    "border": false,
+    "key": "#F312EF"
+   },
+   "gaszentralheizungskessel": {
+    "aspect": 12.3,
+    "fringe": 0.0,
+    "transp": 0.0051,
+    "border": false,
+    "key": "#FB18F7"
+   },
+   "lawn_mower": {
+    "aspect": 1.3,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#EF10F5"
+   },
+   "lpg_cylinder_large": {
+    "aspect": 0.8,
+    "fringe": 0.0,
+    "transp": 0.1452,
+    "border": false,
+    "key": "#E910F1"
+   },
+   "metal_lathe": {
+    "aspect": 9.1,
+    "fringe": 0.0,
+    "transp": 0.0817,
+    "border": false,
+    "key": "#FA17F7"
+   },
+   "office_chair": {
+    "aspect": 0.5,
+    "fringe": 0.0,
+    "transp": 0.1636,
+    "border": false,
+    "key": "#E40FF1"
+   },
+   "piano": {
+    "aspect": 0.5,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#EF11F4"
+   },
+   "rain_barrel": {
+    "aspect": 0.8,
+    "fringe": 0.0,
+    "transp": 0.1681,
+    "border": false,
+    "key": "#E60EF6"
+   },
+   "refrigerator": {
+    "aspect": 0.1,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#F90EF9"
+   },
+   "residential_pv_battery": {
+    "aspect": 0.3,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#CD0FAB"
+   },
+   "rooftop_photovoltaic_system": {
+    "aspect": 1.8,
+    "fringe": 0.0,
+    "transp": 0.001,
+    "border": false,
+    "key": "#E90CF3"
+   },
+   "single_bed": {
+    "aspect": 0.5,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#F314FF"
+   },
+   "wardrobe": {
+    "aspect": 0.3,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#F510FF"
+   },
+   "washing_machine": {
+    "aspect": 4.1,
+    "fringe": 0.0,
+    "transp": 0.0039,
+    "border": false,
+    "key": "#F10CF1"
+   }
+  }
+ },
+ "D": {
+  "n": 20,
+  "sec_per_img": 2.5,
+  "sec_max": 4.5,
+  "aspect_dev_median": 26.0,
+  "aspect_dev_gt15": 15,
+  "fringe_mean": 0.0,
+  "fringe_warn": 0,
+  "touches_border": 0,
+  "transparent_median": 0.014,
+  "key_noise_median": 0.0,
+  "key_not_magenta": 0,
+  "per_object": {
+   "aquarium": {
+    "aspect": 0.9,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#FF16F3"
+   },
+   "compact_car": {
+    "aspect": 14.6,
+    "fringe": 0.0,
+    "transp": 0.1272,
+    "border": false,
+    "key": "#C70ABB"
+   },
+   "diesel_generator": {
+    "aspect": 45.3,
+    "fringe": 0.0,
+    "transp": 0.0356,
+    "border": false,
+    "key": "#E60DCB"
+   },
+   "dining_table": {
+    "aspect": 30.0,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#E910DF"
+   },
+   "electric_car_wallbox": {
+    "aspect": 48.3,
+    "fringe": 0.0,
+    "transp": 0.02,
+    "border": false,
+    "key": "#E30DCF"
+   },
+   "electric_cooker": {
+    "aspect": 24.4,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#DB12E5"
+   },
+   "football_goal": {
+    "aspect": 49.9,
+    "fringe": 0.0,
+    "transp": 0.0042,
+    "border": false,
+    "key": "#EE18F5"
+   },
+   "gaszentralheizungskessel": {
+    "aspect": 37.9,
+    "fringe": 0.0,
+    "transp": 0.0044,
+    "border": false,
+    "key": "#F817F8"
+   },
+   "lawn_mower": {
+    "aspect": 5.1,
+    "fringe": 0.0,
+    "transp": 0.0464,
+    "border": false,
+    "key": "#E513FB"
+   },
+   "lpg_cylinder_large": {
+    "aspect": 0.6,
+    "fringe": 0.0,
+    "transp": 0.1446,
+    "border": false,
+    "key": "#D214E2"
+   },
+   "metal_lathe": {
+    "aspect": 20.5,
+    "fringe": 0.0,
+    "transp": 0.1056,
+    "border": false,
+    "key": "#F71AF4"
+   },
+   "office_chair": {
+    "aspect": 27.4,
+    "fringe": 0.0,
+    "transp": 0.2818,
+    "border": false,
+    "key": "#DE16EC"
+   },
+   "piano": {
+    "aspect": 24.7,
+    "fringe": 0.0,
+    "transp": 0.01,
+    "border": false,
+    "key": "#F115F3"
+   },
+   "rain_barrel": {
+    "aspect": 1.3,
+    "fringe": 0.0,
+    "transp": 0.1695,
+    "border": false,
+    "key": "#D317F1"
+   },
+   "refrigerator": {
+    "aspect": 23.4,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#F715F6"
+   },
+   "residential_pv_battery": {
+    "aspect": 42.5,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#D707C1"
+   },
+   "rooftop_photovoltaic_system": {
+    "aspect": 35.0,
+    "fringe": 0.0,
+    "transp": 0.0174,
+    "border": false,
+    "key": "#DF18F9"
+   },
+   "single_bed": {
+    "aspect": 27.9,
+    "fringe": 0.0,
+    "transp": 0.0539,
+    "border": false,
+    "key": "#F117FF"
+   },
+   "wardrobe": {
+    "aspect": 42.9,
+    "fringe": 0.0,
+    "transp": 0.0013,
+    "border": false,
+    "key": "#EB12F9"
+   },
+   "washing_machine": {
+    "aspect": 22.6,
+    "fringe": 0.0,
+    "transp": 0.0006,
+    "border": false,
+    "key": "#D70EDD"
+   }
+  }
+ },
+ "E": {
+  "n": 20,
+  "sec_per_img": 2.5,
+  "sec_max": 3.7,
+  "aspect_dev_median": 24.9,
+  "aspect_dev_gt15": 15,
+  "fringe_mean": 0.0,
+  "fringe_warn": 0,
+  "touches_border": 0,
+  "transparent_median": 0.009,
+  "key_noise_median": 0.0,
+  "key_not_magenta": 20,
+  "per_object": {
+   "aquarium": {
+    "aspect": 12.8,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#19FA03"
+   },
+   "compact_car": {
+    "aspect": 25.2,
+    "fringe": 0.0,
+    "transp": 0.18,
+    "border": false,
+    "key": "#0EEA0D"
+   },
+   "diesel_generator": {
+    "aspect": 46.3,
+    "fringe": 0.0,
+    "transp": 0.008,
+    "border": false,
+    "key": "#18F30B"
+   },
+   "dining_table": {
+    "aspect": 26.8,
+    "fringe": 0.0,
+    "transp": 0.0046,
+    "border": false,
+    "key": "#08EF09"
+   },
+   "electric_car_wallbox": {
+    "aspect": 46.0,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#11F110"
+   },
+   "electric_cooker": {
+    "aspect": 24.5,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#11ED0E"
+   },
+   "football_goal": {
+    "aspect": 57.2,
+    "fringe": 0.0,
+    "transp": 0.003,
+    "border": false,
+    "key": "#1CFB0B"
+   },
+   "gaszentralheizungskessel": {
+    "aspect": 32.6,
+    "fringe": 0.0,
+    "transp": 0.0154,
+    "border": false,
+    "key": "#0EF90E"
+   },
+   "lawn_mower": {
+    "aspect": 0.3,
+    "fringe": 0.0,
+    "transp": 0.0753,
+    "border": false,
+    "key": "#01F30D"
+   },
+   "lpg_cylinder_large": {
+    "aspect": 1.3,
+    "fringe": 0.0,
+    "transp": 0.1451,
+    "border": false,
+    "key": "#0CE90A"
+   },
+   "metal_lathe": {
+    "aspect": 23.1,
+    "fringe": 0.0,
+    "transp": 0.0992,
+    "border": false,
+    "key": "#12F30D"
+   },
+   "office_chair": {
+    "aspect": 27.8,
+    "fringe": 0.0,
+    "transp": 0.2087,
+    "border": false,
+    "key": "#0DEA0D"
+   },
+   "piano": {
+    "aspect": 1.8,
+    "fringe": 0.0,
+    "transp": 0.0077,
+    "border": false,
+    "key": "#0AF30A"
+   },
+   "rain_barrel": {
+    "aspect": 1.3,
+    "fringe": 0.0,
+    "transp": 0.1714,
+    "border": false,
+    "key": "#0CEB0E"
+   },
+   "refrigerator": {
+    "aspect": 23.0,
+    "fringe": 0.0,
+    "transp": 0.0,
+    "border": false,
+    "key": "#0BF10D"
+   },
+   "residential_pv_battery": {
+    "aspect": 24.5,
+    "fringe": 0.0,
+    "transp": 0.0075,
+    "border": false,
+    "key": "#11EF09"
+   },
+   "rooftop_photovoltaic_system": {
+    "aspect": 28.6,
+    "fringe": 0.0,
+    "transp": 0.0101,
+    "border": false,
+    "key": "#0FF314"
+   },
+   "single_bed": {
+    "aspect": 39.9,
+    "fringe": 0.0,
+    "transp": 0.0532,
+    "border": false,
+    "key": "#02FA11"
+   },
+   "wardrobe": {
+    "aspect": 33.7,
+    "fringe": 0.0,
+    "transp": 0.0115,
+    "border": false,
+    "key": "#06F312"
+   },
+   "washing_machine": {
+    "aspect": 21.3,
+    "fringe": 0.0,
+    "transp": 0.0004,
+    "border": false,
+    "key": "#0CE90D"
+   }
+  }
+ }
+}

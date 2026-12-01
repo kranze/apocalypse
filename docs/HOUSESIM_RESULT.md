@@ -296,3 +296,26 @@ Gegenstände geprüft. Schalter „nur alt“ (`HOUSESIM_LEGACY_ONLY=1`, `Sim(le
 `--legacy-only`): Tests und Bots (`runner.run`) laufen damit unverändert, die Bot-Tabelle oben
 bleibt gültig; `--catalog` schaltet die DB für Bots zu (nicht ausgewertet). Details: ACTION_FRAMEWORK
 „Objekt-Datenbank im Sim-Kern (#74)“. Tests: `tests/test_catalog_proto.py`.
+
+## Nachtrag: Haiku-Testspieler (Issue #79)
+
+Ein automatischer Testspieler (`claude-haiku-5-5`, Helfer `app/llm/player.py`) spielt über dieselben
+Wege wie der Client: Freitext (`/api/act`), angebotene Optionen (`/api/interact/*`), Handy (`/api/phone*`).
+Haiku schlägt nur vor; Übersetzer und Sim-Kern führen aus (Eisernes Prinzip). Zweck: Fehler, Kennzahlen,
+Balance – nicht der menschliche Spaß-Test.
+
+    python -m proto.housesim.llm_player --inproc --seed 42 --style neugierig --max-days 1 \
+        --narrate template --backend claude --max-cost 0.30
+    python -m proto.housesim.llm_player --url http://127.0.0.1:8163 --style sammler   # gegen Server
+    python -m proto.housesim.llm_player_report            # Tabelle aus runs/llm_player/*.json
+
+- Zug: Zustand + Handy-Kurzstatus + Optionen der klickbaren Objekte (nur verfügbare, max. 40) + letzte Erzählung
+  und eigene Kurzhistorie -> Prompt; Antwort per Tool `play_turn` mit genau einer von `option_id` | `freetext` |
+  `phone{app,action,params}` plus `reason` (nur Log). Stile: `vorsichtig|neugierig|sozial|sammler|chaotisch`.
+- Limits: `--max-days` (7), `--max-turns`, `--max-cost` (1,00 USD; Spieler + Übersetzer/Erzähler, Abbruch wenn die
+  nächste Runde das Limit überschreiten würde), Tod. Preise konfigurierbar (Haiku 1/5, Sonnet 3/15 USD je Mio. Token).
+  Bei `--url` ist nur der Spieler-Anteil der Kosten sichtbar.
+- Ergebnis: `runs/llm_player/<zeit>_<seed>_<stil>.json` (gitignored) plus das normale Diagnose-Log.
+  Abgelehnter Freitext = Ablehnung des Sim-Kerns, Rückfrage oder verworfener Vorschlag laut Log.
+- Smoke (Seed 42, neugierig, template, Übersetzer claude): 48 Züge bis 08:05 Spielzeit, 0,29 USD, Kostenlimit
+  erreicht; Haiku nutzte fast nur Optionen (kein Freitext), keine Fehler.
