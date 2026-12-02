@@ -5,7 +5,7 @@ Rueckgabe von ``parse``: Dict mit ``buildings`` (Polygone + Tags), ``roads``, ``
 Mittelpunkt (lat0, lon0)."""
 from __future__ import annotations
 
-from . import geo, water as WATER
+from . import geo, pv as PV, water as WATER
 
 AREA_KEYS = ("landuse", "leisure", "natural", "amenity")
 
@@ -24,7 +24,7 @@ def _is_closed(geom):
 
 def parse(raw, lat0, lon0):
     out = {"buildings": [], "roads": [], "areas": [], "barriers": [], "trees": [],
-           "tree_rows": [], "pois": [], "entrances": [], "water": [], "stats": {"holes_ignored": 0, "open_buildings": 0}}
+           "tree_rows": [], "pois": [], "entrances": [], "water": [], "pv": [], "stats": {"holes_ignored": 0, "open_buildings": 0}}
     for e in raw.get("elements", []):
         t = e.get("tags", {}) or {}
         typ = e["type"]
@@ -34,6 +34,8 @@ def parse(raw, lat0, lon0):
                 out["entrances"].append({"pt": p, "tags": t, "id": e["id"]})
             if WATER.classify_point(t):
                 out["water"].append({"kind": "pt", "pt": p, "tags": t, "id": e["id"], "osm": "n"})
+            if PV.is_solar(t) and "building" not in t:
+                out["pv"].append({"kind": "pt", "pt": p, "tags": t, "id": e["id"], "osm": "n"})
             if t.get("natural") == "tree":
                 out["trees"].append(p)
             elif any(k in t for k in ("shop", "amenity", "craft", "office", "barrier")):
@@ -55,6 +57,9 @@ def parse(raw, lat0, lon0):
             elif closed and len(pts) >= 3 and WATER.classify_point(t):
                 out["water"].append({"kind": "pt", "pt": geo.centroid(pts), "tags": t,
                                      "id": e["id"], "osm": "w"})
+            if closed and len(pts) >= 3 and PV.is_solar(t) and "building" not in t:
+                out["pv"].append({"kind": "area", "poly": pts, "tags": t, "id": e["id"],
+                                  "osm": "w"})
             if "building" in t and t["building"] != "no":
                 if closed and len(pts) >= 3:
                     out["buildings"].append({"id": e["id"], "kind": "way", "poly": pts, "tags": t})

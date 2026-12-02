@@ -462,6 +462,42 @@ Nur-Lese-Verbindung (kein Konflikt mit dem Generator). Es gehen nur Typ-Vokabula
   Zellen angelegt), dist_m, poi_types}`; unbekannt: 404. Anlegen weiterhin über `POST /api/cells/materialize {"building": bid}`.
 - `dist_m` = Luftlinie in Metern von der Figur, ohne Sitzung von der Mitte der Startzelle.
 
+## Photovoltaik (#84)
+Eisernes Prinzip: nur der Sim-Kern (`proto/housesim/pv.py`) rechnet und ändert Zustand; Geometrie kommt aus dem Export.
+
+**Export** (`pv` im Zell-Export, nur OSM-Quelle; Kacheln des Rasters, Längen in Kacheln; Extrakt-Cache `EXTRACT_VERSION` 3):
+```json
+{"pv": {"roofs":  [{"osm": "w123", "building": 7, "kwp": 9.9, "source": "osm|est|sim", "tilt": 32.0, "az": 180.0, "year": null,
+                    "arrays": [{"x": 424.0, "y": 424.0, "ang": 0.0, "w": 44.0, "h": 11.5, "cols": 11, "rows": 2}]}],
+        "fields": [{"id": "w9201", "kwp": 1500.0, "tilt": 25.0, "az": 180.0, "arrays": [...]}]}}
+```
+- `array`: gedrehtes Rechteck um (`x`,`y`) (Mitte), Drehung `ang` Grad (lokale u-Achse), Maße `w`,`h`, Modulraster `cols`×`rows`.
+- OSM: `generator:source=solar` (+ `power=generator`, Knoten oder Fläche), `power=plant`+`plant:source=solar`; Dachanlage bei
+  `generator:place=roof` oder Lage im Gebäudeumriss, sonst Fläche ≥ 150 m² = Freifläche (Ost-West-Tische, je Zelle der Anteil,
+  dessen Reihenmitte in der Zelle liegt; `kwp` je Zelle anteilig). Leistung aus `generator:output:electricity`, sonst aus der
+  Modulfläche geschätzt (`source` `est`); ohne OSM-Anlage entstehen deterministisch ein paar Dachanlagen (`sim`, nach Gebäudetyp).
+  Ausrichtung: Satteldach nach der Südseite (`roof:direction`/`roof:orientation`/`roof:angle` werden beachtet), Flachdach aufgeständert nach Süden.
+- Alte gespeicherte Zellen ohne `pv` bleiben gültig (keine Anlagen).
+
+**State** `pv`: `{"here": null | {kwp, w, w_possible, battery_kwh, battery_pct, island, island_inverter, switch, grid, powered, source, tilt, az, snow_cover},
+"fields": [{id, kwp, w}]}` — `here`: Anlage des Gebäudes der Figur (Starthaus über die Heimat-Knoten), `w` = aktuelle Leistung (0 bei
+Netzausfall ohne Inselbetrieb), `w_possible` = was die Sonne liefern würde, `grid` = öffentliches Netz da, `powered` = Gebäude hat Strom.
+`fields`: Freiflächen der aktuellen Zelle (höchstens 8). `status.power`/`building.elevator_power` folgen `sim.power_ok()`
+(Netz **oder** Inselbetrieb der Anlage am Ort).
+- Ertrag: `kWp · G/1000 · 0,8 · pv_factor(Bewölkung) · (1 − Schnee)`, `G` = Klarhimmel-Einstrahlung auf die Modulebene aus Sonnenhöhe/-azimut
+  und Neigung/Ausrichtung (Nacht 0); Schnee deckt ab 2 cm alles zu.
+- Speicher (nach Gebäudetyp/Alter/Größe wahrscheinlich), Akku wird aus Überschuss geladen und deckt nachts die Hauslast (450 W).
+  Nach Netzausfall schaltet ein normaler Wechselrichter ab (kein Strom im Haus). **Inselbetrieb** (`island`): inselfähiger Wechselrichter
+  (selten) oder Speicher + Umschalter (`switch`); dann Strom, solange PV ≥ 150 W oder der Akku Reserve hat.
+- `POST /api/pv/install {"kind": "island_inverter" | "transfer_switch"}` → `{ok, text, pv, state}`: rüstet die Anlage am Ort nach; verbraucht
+  `solar_inverter` bzw. `transfer_switch` + ein Kabel (`inverter_cable` …), braucht Schraubenzieher oder Zange, kostet 120/60 min.
+  Die Teile liegen selten in Baumarkt-/Elektrohandel-Regalen (`hardware_shelf`, `electronics_shelf`).
+- `GET /api/objects`: Zielart `pv` (`ref.id` `pv:<Schlüssel>`, `state` z. B. „1,8 kW, Akku 60 %, Inselbetrieb möglich“, `pv` = wie `state.pv.here`);
+  nur zur Anzeige (keine Optionen, Umbau über `/api/pv/install`).
+- Spielstand: Akku, Zeitstempel und Umbauten stecken in `Sim.pv_state` (#91, kein neues Format).
+- Client (`client/src/pv.ts`): dunkelblaue Modulraster mit Rahmen und Fugen auf den Dächern (blenden mit dem Dach aus, wenn man drin ist) und Modulreihen
+  der Freiflächen; Schnee (`ground.snow_cm`) deckt weiß ab, dezenter Glanz nach Sonnenstand; nur bei Änderung neu gezeichnet, außerhalb des Bilds/in der Übersicht ausgeblendet.
+
 ## Wasserquellen (#85)
 Detail-Export (Zelle bzw. OSM-Ausschnitt) enthält `water_sources: [{id, type, x, y, props}]` (Kacheln des Rasters; nur Typ-Vokabular, nie Namen).
 `type`: Entnahme `well spring drinking_water fountain hydrant stream river pond lake`, Infrastruktur `water_tower pumping_station reservoir_covered`.

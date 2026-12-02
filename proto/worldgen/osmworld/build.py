@@ -24,6 +24,7 @@ from .. import nav
 from ..data import TILE_M
 from . import classify, geo, layouts, parse, poiassign
 from . import vehicles as VEH
+from . import pv as PV
 from . import water as WATER
 
 SIZE = g.SIZE
@@ -770,6 +771,10 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
             if k in w:
                 w[k] = (w[k][0] - ox, w[k][1] - oy) if k == "pt" else \
                     [(x - ox, y - oy) for x, y in w[k]]
+    for w in P["pv"]:                       # Photovoltaik (#84)
+        for k in ("pt", "poly"):
+            if k in w:
+                w[k] = (w[k][0] - ox, w[k][1] - oy) if k == "pt" else                     [(x - ox, y - oy) for x, y in w[k]]
     for p in P["pois"]:
         p["pt"] = (p["pt"][0] - ox, p["pt"][1] - oy)
     foreign = [[(x - ox, y - oy) for x, y in poly] for poly in foreign]
@@ -1078,6 +1083,14 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
     data = g.export(world)
     data["source"] = "osm"
     data["water_sources"] = wsrc
+    bid_of = {b["osm"]: b["id"] for b in world.buildings if "osm" in b}
+    if cellmode:
+        hpoly = [_tile(x, y) for x, y in hexl]
+        in_cell = lambda tx, ty: geo.point_in_poly(tx, ty, hpoly)  # noqa: E731
+    else:
+        in_cell = lambda tx, ty: 0 <= tx < SIZE and 0 <= ty < SIZE  # noqa: E731
+    data["pv"] = PV.collect(
+        P["pv"], infos, lambda inf: bid_of.get(inf.get("osm_key")), _tile, in_cell, f"{seed}")
     data["legend"]["ground"] = list(g.GROUND) + ["roof"] + (["void"] if cellmode else [])
     data["osm_stats"] = {k: int(v) for k, v in sorted(stats.items())}
     return data

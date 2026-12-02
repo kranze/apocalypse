@@ -85,7 +85,7 @@ def _tags(t):
 def _poi_kind(t):
     if "entrance" in t:
         return "entrance"
-    if "power" in t:
+    if "power" in t or t.get("generator:source") == "solar":
         return "power"
     if (t.get("man_made") or "").startswith("water") or t.get("natural") == "spring" \
             or t.get("amenity") in ("drinking_water", "water_point", "fountain")             or t.get("emergency") == "fire_hydrant" \
@@ -201,6 +201,12 @@ class OverviewDB:
                 else:
                     cat = next(((c, k) for c, k in AREA_CATS if c in t or (
                         c == "water" and t.get("natural") == "water")), None)
+                    if _closed(geom) and (t.get("generator:source") == "solar"
+                                          or t.get("plant:source") == "solar"):
+                        cen = _centroid_ll(pts[:-1], lat0)        # Solarflaeche: Umriss fuer Modulreihen (#84)
+                        if inside(*cen):
+                            arows.append((eid, "power", "solar", 1, *cen, *_cells(*cen),
+                                          _tags(t), _enc(pts)))
                     if _poi_kind(t) and _closed(geom):
                         cen = _centroid_ll(pts[:-1], lat0)
                         if inside(*cen):

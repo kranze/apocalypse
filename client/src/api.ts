@@ -84,6 +84,11 @@ export interface State {
   };
   light?: { outdoor: number; here: number; dark: boolean };
   ground?: { snow_cm: number; wet: number; walk_factor: number; swe_mm?: number };
+  /** Photovoltaik (#84): Anlage am Ort (null ohne) und Freiflaechen der aktuellen Zelle. */
+  pv?: {
+    here: { kwp: number; w: number; w_possible: number; battery_kwh: number; battery_pct: number | null; island: boolean; island_inverter: boolean; switch: boolean; grid: boolean; powered: boolean; source: string; tilt: number; az: number; snow_cover: number } | null;
+    fields: { id: string; kwp: number; w: number }[];
+  };
 }
 export interface GameEvent {
   kind: 'discovery' | 'pet' | 'smell' | 'status' | 'travel' | 'info' | string;

@@ -26,7 +26,7 @@ from pathlib import Path
 
 from ..osmworld import fetch as ofetch
 
-EXTRACT_VERSION = 2          # 2: Wasserquellen (Hydranten, Quellen, Wasserbauwerke) im Detailprofil (#85)
+EXTRACT_VERSION = 3          # 2: Wasserquellen im Detailprofil (#85); 3: Solaranlagen (#84)
 PAD_M = 1500.0
 
 _POWER_SKIP = {"pole", "tower", "portal", "insulator", "terminal"}
@@ -42,7 +42,7 @@ def _node_overview(t):
     return ("shop" in t or "amenity" in t or "craft" in t or "office" in t or "entrance" in t
             or ("power" in t and t["power"] not in _POWER_SKIP)
             or t.get("man_made") in _MM_OVERVIEW or t.get("natural") == "spring"
-            or t.get("emergency") == "fire_hydrant")
+            or t.get("emergency") == "fire_hydrant" or t.get("generator:source") == "solar")
 
 
 def _way_overview(t):
@@ -52,19 +52,23 @@ def _way_overview(t):
     hw = t.get("highway")
     if hw and hw not in ("proposed", "construction", "raceway"):
         return True
-    return t.get("natural") in _NAT_OVERVIEW or t.get("power") in _PW_OVERVIEW
+    return t.get("natural") in _NAT_OVERVIEW or t.get("power") in _PW_OVERVIEW         or t.get("generator:source") == "solar"
+
+
+def _solar(t):
+    return t.get("generator:source") == "solar" or t.get("plant:source") == "solar"         or (t.get("power") in ("generator", "plant") and t.get("generator:method") == "photovoltaic")
 
 
 def _node_detail(t):
     return t.get("natural") == "tree" or "shop" in t or "amenity" in t or "barrier" in t \
         or "entrance" in t or t.get("man_made") in _MM_WATER or t.get("natural") == "spring" \
-        or t.get("emergency") == "fire_hydrant"
+        or t.get("emergency") == "fire_hydrant" or _solar(t)
 
 
 def _way_detail(t):
     return ("building" in t or "highway" in t or "landuse" in t or "natural" in t
             or "leisure" in t or t.get("amenity") == "parking" or "barrier" in t
-            or "railway" in t or "waterway" in t or t.get("man_made") in _MM_WATER)
+            or "railway" in t or "waterway" in t or t.get("man_made") in _MM_WATER or _solar(t))
 
 
 PROFILES = {"overview": (_node_overview, _way_overview),

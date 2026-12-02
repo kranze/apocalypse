@@ -249,6 +249,8 @@ class World:
             new.append(nid)
             from . import buildings as BL
             BL.add_cell_buildings(self, c, ex, gr)
+            from . import pv as PV                          # Solaranlagen der Zelle (#84)
+            PV.register(self, c, ex)
         return new
 
     def container_name(self, cid):
