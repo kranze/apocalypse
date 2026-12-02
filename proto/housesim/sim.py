@@ -585,7 +585,8 @@ class Sim:
         for nid, lst in self.floors.items():
             clean(lst, nid)
         for cid, lst in self.contents.items():
-            clean(lst, self.world.containers[cid].node)
+            c = self.world.containers.get(cid)
+            clean(lst, c.node if c is not None else None)
 
     # ------------------------------------------------------------------ Zeit/Biologie
     def _perf(self):
