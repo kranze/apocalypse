@@ -373,6 +373,13 @@ def _plan(s, key, params):
         answer = params.get("answer") or "nachricht"
         if answer not in SURV.ANSWERS:
             raise PhoneError(f"Unbekannte Antwortart {answer!r}")
+        if answer == "nachricht" and not rid and sid in CON.known_ids(s.sim):
+            # Antwort auf den Beitrag eines bekannten Kontakts = dessen Gespraech (#110): gleicher
+            # Sim-Kern-Pfad wie contacts.talk (Kanal Messenger); keine zweite, getrennte Welt.
+            args = {"kanal": "messenger", "ziel": sid, "angebot": "none", "richtung": "open"}
+            if str(params.get("text") or "").strip():
+                args["nachricht"] = _message(params, _text(params), ["regional"])
+            return "Kontakt aufnehmen", [_step(s, "contact_talk", args)], False
         args = {"ziel": sid, "antwort": answer}
         if str(params.get("text") or "").strip() or answer == "nachricht":
             args["nachricht"] = _message(params, _text(params), ["regional"])

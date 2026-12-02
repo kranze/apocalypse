@@ -22,6 +22,7 @@ import random
 from app.sim import constants as C
 from app.sim import decay_world
 
+from . import sources as SRC
 from . import survivors as SURV
 
 DAY = float(C.MINUTES_PER_DAY)
@@ -161,6 +162,10 @@ def profile(sim, sid):
     needs = needs + [pool[r.randrange(len(pool))] for _ in range(1 if needs else 2)]
     needs = list(dict.fromkeys(needs))
     food_days = round(2 + r.random() * (30 if kind == "rural" else 12), 1)
+    if "nahrung" in needs:                       # Vorraete passen zu den Beduerfnissen (#110)
+        food_days = min(food_days, 4.5)
+    if stats["water"] > 0.6 and "wasser" in needs:
+        needs.remove("wasser")
     return {"id": sid, "name": s["name"], "km": s["km"], "richtung": s["richtung"],
             "ortname": s["ortname"], "beruf": s["beruf"], "age": s["age"], "arch": s["arch"],
             "site": {"kind": kind, "stats": stats, "score": site_score(stats)},
@@ -170,6 +175,23 @@ def profile(sim, sid):
             "resp": s["resp"], "vehicle": r.random() < (0.75 if kind == "rural" else 0.5),
             "cb": r.random() < (0.45 if kind == "rural" else 0.2),
             "ham": r.random() < 0.12, "terrain": round(r.random(), 2)}
+
+
+WATER_LABEL = {"brunnen": "Brunnen", "leitung/regen": "Leitung und Regenwasser"}
+
+
+def water_label(w):
+    return WATER_LABEL.get(w, w)
+
+
+def clock_text(t):
+    """Spielzeit -> "Tag 3, 14:30" (Anzeige, gleiche Zaehlung wie das Tagebuch: Tag 1 = Start)."""
+    m = int(t + SRC.START_MIN)
+    return f"Tag {m // int(DAY) + 1}, {m % int(DAY) // 60:02d}:{m % 60:02d}"
+
+
+def travel_text(h):
+    return f"{int(round(h * 60))} Minuten" if h < 1.5 else f"{h:.1f} Stunden".replace(".", ",")
 
 
 def _supplies_label(days):
@@ -437,8 +459,10 @@ def assess(sim, sid, t, direction=None):
     return out
 
 
-def _conditions(sim, p, v):
-    c = [{"kind": "deadline", "text": "Wer zu spät kommt, findet niemanden mehr."}]
+def _conditions(sim, p, v, deadline=None):
+    c = [{"kind": "deadline",
+          "text": (f"Wer bis {clock_text(deadline)} nicht da ist, wird nicht mehr angetroffen."
+                   if deadline is not None else "Wer zu spät kommt, findet niemanden mehr.")}]
     if "wasser" in p["needs"]:
         c.append({"kind": "water", "text": "Sorge für sauberes Wasser."})
     if "sicherheit" in p["needs"]:
@@ -514,7 +538,9 @@ def _agree(sim, p, t, v):
     t["meeting"] = {"who_moves": opt["who"], "point": point, "agreed_t": round(sim.t, 1),
                     "t_meet": round(t_meet, 1), "deadline": round(t_meet + WAIT_H * 60.0, 1),
                     "hours": h, "vehicle": opt["vehicle"], "dest_kind": opt["dest_kind"],
-                    "conditions": _conditions(sim, p, v), "score": v["score"]}
+                    "km": p["km"], "travel": travel_text(h),
+                    "arrive_text": clock_text(t_meet), "deadline_text": clock_text(t_meet + WAIT_H * 60.0),
+                    "conditions": _conditions(sim, p, v, t_meet + WAIT_H * 60.0), "score": v["score"]}
 
 
 # ------------------------------------------------------------------ Gespraech
@@ -771,7 +797,7 @@ def view(sim):
                 "richtung": p["richtung"], "ort": p["ortname"],
                 "site": {"kind": p["site"]["kind"], "score": p["site"]["score"],
                          "stats": p["site"]["stats"]},
-                "supplies": _supplies_label(p["supplies"]["food_days"]), "water": p["supplies"]["water"],
+                "supplies": _supplies_label(p["supplies"]["food_days"]), "water": water_label(p["supplies"]["water"]),
                 "skills": p["skills"], "needs": p["needs"],
                 "persona": {"arch": p["arch"], "fear": round(p["fear"], 2), "resp": round(p["resp"], 2)},
                 "trust": None if not t or t["trust"] is None else round(t["trust"], 2),
