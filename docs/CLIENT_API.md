@@ -77,13 +77,13 @@ Bei `ok: false` (z. B. verschlossene Tür) bleibt die Figur, `state.player.tile`
 `GET /api/state` (und alle State-Antworten) enthalten zusätzlich — berechnet vom Sim-Kern (`proto/housesim/nature.py`),
 rein deterministisch aus Seed, Spielzeit, Startdatum und Standort:
 ```json
-{"date": {"month": 5, "day": 15, "doy": 135, "text": "15.05."},
+{"date": {"month": 5, "day": 15, "doy": 135, "text": "15.05.", "weekday": 2, "weekday_de": "Mittwoch"},
  "sun": {"az": 112.4, "el": 22.0, "sunrise": "05:30", "sunset": "20:31", "day_length_h": 15.01, "phase": "tag|daemmerung|nacht"},
- "weather": {"kind": "clear|cloudy|rain|thunder|fog|snow|frost", "label": "klar", "temp_c": 14.2,
+ "weather": {"kind": "clear|cloudy|rain|thunder|fog|snow|frost", "label": "klar|bewölkt|Regen|…", "temp_c": 14.2,
              "wind_dir": 270, "wind_ms": 3.1, "precip_mm_h": 0.0, "precip_kind": null | "rain" | "snow",
              "cloud": 0.5, "pv_factor": 0.9, "rain_collect_l_m2_h": 0.0},
  "light": {"outdoor": 0.9, "here": 0.9, "dark": false},
- "ground": {"snow_cm": 0.0, "wet": 0.0, "walk_factor": 1.0}}
+ "ground": {"snow_cm": 0.0, "wet": 0.0, "walk_factor": 1.0, "swe_mm": 0.0}}
 ```
 - `sun.az`: Grad im Uhrzeigersinn ab Norden (0 N, 90 O, 180 S); `el`: Höhe über dem Horizont (negativ = unter dem
   Horizont). `sunrise`/`sunset`: Zonenzeit `HH:MM` (Standardzeit der Zone, keine Sommerzeit), `null` bei Polartag/-nacht.
@@ -92,6 +92,9 @@ rein deterministisch aus Seed, Spielzeit, Startdatum und Standort:
   Stunde (Schnee zählt nicht). `temp_c` = Außentemperatur inkl. Wetter (die Raumtemperatur bleibt `status.indoor_temp_c`).
 - `light.outdoor` 0..1 (Sonnenhöhe/Bewölkung); `light.here` am Ort der Figur (drinnen: Fensterlicht oder, bei Strom,
   Lampen); `dark`: so dunkel, dass man ohne Lichtquelle kaum etwas sieht (Taschenlampe/Kerze). Bisher nur Anzeige.
+- `ground.snow_cm`: Schneehöhe (Tieflage Mitteleuropa: Januar typisch 0–15 cm). Modell (#103): Schneewasseräquivalent
+  `swe_mm` ab einem Klima-Startzustand 14 Tage vor Spielbeginn fortgeschrieben; Neuschnee 10:1, Setzung ~7 %/Tag,
+  Schmelze ~4 mm/K/Tag plus Regen auf Schnee; deterministisch je Seed. `wet` 0..1 = Nässe des Bodens.
 - `ground.walk_factor` (≥ 1) wirkt auf die Zeit von Wegen im Freien (`sim.edge_cost`): Schnee bremst bis +60 %.
 - Standort/Datum: Server-Flags `--start-date MM-DD` (Standard 15.05.), `--lat`/`--lon` (Standard: Ursprung der
   `--overview`-DB; ohne Hex-Welt der dokumentierte generische Standard 48.0 / 11.0). Zeitzone = `round(lon / 15)`.

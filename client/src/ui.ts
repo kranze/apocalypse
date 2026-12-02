@@ -18,6 +18,19 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return e;
 }
 
+function weatherIcon(kind: string, night: boolean): string {
+  switch (kind) {
+    case 'clear': return night ? '🌙' : '☀️';
+    case 'cloudy': return '☁️';
+    case 'rain': return '🌧️';
+    case 'thunder': return '⛈️';
+    case 'fog': return '🌫️';
+    case 'snow': return '🌨️';
+    case 'frost': return '🧊';
+    default: return '·';
+  }
+}
+
 export class GameUI {
   readonly root = el('div', 'ui-root hidden');
   private bar = el('div', 'statusbar');
@@ -160,6 +173,37 @@ export class GameUI {
     this.floors.replaceChildren(el('div', 'ftitle', 'Etage'), ...rows, ...(note ? [note] : []));
   }
 
+  /** Datum/Wochentag, Tag-/Nacht-Symbol, Wetter, Temperatur, Wind und Schneehöhe (#103); fehlt ohne Natur-Daten. */
+  private natureChips(s: State): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    const sym = (icon: string, text: string, cls: string, title?: string) => {
+      const c = el('span', `chip nat ${cls}`);
+      c.append(el('span', 'ico', icon), text);
+      if (title) c.title = title;
+      return c;
+    };
+    if (s.date) {
+      const wd = s.date.weekday_de ?? '';
+      out.push(sym('📅', `${wd ? `${wd}, ` : ''}${s.date.text}`, 'date'));
+    }
+    if (s.sun) {
+      const night = s.sun.phase === 'nacht';
+      const dusk = s.sun.phase === 'daemmerung';
+      out.push(sym(night ? '🌙' : dusk ? '🌅' : '☀️', s.time.clock, 'clock', s.sun.sunrise ? `Sonnenaufgang ${s.sun.sunrise}, Sonnenuntergang ${s.sun.sunset}` : undefined));
+    }
+    const w = s.weather;
+    if (w) {
+      const night = s.sun?.phase === 'nacht';
+      out.push(sym(weatherIcon(w.kind, night), w.label, 'wx'));
+      out.push(sym('🌡️', `${w.temp_c.toFixed(1).replace('.', ',')} °C`, `temp${w.temp_c <= 0 ? ' cold' : ''}`));
+      const dirs = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
+      out.push(sym('💨', `${w.wind_ms.toFixed(0)} m/s ${dirs[Math.round(w.wind_dir / 45) % 8]}`, 'wind', 'Windgeschwindigkeit und Richtung, aus der er weht'));
+    }
+    const cm = s.ground?.snow_cm ?? 0;
+    if (cm >= 0.5) out.push(sym('❄️', `${cm < 10 ? cm.toFixed(1).replace('.', ',') : Math.round(cm)} cm`, `snow${cm >= 15 ? ' warn' : ''}`, 'Schneehöhe'));
+    return out;
+  }
+
   setState(s: State): void {
     this.setBuilding(s.building, s.player.level ?? 0);
     const st = s.status;
@@ -170,9 +214,10 @@ export class GameUI {
     };
     // Alle Statuswerte: 0..1, 1 = bestmöglich (satt, ausgeruht, gesund, gefasst)
     const level = (l: string, x: Labelled) => chip(l, x.label, x.value < 0.2 ? 'bad' : x.value < 0.4 ? 'warn' : '');
-    const time = el('span', 'time', `Tag ${s.time.day + 1}, ${s.time.clock}`);
+    const time = el('span', 'time', s.sun ? `Tag ${s.time.day + 1}` : `Tag ${s.time.day + 1}, ${s.time.clock}`);
     const nodes: HTMLElement[] = [
       time,
+      ...this.natureChips(s),
       chip('Ort', s.player.level ? `${s.player.node_name} (${s.player.level < 0 ? 'Keller' : `${s.player.level}. OG`})` : s.player.node_name),
       level('Hunger', st.hunger),
       level('Durst', st.thirst),

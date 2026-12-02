@@ -88,6 +88,61 @@ def test_snow_slows_walking():
     assert N.walk_factor(_stub(3, 200), 0.0) < 1.1
 
 
+def _snow_series(doy, seeds=range(20), days=28):
+    out = []
+    for seed in seeds:
+        N.reset_caches()
+        s = _stub(seed, doy)
+        out.append([N.ground_at(s, d * 1440.0 + 540)["snow_cm"] for d in range(days)])
+    return out
+
+
+def test_snow_depth_plausible_lowland_winter():
+    # Tieflage Mitteleuropa: Mitte Januar typisch 0-15 cm, selten > 30 cm (Issue #103)
+    for doy, cap_day0, cap_max in ((15, 15.0, 35.0), (46, 15.0, 30.0), (74, 8.0, 15.0)):
+        runs = _snow_series(doy)
+        assert max(r[0] for r in runs) <= cap_day0, (doy, max(r[0] for r in runs))
+        assert max(max(r) for r in runs) <= cap_max, (doy, max(max(r) for r in runs))
+        assert all(v >= 0.0 for r in runs for v in r)
+    jan = _snow_series(15)
+    assert any(max(r) > 3.0 for r in jan)                 # Schnee kommt vor (kein totes Modell)
+    assert sorted(r[0] for r in jan)[len(jan) // 2] <= 10.0   # Median am Starttag niedrig
+    N.reset_caches()
+    assert N.ground_at(_stub(3, 200), 0.0)["snow_cm"] == 0.0   # Sommer: nie Schnee
+
+
+def test_snow_deterministic_and_order_independent():
+    N.reset_caches()
+    s = _stub(11, 15)
+    a = [N.ground_at(s, d * 1440.0)["snow_cm"] for d in range(12)]
+    N.reset_caches()
+    b = [N.ground_at(s, d * 1440.0)["snow_cm"] for d in reversed(range(12))][::-1]
+    assert a == b
+
+
+def test_snow_melts_during_thaw(monkeypatch):
+    # synthetisches Wetter: 2 Tage Schneefall bei -3 Grad (ab Spielstart), danach Tauwetter +2 Grad
+    def wx(sim, t):
+        snowing = 0.0 <= t < 2 * 1440.0
+        return {"kind": "snow" if snowing else "cloudy", "temp_c": -3.0 if snowing else 2.0,
+                "precip_mm_h": 0.5 if snowing else 0.0, "precip_kind": "snow" if snowing else None}
+    monkeypatch.setattr(N, "weather_at", wx)
+    N.reset_caches()
+    s = _stub(1, 15)
+    peak = N.ground_at(s, 2 * 1440.0)["snow_cm"]
+    assert 15.0 < peak < 30.0                              # 24 mm Wasser ~ 24 cm Neuschnee minus Setzung
+    d2, d4, d8 = (N.ground_at(s, (2 + k) * 1440.0)["snow_cm"] for k in (1, 2, 5))
+    assert peak > d2 > d4 > 0.0 and d8 == 0.0   # d2/d4/d8: +1, +2, +5 Tage
+    N.reset_caches()
+
+
+def test_weekday_and_german_labels():
+    from proto.housesim.sim import Sim
+    f = N.state_fields(Sim(42))
+    assert f["date"]["weekday_de"] in N.WEEKDAYS_DE and 0 <= f["date"]["weekday"] < 7
+    assert N.KIND_DE["cloudy"] == "bewölkt"
+
+
 def test_shadow_direction_and_length():
     # Gebaeude 10 x 6 m, Hoehe 9 m; Sonne im Sueden (az 180), Hoehe 45 Grad -> Schatten genau nach Norden, 9 m
     fp = [(0, 0), (10, 0), (10, 6), (0, 6)]               # x Ost, y Sued
