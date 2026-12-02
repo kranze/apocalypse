@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { realApi, type Api, type GameEvent, type State } from './api';
 import { Interact } from './interact';
 import { DrivePanel, driveApi, type DriveGo } from './drive';
+import { BuildUI, type BuildResult } from './build';
 import { PhoneOverlay } from './phone';
 import { loadAssetIndex, type AssetIndex } from './assets';
 import { Creation } from './creation';
@@ -192,6 +193,7 @@ async function main(): Promise<void> {
       useMode: (label) => scene.setUseMode(label),
       drive: (o) => void drivePanel.open(o.ref.id),
       charge: (o) => void drivePanel.charge(o.ref.id),
+      structure: (o) => buildUI.openStructure(o),
     },
     ui.root,
   );
@@ -210,6 +212,23 @@ async function main(): Promise<void> {
     },
     ui.root,
   );
+  // Bauen und Graben (#99): Bauplan-Liste, Geister-Vorschau, Grab-Modus, Darstellung der Bauten
+  const buildUI = new BuildUI(
+    scene,
+    {
+      onResult: (r: BuildResult) => {
+        if (r.narration) {
+          if (r.ok) ui.narrate(r.narration);
+          else ui.system(r.narration);
+        }
+        show(r.events ?? []);
+        if (r.state) refresh(r.state);
+      },
+    },
+    ui.root,
+    ui.root,
+  );
+  buildUI.applyTerrain(world.json.terrain);
   const phone = new PhoneOverlay(
     {
       api,
@@ -245,6 +264,7 @@ async function main(): Promise<void> {
       void loader.ensure(st.player.cell, true).then(() => scene.teleportCell(st.player.cell ?? null, st.player.tile, st.player.frame ?? null, st.player.level ?? 0));
     } else scene.teleport(st.player.tile, st.player.frame ?? null, st.player.level ?? 0);
     refresh(st, false);
+    void buildUI.refresh();
     if (narration) ui.narrate(narration);
     else st.log_tail.forEach((l) => ui.system(l));
     ui.focusInput();
@@ -305,7 +325,10 @@ async function main(): Promise<void> {
     if ((e.target as HTMLElement | null)?.matches?.('input, textarea, select')) return;
     ovmap.toggle();
   });
-  scene.onCellChange = () => void loader?.update();
+  scene.onCellChange = () => {
+    void loader?.update();
+    buildUI.cellChanged();
+  };
   if (loader) window.setInterval(() => void loader.update(), 3000);
   const creation = new Creation(api, async (answers) => {
     const r = await api.newGame(world.json.seed, answers);

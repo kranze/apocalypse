@@ -32,13 +32,15 @@ from . import items as IT
 from . import pets as PETS
 from . import pv as PV
 from . import charge as CH
+from . import construct as CS
 from . import water as WATERQ
 from .intent import Plan, Step, parse_plan, state_excerpt
 from .names import de, de_text, scrub
 from .sim import Sim
 from .world import LOCKS
 
-KINDS = ("container", "door", "corpse", "pet", "tap", "item", "stairs", "elevator", "water", "window")
+KINDS = ("container", "door", "corpse", "pet", "tap", "item", "stairs", "elevator", "water", "window",
+         "structure")
 CLASS_OF = {"corpse": "corpse", "pet": "pet", "door": "door", "tap": "hahn",
             "water": "wasserstelle", "window": "window"}
 MAX_IDEAS, MAX_IDEA_STEPS = 5, 6
@@ -357,6 +359,15 @@ def _info(sess, ref):
         return dict(kind=kind, id=rid, name="Ladesäule" if c["kind"] == "public" else "Wallbox",
                     node=cn if cn in w.nodes else sim.pos, rect=[c["tile"][0], c["tile"][1], 1, 1],
                     tile=list(c["tile"]), cell=c["cell"])
+    if kind == "structure":                             # Bauwerk (#99)
+        cell, st = CS.get(sim, str(rid))
+        if st is None:
+            raise InteractError("kein Bauwerk hier")
+        cn = f"cell_{cell}"
+        return dict(kind=kind, id=rid, name=CS.view_struct(st)["name"],
+                    node=cn if cn in w.nodes else sim.pos,
+                    rect=[st["x"], st["y"], st["w"], st["h"]],
+                    tile=[st["x"] + st["w"] // 2, st["y"] + st["h"] // 2], cell=cell)
     if kind == "item":
         if sim.count(rid) < 1:
             raise InteractError("Gegenstand nicht im Inventar")
@@ -413,6 +424,11 @@ def targets(sess):
             pw = CH.supply(sim, c)
             d["charger"] = CH.view(c) | {"power": pw}
             d["state"] = f"{c['kw']:.0f} kW, " + {"grid": "Netz", "island": "Solarstrom/Speicher"}.get(pw, "kein Strom")
+        elif kind == "structure":
+            _c, st = CS.get(sim, rid)
+            v = CS.view_struct(st)
+            d["structure"] = v
+            d["state"] = ("offen" if v["open"] else "geschlossen") if st["type"] == "gate" else                 (f"{v['fill_l']:.0f} / {v['capacity_l']:.0f} l" if "fill_l" in v else "")
         elif kind == "water":
             s = w.water_sources[rid[6:]]
             ok, _why = WATERQ.available(sim, s)
@@ -457,6 +473,9 @@ def targets(sess):
         at = player_m(sess)
         for c, _dist in CH.near(sim, at, radius=CH.TARGET_M, cell=ccell):
             add("charger", c["id"])
+    if w.cells is not None and ccell and w.cells.is_materialized(ccell):    # Bauwerke der Zelle (#99)
+        for _ck, st in CS._structs(sim, None, ccell):
+            add("structure", st["id"])
     keys, loose = BL.near_buildings(sess)                       # fremde Gebaeude in Sichtweite (#92)
     inside = w.nodes[sim.pos].bld
     for key in keys:                       # von aussen sieht man nur das Erdgeschoss (Etagen erst drinnen)
@@ -842,7 +861,7 @@ def candidates(sess, ref):
         return _door_cands(sess, rid)
     if kind == "item":
         return _item_cands(sess, rid)
-    if kind in ("pv", "charger"):
+    if kind in ("pv", "charger", "structure"):
         return []                                   # Umbau ueber POST /api/pv/install, Laden ueber /api/drive/charge
     if kind in ("stairs", "elevator"):
         return _shaft_cands(sess, kind, rid)

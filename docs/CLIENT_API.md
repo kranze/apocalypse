@@ -654,3 +654,31 @@ Profil (Entfernung/Richtung, Standort Land/Stadt, Vorräte grob, Fähigkeiten, B
 
 Das LLM der Gegenseite liefert nur Text und Absicht; Annahme, Bedingungen, Treffpunkt und Zeit entscheidet allein `contacts.assess`
 (Vertrauen, Plausibilität gegen den echten Besitz, Reisezeit, Standortgüte „Land schlägt Stadt“). Behauptungen im Text haben keine Wirkung.
+
+## Bauen und Graben (Issue #99)
+Nur Hex-Welt (`--cells`). Alles läuft als Sim-Kern-Zug (`proto/housesim/construct.py`, HTTP in `build_api.py`): Material wird als Senke `built` gebucht,
+Abriss gibt einen Teil als Quelle `salvaged` zurück, Aushub steht in einer eigenen Erdbilanz (Löcher == Haufen + Wälle). Der Client berechnet nichts.
+
+**Zustand**: `sim.terra` (`cells[Zelle] = {g: {"x,y": Code}, b: {id: Bau}, pool, graves}`) wandert mit dem Spielstand; älteren Ständen ohne das Feld legt
+`construct.T`/`reapply` Standardwerte an. Zusätzlich je Zelle im Zell-Spielstand (`cell_state[Zelle, "terrain"]`, Diff zur generierten Zelle, der Export
+selbst bleibt unverändert); kennt der Sim-Zustand die Zelle nicht, wird von dort gelesen.
+
+**Export** `GET /api/cell/<id>` bekommt bei Änderungen `terrain` = `{cell, g: [[x,y,w,h,code]], b: [Bau], graves, pool_m3, codes}` (Codes: pit 1, trench 2, grave 3,
+mass_grave 4, wall 5, pond 6, mound 7) und `struct` trägt auf sperrenden Kacheln den Code `post` (Wegfindung des Clients blockiert, offene Tore nicht).
+
+| Route | Body | Wirkung |
+|---|---|---|
+| `GET /api/build` | – | `plans[]` (Name, Maße in Kacheln, `mats[{need,have}]`, `tools`, `minutes` je Helferzahl, `affordable`), `terrain`, `dig` (Werkzeug, Maschine, Regeln), `effects` |
+| `POST /api/build/check` | `plan,x,y,rot` bzw. `kind,rect,machine` | Vorschau: `ok`, `reason`, bei Graben `m3`, `minutes`, `fuel_l`; bucht nichts |
+| `POST /api/build/place` | `plan,x,y,rot` (0/90) | baut; Material zuerst vom Boden an der Stelle, dann Gepäck; Zeit vergeht |
+| `POST /api/build/demolish` | `id` | reißt ab, Teil des Materials liegt danach am Boden |
+| `POST /api/build/dig` | `kind` (pit/trench/grave/mass_grave/pond/wall), `rect` `[x,y,w,h]`, `machine` | von Hand (Spaten, Kraft) oder mit Bagger/Radlader (Zeit nach m³/h, Diesel aus dem Tank) |
+| `POST /api/build/fill` | `rect`, `machine` | Löcher zuschütten (braucht Aushub), Wälle einebnen; Gräber nur im Ganzen, mit Toten wird ein Hügel |
+| `POST /api/build/bury` | `corpse`, `id?` | Leiche am Ort der Figur in ein offenes Grab/Massengrab legen (Kontaktrisiko wie Tragen) |
+| `POST /api/build/act` | `what` (toggle/draw/use/stow/fetch), `id`, `item`, `qty` | Tor, Wasser aus Tonne/Zisterne/Teich, Toilette, Holzlager |
+
+Antworten wie beim Fahren: `ok`, `reason`, `narration`, `events`, `state`, dazu `build` (frischer Status der Zelle). Funktion der Bauten: Regentonne/Zisterne sammeln
+Niederschlag aus dem Wettermodell (`nature.rain_collect_l_m2_h`, nachgerechnet beim Zugriff, Überlauf geht verloren), Gewächshaus setzt `effects().greenhouse`
+(`season_days` +42, `frost_protect_c` +6; Hook für #100), Hochbeet `soil_bonus`, Ställe `animal_housing`, Komposttoilette `toilet`.
+Interaktion: Bauten erscheinen als Ziele `structure` (`state.structure` im Objekt) mit „Bauwerk bedienen / abreißen“.
+Client: `client/src/build.ts` (Taste B: Bauplan-Liste, Geister-Vorschau grün/rot mit R = drehen; Grab-Modus mit zwei Eckklicks; Darstellung als Platzhalter).

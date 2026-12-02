@@ -182,3 +182,27 @@ body.playing #game { top: var(--bar-h, 44px); right: 380px; }
 .drvpanel .drvmsg { margin: 6px 0 0; font-size: 12px; color: var(--ink); min-height: 1em; }
 .ovtoggle { border-top: 0; justify-content: flex-start; }
 .ovtoggle .btn.on { background: #c66218; color: #fffdf6; border-color: #9c4a10; }
+/* Bauen und Graben (#99) */
+.bldbtn { position: fixed; left: 10px; bottom: 10px; z-index: 11; }
+.bldbtn.on { background: #5a4424; border-color: var(--accent); }
+.bldpanel { position: fixed; left: 10px; bottom: 50px; width: 340px; max-height: 70vh; overflow-y: auto; z-index: 12; background: var(--panel);
+  border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; box-shadow: 0 6px 22px rgba(0,0,0,.45); font-family: system-ui, sans-serif; font-size: 12px; }
+.bldpanel.hidden { display: none; }
+.bldpanel .bldhead { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.bldpanel .bldhead b { font: 600 14px Georgia, serif; color: var(--accent); }
+.bldpanel .bldhead .x { background: none; border: 0; color: var(--dim); font-size: 18px; cursor: pointer; line-height: 1; }
+.bldpanel .bldtabs { display: flex; gap: 6px; margin: 8px 0; }
+.bldpanel .bldtabs .btn { padding: 3px 10px; }
+.bldpanel .bldinfo { margin: 4px 0; color: var(--dim); }
+.bldpanel .bldplan { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 6px 0; cursor: pointer; }
+.bldpanel .bldplan:hover { border-color: var(--accent); }
+.bldpanel .bldplan.sel { border-color: var(--accent); background: #2c2924; }
+.bldpanel .bldplan.off b { color: var(--dim); }
+.bldpanel .bldtop { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.bldpanel .bldmeta { color: var(--dim); font-size: 11px; white-space: nowrap; }
+.bldpanel .bldmats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.bldpanel .bldacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.bldpanel .bldacts .btn { padding: 2px 8px; }
+.bldpanel .bldmsg { margin: 6px 0 0; min-height: 1em; color: var(--ink); }
+.bldpanel .bldmsg.bad { color: var(--bad); }
+.bldpanel .bldchk { display: block; margin: 4px 0; color: var(--ink); }

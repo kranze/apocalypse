@@ -29,6 +29,8 @@ from . import climate as CLIM
 from . import dead as DEAD
 from . import drive as DRIVE
 from . import drive_api as DRVAPI
+from . import construct as CONS
+from . import build_api as BLDAPI
 from . import nature as NAT
 from . import items as IT
 from . import phone as PHONE
@@ -327,6 +329,7 @@ class Session:
         if cw is None:
             return
         w.sync_cells()
+        CONS.ensure_nav(self.sim)                 # Bauten/Gelaende sperren neu gebaute Raster (#99)
         tile = self.tile
         if self.frame is not None:
             gr = w.cell_grids.get(self.cell)
@@ -736,6 +739,7 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS, sa
         if s is not None:                     # bewegte Fahrzeuge (#97) ueber den Export legen
             with s.lock:
                 ex = dict(DRIVE.overlay_export(s.sim, cell, ex))
+                ex = dict(CONS.overlay_export(s.sim, cell, ex))     # Bauten + Gelaende-Diff (#99)
         if not ex.get("player_start"):        # Zelle ohne Startgebaeude: Client braucht eine Figur-Startkachel
             ex["player_start"] = [ex["width"] // 2, ex["height"] // 2]
         return ex
@@ -865,6 +869,7 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS, sa
     from .overview_api import register
     register(app, holder)
     DRVAPI.register(app, holder, need, persist)           # Fahren (#97)
+    BLDAPI.register(app, holder, need, persist)           # Bauen und Graben (#99)
     return app
 
 
