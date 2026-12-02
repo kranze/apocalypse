@@ -631,6 +631,10 @@ export class WorldScene extends Phaser.Scene {
   walkToObject(o: WorldObject, done: () => void): void {
     const b = this.box(o);
     this.arrive = null;
+    // Tueren/Fenster: nie hinlaufen. Die Trefferflaeche liegt auf der Schwelle; wer ihre Mitte ansteuert, wechselt
+    // den Raum (Sync), und die gewaehlte Option ("durch die Tuer nach X") ist dann weg (409). Der Sim-Kern laeuft
+    // selbst hin, der Client folgt nach dem Ergebnis.
+    if (o.ref.kind === 'door' || o.ref.kind === 'window') return done();
     if (!b || !o.tile || b.c) return done(); // ohne Position bzw. in einer Nachbarzelle: der Sim-Kern laeuft selbst hin
     // Naehe im Raster der Trefferflaeche pruefen (Figur im selben Frame: lokal; Welt-Ziel: Weltposition)
     const [nx, ny] = b.f === this.fFrame ? [this.fx, this.fy] : this.figWorld();

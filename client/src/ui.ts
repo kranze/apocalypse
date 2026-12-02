@@ -116,7 +116,9 @@ export class GameUI {
     return p;
   }
 
+  private lastNarr = '';
   narrate(text: string): void {
+    this.lastNarr = text;
     for (const para of text.split(/\n{2,}/)) if (para.trim()) this.append('narr', para.trim());
   }
   you(text: string): void {
@@ -127,7 +129,9 @@ export class GameUI {
   }
   /** Ereignis: Protokollzeile + kurzer Hinweis oben. */
   event(e: GameEvent): void {
-    if (e.kind !== 'discovery') this.append(`ev ${e.kind}`, e.text); // Entdeckungen stehen schon in der Erzählung
+    const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+    // Entdeckungen und Ereignisse, die schon in der eben gezeigten Erzählung stehen, nicht doppelt protokollieren
+    if (e.kind !== 'discovery' && !(this.lastNarr && norm(this.lastNarr).includes(norm(e.text)))) this.append(`ev ${e.kind}`, e.text);
     const t = el('div', `toast ${e.kind}`, e.text);
     this.toasts.append(t);
     window.setTimeout(() => (t.style.opacity = '0'), 4500);
