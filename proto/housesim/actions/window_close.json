@@ -1,0 +1,28 @@
+{
+  "id": "window_close",
+  "name": "Fenster schließen",
+  "beschreibung": "Ein offenes Fenster schließen.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "fenster": {
+      "typ": "object",
+      "klasse": "window"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "objekt_im_raum",
+      "klasse": "window"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "window",
+      "params": {
+        "op": "close",
+        "object": "$fenster"
+      }
+    }
+  ]
+}

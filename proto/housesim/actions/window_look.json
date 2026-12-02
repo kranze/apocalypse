@@ -1,0 +1,28 @@
+{
+  "id": "window_look",
+  "name": "Durchs Fenster sehen",
+  "beschreibung": "Durch ein Fenster hinaus- oder hineinsehen: Raum, Tote, Bewegung (1 Minute).",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "fenster": {
+      "typ": "object",
+      "klasse": "window"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "objekt_im_raum",
+      "klasse": "window"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "window",
+      "params": {
+        "op": "look",
+        "object": "$fenster"
+      }
+    }
+  ]
+}

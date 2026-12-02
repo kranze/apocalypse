@@ -229,7 +229,8 @@ def can_hear(sim, p):
         return False
     z = _zone(sim)
     if z is None:
-        return sim.obj_state.get(f"window:{sim.pos}", {}).get("zustand") == "offen"
+        from . import windows as WIN
+        return sim.obj_state.get(f"window:{sim.pos}", {}).get("zustand") == "offen"             or WIN.any_open(sim, sim.pos)
     return z in BARK_ZONES
 
 

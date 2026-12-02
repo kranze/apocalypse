@@ -28,6 +28,7 @@ export interface NavMap {
   h: number; // Hoehe (Zeilen); Frames sind nicht quadratisch
   walk: Uint8Array; // 1 = Kachel begehbar
   clear: Uint8Array; // 1 = Anker, an dem die 2x2-Figur komplett frei steht
+  base?: Uint8Array; // Begehbarkeit ohne dynamische Sperren (applyBlocks)
 }
 
 /** Begehbarkeits-Karte aus Struktur-Ebene (base64), Legende und blockierenden Objekten (gleiches Raster). */
@@ -65,6 +66,20 @@ export function clearance(walk: Uint8Array, n: number, h: number = n): Uint8Arra
     }
   }
   return out;
+}
+
+/** Dynamische Sperren (#95: verschlossene/verbarrikadierte Tueren aus dem Sim-Zustand): setzt die Kacheln der
+ *  Rechtecke [x, y, w, h] auf unbegehbar; ``[]`` hebt alle Sperren wieder auf. Aendert nav in place. */
+export function applyBlocks(nav: NavMap, rects: ReadonlyArray<readonly [number, number, number, number]>): void {
+  if (!nav.base && !rects.length) return;
+  nav.base ??= nav.walk.slice();
+  nav.walk.set(nav.base);
+  for (const [x, y, w, h] of rects) {
+    for (let j = Math.max(0, y); j < Math.min(nav.h, y + h); j++) {
+      nav.walk.fill(0, j * nav.n + Math.max(0, x), j * nav.n + Math.min(nav.n, x + w));
+    }
+  }
+  nav.clear.set(clearance(nav.walk, nav.n, nav.h));
 }
 
 export function navFromWalk(walk: Uint8Array, n: number, h: number): NavMap {

@@ -132,7 +132,7 @@ def test_targets_near_player_only(env):
                                                    o["center"][1] - b["center"][1]) > 600]
     for o in far:
         assert not any(i in o["containers"] for _k, i in ids)
-    assert len(tg) < 250
+    assert len(tg) < 400                    # nur die Umgebung (inkl. Fenster, #95), nicht die ganze Welt
     opts = IA.candidates(sess, ("door", did))
     assert any("force" in c.id or "unlock" in c.id for c in opts)
 
@@ -176,3 +176,26 @@ def test_json_declares_utf8():
     r = TestClient(app).get("/x")
     assert "charset=utf-8" in r.headers["content-type"]
     assert r.content.decode("utf-8") == '{"state":"ungeöffnet"}'
+
+
+def test_home_tiles_not_stolen_by_foreign_room_with_same_frame(env):
+    """Regression: Raeume fremder Gebaeude anderer Zellen mit gleicher Frame-ID (z. B. 0) duerfen
+    Kacheln des Starthauses/Vorplatzes nicht an sich ziehen (sonst kommt man nicht mehr ins Haus)."""
+    w = hw.build(SEED, cells=env["cw"])
+    hf, hc_ = w.home_frame, w.home_cell
+    if hf is None:
+        pytest.skip("Starthaus ohne Frame")
+    other = next(c for c in env["cw"].materialized() if c != hc_)
+    x, y = w.nodes["outside"].pos
+    fake = hw.Node("fake:r1", "Fremdraum", "room", pos=(x, y))
+    fake.rects, fake.frame, fake.cell, fake.level = [(x - 3, y - 3, 6, 6)], hf, other, 0
+    fake.zone, fake.bld = "bld~x", (other, 999)
+    w.add_node(fake)
+    w.cell_rooms.setdefault(other, []).append(fake.id)
+    assert w.node_at_tile(x, y, frame=hf, cell=hc_) == "outside"
+    assert w.node_at_tile(x, y, frame=hf, cell=other) == fake.id     # in der eigenen Zelle gilt er
+    for nid in w.home_rooms:
+        n = w.nodes[nid]
+        if n.level == 0:
+            rx, ry, rw, rh = n.rects[0]
+            assert w.node_at_tile(rx, ry, frame=hf, cell=hc_) != fake.id

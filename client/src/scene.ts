@@ -3,10 +3,11 @@ import type { Corpse, Pet, Tile, WorldObject } from './api';
 import type { AssetIndex } from './assets';
 import { Entities } from './entities';
 import { FrameView } from './frameview';
-import { Grids, type FrameId, type Step } from './frames';
+import { Grids, type FrameData, type FrameId, type Step } from './frames';
 import { LevelView, levelName } from './levels';
 import { CellLayer } from './celllayer';
-import { navFromWalk, nearestClear, stepMove, type NavMap } from './nav';
+import { applyBlocks, navFromWalk, nearestClear, stepMove, type NavMap } from './nav';
+import { blockingRects, drawOpening } from './openings';
 import { Props } from './props';
 import { WORLD_PPM } from './terrain';
 import type { World } from './world';
@@ -30,6 +31,7 @@ export type MoveSync = (tile: Tile, frame: FrameId, level: number) => Promise<{ 
 
 /** Trefferflaeche im Raster `f` (Kachel-Koordinaten; Frame-lokal, wenn f != null). */
 interface Box {
+  c?: string; // Zelle (nur wenn nicht die aktive): Frames und Versatz stammen aus deren Layer (#95)
   f: FrameId;
   x: number;
   y: number;
@@ -105,6 +107,7 @@ export class WorldScene extends Phaser.Scene {
   // Klickbare Objekte (#73): Liste vom Server, Hover/Klick wird hier aufgeloest
   private objects: WorldObject[] = [];
   private hover: WorldObject | null = null;
+  private openG!: Phaser.GameObjects.Graphics;
   private hoverG!: Phaser.GameObjects.Graphics;
   private onObject: ((o: WorldObject, x: number, y: number) => void) | null = null;
   private arrive: (() => void) | null = null; // Rueckruf, sobald die Figur am Objekt angekommen ist
@@ -144,6 +147,7 @@ export class WorldScene extends Phaser.Scene {
     this.marker = this.add.graphics().setDepth(18);
     this.debugPath = this.add.graphics().setDepth(18);
     this.hoverG = this.add.graphics().setDepth(17.5);
+    this.openG = this.add.graphics().setDepth(11); // Tuer-/Fensterzustand (#95): ueber Objekten (10), unter Daechern/Figur
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SHIFT') as Record<string, Phaser.Input.Keyboard.Key>;
     Object.assign(this.hint.style, {
       position: 'fixed', left: '50%', bottom: '24px', transform: 'translateX(-50%)', background: 'rgba(10,10,14,.85)',
@@ -283,6 +287,7 @@ export class WorldScene extends Phaser.Scene {
 
   private rebuildNav(): void {
     this.grids.worldNav = this.compositeNav();
+    this.applyDoorBlocks();
   }
 
   hasCell(id: string): boolean {
@@ -301,6 +306,7 @@ export class WorldScene extends Phaser.Scene {
     L.shift((L.origin[0] - this.layer.origin[0]) * TILE_W, (L.origin[1] - this.layer.origin[1]) * TILE_W);
     this.layers.set(id, L);
     this.rebuildNav();
+    this.setObjects(this.rawObjects);
   }
 
   removeCell(id: string): void {
@@ -309,6 +315,7 @@ export class WorldScene extends Phaser.Scene {
     L.destroy();
     this.layers.delete(id);
     this.rebuildNav();
+    this.setObjects(this.rawObjects);
   }
 
   /** Figurmitte in globalen Metern (x Ost, y Sued) - fuer das Nachladen der Nachbarzellen. */
@@ -451,9 +458,54 @@ export class WorldScene extends Phaser.Scene {
   /** Objektliste vom Server (Behaelter, Tueren, Leichen, Tiere, Hahn) uebernehmen. */
   setObjects(all: WorldObject[]): void {
     this.rawObjects = all;
-    const objs = all.filter((o) => !this.cellId || !o.cell || o.cell === this.cellId);
+    // Ziele der aktiven Zelle und geladener Nachbarzellen (Gebaeude am Zellrand, #95); Kachel-/Frame-IDs
+    // gelten je Zelle - die Zuordnung laeuft ueber (cell, frame, level, rect), siehe box()/cellFrame().
+    const objs = all.filter((o) => !this.cellId || !o.cell || o.cell === this.cellId || this.layers.has(o.cell));
     this.objects = objs;
     if (this.hover && !objs.some((o) => o.ref.id === this.hover!.ref.id)) this.hover = null;
+    this.applyDoorBlocks();
+  }
+
+  /** Verschlossene/verbarrikadierte Tueren (Zustand aus der Sim-API) sperren schon den Client-Weg (#95). */
+  private applyDoorBlocks(): void {
+    const per = new Map<NavMap, Array<[number, number, number, number]>>();
+    for (const o of blockingRects(this.objects)) {
+      if ((o.level ?? 0) !== 0 || (o.cell && o.cell !== this.cellId)) continue;
+      const f = o.frame ?? null;
+      const nv = f === null ? this.grids.worldNav : this.grids.frames[f]?.nav;
+      if (!nv) continue;
+      (per.get(nv) ?? per.set(nv, []).get(nv)!).push(o.rect!);
+    }
+    for (const nv of [this.grids.worldNav, ...this.grids.frames.map((fr) => fr.nav)]) applyBlocks(nv, per.get(nv) ?? []);
+  }
+
+  /** Frame `f` der Zelle `c` (undefined = aktive Zelle). */
+  private cellFrame(c: string | undefined, f: FrameId): FrameData | null {
+    if (f === null) return null;
+    const w = c && c !== this.cellId ? this.layers.get(c)?.world : this.world;
+    return w?.frames[f] ?? null;
+  }
+
+  /** Versatz (Kacheln) der Zelle `c` zur aktiven Zelle. */
+  private cellOff(c: string | undefined): [number, number] {
+    if (!c || c === this.cellId) return [0, 0];
+    const L = this.layers.get(c);
+    return L ? [L.origin[0] - this.layer.origin[0], L.origin[1] - this.layer.origin[1]] : [0, 0];
+  }
+
+  /** Lokale Kachelkoordinate (Zelle c, Raster f) -> Weltkachel der Szene. */
+  private cellToWorld(c: string | undefined, f: FrameId, x: number, y: number): [number, number] {
+    const fr = this.cellFrame(c, f);
+    const [wx, wy] = fr ? fr.toWorld(x, y) : [x, y];
+    const [dx, dy] = this.cellOff(c);
+    return [wx + dx, wy + dy];
+  }
+
+  /** Weltkachel der Szene -> lokale Koordinate (Zelle c, Raster f). */
+  private cellToLocal(c: string | undefined, f: FrameId, wx: number, wy: number): [number, number] {
+    const [dx, dy] = this.cellOff(c);
+    const fr = this.cellFrame(c, f);
+    return fr ? fr.toLocal(wx - dx, wy - dy) : [wx - dx, wy - dy];
   }
 
   /** Klick auf ein Objekt: x/y = Bildschirmposition fuer das Menue. */
@@ -476,7 +528,8 @@ export class WorldScene extends Phaser.Scene {
     if (!o.rect) return null;
     const [x, y, w, h] = o.rect;
     const mw = Math.max(w, 2), mh = Math.max(h, 2);
-    return { f: o.frame ?? null, x: x - (mw - w) / 2, y: y - (mh - h) / 2, w: mw, h: mh };
+    const c = o.cell && o.cell !== this.cellId ? o.cell : undefined;
+    return { c, f: o.frame ?? null, x: x - (mw - w) / 2, y: y - (mh - h) / 2, w: mw, h: mh };
   }
 
   /** Objekt unter der Weltposition (Weltpixel): Tiere/Leichen zuerst, dann das kleinste Rechteck.
@@ -494,7 +547,7 @@ export class WorldScene extends Phaser.Scene {
       if (o.ref.kind === 'corpse' || o.ref.kind === 'pet' || (o.level ?? 0) !== this.level) continue;
       const b = this.box(o);
       if (!b) continue;
-      const [px, py] = b.f === null ? [tx, ty] : this.grids.frames[b.f].toLocal(tx, ty);
+      const [px, py] = this.cellToLocal(b.c, b.f, tx, ty);
       if (px >= b.x && px < b.x + b.w && py >= b.y && py < b.y + b.h && b.w * b.h < area) {
         best = o;
         area = b.w * b.h;
@@ -512,7 +565,7 @@ export class WorldScene extends Phaser.Scene {
         const cx = b.x + b.w / 2, cy = b.y + b.h / 2, c = Math.cos(b.rot), s = Math.sin(b.rot);
         [x, y] = [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c];
       }
-      const [wx, wy] = this.grids.toWorld(b.f, x, y);
+      const [wx, wy] = b.c ? this.cellToWorld(b.c, b.f, x, y) : this.grids.toWorld(b.f, x, y);
       return new Phaser.Math.Vector2(wx * TILE_W, wy * TILE_W);
     });
   }
@@ -532,7 +585,7 @@ export class WorldScene extends Phaser.Scene {
   walkToObject(o: WorldObject, done: () => void): void {
     const b = this.box(o);
     this.arrive = null;
-    if (!b || !o.tile) return done();
+    if (!b || !o.tile || b.c) return done(); // ohne Position bzw. in einer Nachbarzelle: der Sim-Kern laeuft selbst hin
     // Naehe im Raster der Trefferflaeche pruefen (Figur im selben Frame: lokal; Welt-Ziel: Weltposition)
     const [nx, ny] = b.f === this.fFrame ? [this.fx, this.fy] : this.figWorld();
     const near = (b.f === this.fFrame || b.f === null) && nx >= b.x - 2.5 && nx <= b.x + b.w + 2.5 && ny >= b.y - 2.5 && ny <= b.y + b.h + 2.5;
@@ -838,6 +891,26 @@ export class WorldScene extends Phaser.Scene {
     this.checkSync(moved);
   }
 
+  /** Tuer-/Fensterzustand der sichtbaren Ziele (#95); in der Gesamtansicht und bei weitem Zoom entfaellt es. */
+  private drawOpenings(view: { x: number; y: number; w: number; h: number }): void {
+    const g = this.openG.clear();
+    if (this.overview || this.visibleM > 120) return;
+    const m = 24;
+    for (const o of this.objects) {
+      if ((o.ref.kind !== 'door' && o.ref.kind !== 'window') || !o.rect || (o.level ?? 0) !== this.level) continue;
+      if (o.ref.kind === 'window' && this.visibleM > 60) continue;
+      const c = o.cell && o.cell !== this.cellId ? o.cell : undefined;
+      const f = o.frame ?? null;
+      const map = (x: number, y: number): [number, number] => {
+        const [wx, wy] = this.cellToWorld(c, f, x, y);
+        return [wx * TILE_W, wy * TILE_W];
+      };
+      const [px, py] = map(o.rect[0] + o.rect[2] / 2, o.rect[1] + o.rect[3] / 2);
+      if (px < view.x - m || py < view.y - m || px > view.x + view.w + m || py > view.y + view.h + m) continue;
+      drawOpening(g, map, o);
+    }
+  }
+
   private drawOverlays(zoom: number): void {
     const g = this.marker.clear();
     const wp = (s: Step): [number, number] => {
@@ -955,6 +1028,7 @@ export class WorldScene extends Phaser.Scene {
     this.props.updateRoofs(dt, this.visibleM < ROOF_FADE_V && !this.overview, this.overview ? new Set<number>() : inside);
     this.props.updateRing(z);
     this.drawOverlays(z);
+    this.drawOpenings(viewRect);
 
     const playing = document.body.classList.contains('playing');
     this.hover = playing && hovering && p.active && !this.dragged ? this.objectAt(wx, wy) : null;

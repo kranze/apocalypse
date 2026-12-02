@@ -96,8 +96,10 @@ def _bag(w, spec, rect=None):
         cid = f"bag~{spec['id'][7:]}~{otype}"
         w.add_container(Container(cid, spec["node"], otype, tag, otype, name=name))
         pos = node.pos or (0, 0)
-        w.cont_geo[cid] = dict(rect=list(rect) if rect else [int(pos[0]), int(pos[1]), 2, 1],
-                               frame=node.frame, level=node.level)
+        rc = list(rect) if rect else [int(pos[0]), int(pos[1]), 2, 1]
+        if otype == "bag":                       # Tasche neben dem Geldbeutel: eigene Klickflaeche (#95)
+            rc[0] += 2
+        w.cont_geo[cid] = dict(rect=rc, frame=node.frame, level=node.level)
         w.dead_bags[cid] = spec["id"]
         made = True
     return made
@@ -306,7 +308,7 @@ def visible_nodes(sess):
     nodes = here_nodes(sim)
     keys, loose = BL.near_buildings(sess)
     for k in keys:
-        nodes.add(w.bld[k]["entrance"])
+        nodes.add((w.bld.get(k) or w.coarse_bld[k])["entrance"])        # Grobknoten mitnehmen (#95)
     for cid in loose:
         nodes.add(w.containers[cid].node)
     ensure_nodes(sim, nodes)

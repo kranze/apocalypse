@@ -141,6 +141,23 @@ export interface WorldObject {
   level?: number; // Ebene des Ziels (#83); fehlt = 0
   here: boolean;
   state?: string;
+  /** Tueren (#95): Darstellungszustand aus dem Sim-Kern. passable=false (locked/barricaded) sperrt den Client-Weg. */
+  door?: DoorView;
+  /** Fenster (#95): Darstellungszustand aus dem Sim-Kern. */
+  window?: WindowView;
+}
+export type DoorState = 'open' | 'closed' | 'locked' | 'broken' | 'barricaded';
+export type WindowState = 'open' | 'closed' | 'broken' | 'barricaded';
+export interface DoorView {
+  state: DoorState;
+  passable: boolean;
+  lock: string | null;
+  front: boolean; // Haustuer (Zugang von draussen)
+}
+export interface WindowView {
+  state: WindowState;
+  passable: boolean; // offen oder eingeschlagen: man koennte durchsteigen (Aktion, kein Laufweg)
+  latched: boolean;
 }
 export interface UsedItem {
   item: string;

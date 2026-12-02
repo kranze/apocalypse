@@ -18,6 +18,7 @@ from . import bodies as BODIES
 from . import water as WATERQ
 from . import pets as PETS
 from . import dead as DEAD
+from . import windows as WIN
 from . import items as IT
 from . import catalog as CAT
 from . import travel as TR
@@ -379,7 +380,8 @@ class Sim:
         """Tueren am aktuellen Knoten (Kanten innerhalb des Hauses, keine Strassenwege)."""
         w = self.world
         return [self.door_id(self.pos, nb) for nb in w.adj[self.pos]
-                if not w.edges[(self.pos, nb)]["outside"]
+                if (not w.edges[(self.pos, nb)]["outside"]
+                    or tuple(sorted((self.pos, nb))) in w.bdoors)       # Grobknoten-Haustuer (#95)
                 and not w.edges[(self.pos, nb)].get("vertical")]
 
     def door_state(self, a, b):
@@ -402,11 +404,14 @@ class Sim:
             from .sources import has_window
             if has_window(self):
                 out.append(f"window:{self.pos}")
+            out += WIN.here(self)                       # Fenster der Hex-Welt (#95)
         return sorted(out)
 
     def obj_get(self, oid, key="zustand"):
         if oid.startswith("pet:"):
             return PETS.state_word(self, oid)
+        if oid.startswith("window:") and oid[7:] in self.world.windows:
+            return WIN.get(self, oid[7:]) if key == "zustand" else self.obj_state.get(oid, {}).get(key)
         default = {"door": "zu", "window": "zu", "corpse": "unberuehrt"}.get(oid.split(":")[0])
         return self.obj_state.get(oid, {}).get(key, default)
 
@@ -748,6 +753,9 @@ class Sim:
         for (item, lo, hi, p) in IT.LOOT.get(tag, IT.DEFAULT_LOOT):
             if r.random() < p:
                 out.append((item, r.randint(lo, hi)))
+        veh = CAT.is_vehicle_tag(c.tag)              # Fahrzeug: kleine Fundstelle mit Kappen (#95)
+        if veh:
+            out = [(i, min(n, CAT.VEH_MAX_QTY)) for i, n in out][:CAT.VEH_TOTAL_STACKS]
         if cid == self.world.key_container:
             out.append(("cellar_key", 1))
         if self._looted(cid):
@@ -756,6 +764,9 @@ class Sim:
         db = []
         if not self.legacy_only and not self._looted(cid):   # Objekt-DB (#74) ergaenzt den Grundstock
             db = CAT.contents_for(self.seed, self.world, cid)
+            if veh:
+                db = [(i, min(n, CAT.VEH_MAX_QTY), st)
+                      for i, n, st in db][:max(0, CAT.VEH_TOTAL_STACKS - len(out))]
         stacks = []
         for item, n in out:
             stacks.append(self._stack(item, n, 1.0, 0.0, c.fridge))

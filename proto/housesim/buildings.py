@@ -169,6 +169,9 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
     doors.append(k)
     if rng.random() < P_LOCKED.get(b["type"], 0.7):
         w.locks_init[lid] = "locked"
+    from . import windows as WIN                     # Fenster der Ebene 0 (#95)
+    rms0 = [r for r in all_rooms if r["level"] == 0]
+    WIN.register(w, c, bid, ex, b, lambda x, y: nid_of.get(W._room_at(rms0, x, y)), ent, key)
     # ---- Treppen und Aufzuege
     for sh in b.get("shafts", []):
         lvs = sorted(int(k_) for k_ in sh["rooms"])
@@ -279,7 +282,7 @@ def _loose_object(w, c, o, frames, org, entrances):
 def near_buildings(sess):
     """Gebaeude-Schluessel und lose Behaelter in Sichtweite der Figur (Klickziele)."""
     w, sim = sess.sim.world, sess.sim
-    if not w.bld and not w.loose:
+    if not w.bld and not w.loose and not w.coarse_bld:
         return [], []
     cw = w.cells
     pos = w.nodes[sim.pos]
@@ -292,8 +295,8 @@ def near_buildings(sess):
             t = gr.world_anchor(frame, t)
         g = cw.global_tile(cell, t)
     keys = []
-    for key, bd in sorted(w.bld.items()):
-        if key == here or (g is not None and
+    for key, bd in sorted(list(w.bld.items()) + list(w.coarse_bld.items())):
+        if key == here or (bd.get("coarse") and sim.pos in bd["nodes"]) or (g is not None and
                            math.hypot(bd["center"][0] - g[0], bd["center"][1] - g[1])
                            <= NEAR_TILES + bd["radius"]):
             keys.append(key)

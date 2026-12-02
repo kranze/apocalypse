@@ -443,18 +443,22 @@ _VEH_GLOVE = ("document_media", "lighting", "charger", "cable", "medical_supply"
 _VEH_TOOLS = _GARAGE_TOOLS + ("vehicle_part", "lighting", "safety_equipment", "fuel_container",
                               "protective_gear")
 _VEH_FARM = _GARAGE_TOOLS + ("garden_tool", "fuel_container", "protective_gear")
+# Eigene kleine Fundstellen je Fahrzeug (#95): ``veh_cabin`` (Handschuhfach/Ablage) fuer alle,
+# ``veh_tools`` (Werkzeugkiste) nur Transporter/Lkw, ``veh_farm`` nur Traktor/Anhaenger. Gezogen
+# wird aus den DB-Fundorten ``DB_LOC``, aber je Fahrzeug einzeln und mit harten Kappen
+# (``VEH_CAPS``): wenige Stapel, Mengen 1-3 - nie Werkstatt-Mengen.
 SLOTS = {
-    ("car", None): ("car_repair", 1.0, _VEH_GLOVE, False),
-    ("car_electric", None): ("car_repair", 1.0, _VEH_GLOVE, False),
-    ("van", None): ("car_repair", 1.0, _VEH_TOOLS, False),
-    ("truck", None): ("car_repair", 1.0, _VEH_TOOLS, False),
-    ("excavator", None): ("car_repair", 1.0, _VEH_TOOLS, False),
-    ("wheel_loader", None): ("car_repair", 1.0, _VEH_TOOLS, False),
-    ("motorcycle", None): ("car_repair", 0.5, ("hand_tool", "safety_equipment", "protective_gear"),
+    ("car", None): ("veh_cabin", 1.0, _VEH_GLOVE, False),
+    ("car_electric", None): ("veh_cabin", 1.0, _VEH_GLOVE, False),
+    ("van", None): ("veh_tools", 1.0, _VEH_TOOLS, False),
+    ("truck", None): ("veh_tools", 1.0, _VEH_TOOLS, False),
+    ("excavator", None): ("veh_cabin", 1.0, _VEH_GLOVE, False),
+    ("wheel_loader", None): ("veh_cabin", 1.0, _VEH_GLOVE, False),
+    ("motorcycle", None): ("veh_cabin", 0.5, ("hand_tool", "safety_equipment", "protective_gear"),
                            False),
-    ("bicycle", None): ("car_repair", 0.3, ("bicycle_part", "safety_equipment"), False),
-    ("tractor", None): ("farm", 1.0, _VEH_FARM, False),
-    ("farm_trailer", None): ("farm", 0.5, ("garden_tool", "hand_tool", "fastener"), False),
+    ("bicycle", None): ("veh_cabin", 0.3, ("bicycle_part", "safety_equipment"), False),
+    ("tractor", None): ("veh_farm", 1.0, _VEH_FARM, False),
+    ("farm_trailer", None): ("veh_farm", 0.5, ("garden_tool", "hand_tool", "fastener"), False),
     ("kitchen_cabinet", None): ("home_kitchen", 1.0, None, False),
     ("fridge", None): ("home_kitchen", 1.0, None, True),
     ("bathroom_cabinet", None): ("home_bathroom", 1.0, None, False),
@@ -495,6 +499,26 @@ SLOTS = {
     ("storage_crate", "pharm"): ("pharmacy", 0.5, None, False),
     ("storage_rack", "pharm"): ("pharmacy", 0.5, None, False),
 }
+# Fahrzeug-Fundstellen (#95): DB-Fundort, Dichte, Kappen (Stapel, Menge je Stapel, Elterntyp)
+DB_LOC = {"veh_cabin": "car_repair", "veh_tools": "car_repair", "veh_farm": "farm"}
+VEH_CAPS = {"veh_cabin": dict(stacks=4, qty=2, per_parent=2, density=0.1),
+            "veh_tools": dict(stacks=6, qty=3, per_parent=3, density=0.1),
+            "veh_farm": dict(stacks=6, qty=3, per_parent=3, density=0.1)}
+
+
+VEH_TOTAL_STACKS = 6         # Fahrzeug insgesamt (feste Tabelle + DB): hoechstens so viele Stapel ...
+VEH_MAX_QTY = 3              # ... mit hoechstens so vielen Stueck
+
+
+def is_vehicle_tag(tag):
+    return any(t == tag and s[0] in VEH_CAPS for (t, _z), s in SLOTS.items())
+
+
+def zone_key(zone, cid, loc):
+    """Katalog-Ort-Schluessel: Fahrzeuge sind je Stueck ein eigener Ort (nicht je Gebaeude)."""
+    return f"{zone}#{cid}" if loc in VEH_CAPS else zone
+
+
 # Orte, an denen nur bestimmte Elterntypen liegen (Apotheke ist kein Supermarkt)
 LOCATION_PARENTS = {
     "pharmacy": ("medicine", "medical_supply", "hygiene_product", "baby_food", "cleaning_agent"),
@@ -538,7 +562,7 @@ def instances(world):
         s = slot_of(c.tag, zone)
         if s is None:
             continue
-        out.setdefault((zone, s[0]), []).append((cid, s))
+        out.setdefault((zone_key(zone, cid, s[0]), s[0]), []).append((cid, s))
     world.__dict__["_catalog_instances"] = out
     return out
 
@@ -579,6 +603,11 @@ RESOURCE_CAPS = {
     "farm": {"kcal": 150.0, "water": 1.0, "heal": 0.3},
 }
 RESOURCE_CAPS_HOME_DEFAULT = {"kcal": 100.0, "water": 0.5, "heal": 0.3}
+for _loc, _c in VEH_CAPS.items():
+    DENSITY[_loc] = _c["density"]
+    MAX_STACKS[_loc] = _c["stacks"]
+    MAX_PER_PARENT[_loc] = _c["per_parent"]
+    RESOURCE_CAPS[_loc] = {"kcal": 100.0, "water": 0.5, "heal": 0.3}
 RESOURCE_CAPS_DEFAULT = {"kcal": 1000.0, "water": 5.0, "heal": 1.0}
 
 
@@ -602,7 +631,8 @@ def _assign(cat, seed, zone, loc, conts, cache):
     dens = DENSITY.get(loc, 1.0)
     allow = LOCATION_PARENTS.get(loc)
     picks = []
-    for r, cnt in cat.drawable(loc):
+    qty_cap = VEH_CAPS[loc]["qty"] if loc in VEH_CAPS else QTY_CAP
+    for r, cnt in cat.drawable(DB_LOC.get(loc, loc)):
         e = cnt * dens
         if e < MIN_EXPECTED or (allow and r["parent"] not in allow):
             continue
@@ -624,7 +654,7 @@ def _assign(cat, seed, zone, loc, conts, cache):
                 pick = cid
                 break
         # Haeufiges (Erwartungswert) vor Exotischem, Spielrelevanz als Gewicht
-        picks.append((-min(e, 1.0), -(e * (0.5 + relevance(r))), t, r["id"], min(n, QTY_CAP), pick))
+        picks.append((-min(e, 1.0), -(e * (0.5 + relevance(r))), t, r["id"], min(n, qty_cap), pick))
     cap = MAX_STACKS.get(loc, MAX_STACKS_HOME)
     picks.sort()
     budget = dict(RESOURCE_CAPS.get(loc) or (RESOURCE_CAPS_HOME_DEFAULT if loc.startswith("home_")
@@ -668,7 +698,7 @@ def may_hold(world, cid, item, cat=None):
         return False
     c = world.containers[cid]
     s = slot_of(c.tag, world.nodes[c.node].zone)
-    if s is None or not any(loc == s[0] for loc, cnt in r["found"]
+    if s is None or not any(loc == DB_LOC.get(s[0], s[0]) for loc, cnt in r["found"]
                             if cnt * DENSITY.get(loc, 1.0) >= MIN_EXPECTED):
         return False
     allow = LOCATION_PARENTS.get(s[0])
@@ -692,7 +722,8 @@ def contents_for(seed, world, cid, cat=None):
     s = slot_of(c.tag, zone)
     if s is None:
         return []
-    conts = instances(world)[(zone, s[0])]
-    drawn = _assign(cat, seed, zone, s[0], conts, world.__dict__.setdefault("_catalog_drawn", {}))[cid]
+    zk = zone_key(zone, cid, s[0])
+    conts = instances(world)[(zk, s[0])]
+    drawn = _assign(cat, seed, zk, s[0], conts, world.__dict__.setdefault("_catalog_drawn", {}))[cid]
     rng = random.Random(f"{seed}|{cid}|catalog-state")
     return [(i, n, initial_state(cat.recs[i], rng)) for i, n in drawn]

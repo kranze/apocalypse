@@ -139,3 +139,9 @@ transparent**; der Client dreht das Sprite um die Mitte (`angle`). Nach dem Zeic
 | motorcycle | Motorrad von oben (Lenker, Tank, Sitz) | 0,8x2,1 m | G |
 | bicycle | Fahrrad von oben (zwei Räder, Lenker), liegt/steht | 0,6x1,8 m | G |
 Optional (Zustand): Variante mit **aufgeklappten Türen** für `car`/`car_electric`/`van` (`doors_open`, Unfall-/Fluchtszenen), Unfallspuren (Glassplitter, Bremsspur) als Bodendecal.
+
+## Türen und Fenster mit Zustand (Issue #95) – prozedural, keine Platzhalter nötig
+Der Client zeichnet Türblatt (zu/offen/aufgebrochen/verbarrikadiert, verschlossen = rote Tönung + Schloss) und Fenster (zu/offen/eingeschlagen/verbarrikadiert)
+selbst als Vektorformen (`client/src/openings.ts`). Optional später als Sprites (Draufsicht, Rechteck-Maße = Kachelrechteck der Tür/des Fensters, transparent):
+`door_open` (Blatt aufgeschwenkt), `door_broken` (Splitter), `door_barricaded` (Bretter), `lock_icon` (0,5 m), `window_open`, `window_broken`, `window_barricaded`. Bis dahin kein Eintrag in `mapping.json` nötig.
+

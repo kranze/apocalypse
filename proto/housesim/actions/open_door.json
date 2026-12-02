@@ -1,0 +1,45 @@
+{
+  "id": "open_door",
+  "name": "Tür öffnen",
+  "beschreibung": "Eine geschlossene Tür öffnen (nicht verschlossen, nicht verbarrikadiert).",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "tuer": {
+      "typ": "object",
+      "klasse": "door"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "objekt_im_raum",
+      "klasse": "door"
+    },
+    {
+      "art": "zustand",
+      "objekt": "$tuer",
+      "key": "zustand",
+      "wert": "offen",
+      "nicht": true
+    }
+  ],
+  "kosten": [
+    {
+      "effect": "time",
+      "params": {
+        "minutes": 1,
+        "activity": "work"
+      }
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "set_state",
+      "params": {
+        "object": "$tuer",
+        "key": "zustand",
+        "value": "offen"
+      }
+    }
+  ]
+}

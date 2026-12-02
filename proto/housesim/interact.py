@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from . import actions as ACT
 from . import buildings as BL
 from . import dead as DEAD
+from . import windows as WIN
 from . import execute as EX
 from . import catalog as CAT
 from . import items as IT
@@ -34,9 +35,9 @@ from .names import de, de_text, scrub
 from .sim import Sim
 from .world import LOCKS
 
-KINDS = ("container", "door", "corpse", "pet", "tap", "item", "stairs", "elevator", "water")
+KINDS = ("container", "door", "corpse", "pet", "tap", "item", "stairs", "elevator", "water", "window")
 CLASS_OF = {"corpse": "corpse", "pet": "pet", "door": "door", "tap": "hahn",
-            "water": "wasserstelle"}
+            "water": "wasserstelle", "window": "window"}
 MAX_IDEAS, MAX_IDEA_STEPS = 5, 6
 ENUM_LABEL = {"garten": "in den Garten", "nebenan": "in den Nebenraum",
               "draussen": "nach draußen"}
@@ -105,6 +106,44 @@ def _door_stand(sim, door_id):
         return bd["node"]
     ra, rb = sim.world.route(sim.pos, a), sim.world.route(sim.pos, b)
     return a if (ra and (not rb or ra[0] <= rb[0])) else b
+
+
+def _window_name(sim, wid):
+    win = sim.world.windows[wid]
+    return "Fenster (" + de_text(sim.world.nodes[win["inner"]].name) + ")"
+
+
+def _window_stand(sim, wid):
+    """Seite des Fensters, von der aus gehandelt wird: die eigene Seite, sonst innen, wenn die Figur
+    im selben Gebaeude ist, sonst aussen."""
+    win = sim.world.windows[wid]
+    if sim.pos in (win["inner"], win["outer"]):
+        return sim.pos
+    w = sim.world
+    inside = (win["bld"] is not None and w.nodes[sim.pos].bld == win["bld"]) or              (win["bld"] is None and sim.pos in w.home_rooms)
+    return win["inner"] if inside else win["outer"]
+
+
+def door_view(sim, did):
+    """Darstellungszustand einer Tuer fuer die API (#95): ``state`` open|closed|locked|broken|
+    barricaded, ``passable``, ``front`` (Haustuer eines Gebaeudes), ``lock`` (Schloss-ID oder None)."""
+    a, b = _door_sides(did)
+    lk = _door_lock(sim, did)
+    ob = sim.obj_get(did)
+    ls = sim.locks.get(lk) if lk else None
+    if ob == "verbarrikadiert":
+        st = "barricaded"
+    elif ls == "locked" or ob == "verschlossen":
+        st = "locked"
+    elif ls == "broken" or ob == "kaputt":
+        st = "broken"
+    elif ob == "offen":
+        st = "open"
+    else:
+        st = "closed"
+    nodes = sim.world.nodes
+    return dict(state=st, passable=st in ("open", "closed", "broken"), lock=lk,
+                front=any(nodes[n].kind in ("outside", "outdoor") for n in (a, b) if n in nodes))
 
 
 def _home_door_ids(sim):
@@ -250,13 +289,13 @@ def _info(sess, ref):
         a, b = _door_sides(rid)
         e = w.edges.get((a, b))
         bd = w.bdoors.get(tuple(sorted((a, b))))
-        if e is None or e["outside"] or not (bd or rid in _home_door_ids(sim)):
+        if e is None or (e["outside"] and not bd) or not (bd or rid in _home_door_ids(sim)):
             raise InteractError("unbekannte Tür")
         if bd:                                        # Tuer eines fremden Gebaeudes (#92)
             rn = w.nodes[bd["node"]]
             return dict(kind=kind, id=rid, name=_door_name(sim, rid), node=_door_stand(sim, rid),
-                        rect=bd["rect"], tile=[bd["rect"][0], bd["rect"][1]], frame=rn.frame,
-                        level=bd["level"])
+                        rect=bd["rect"], tile=[bd["rect"][0], bd["rect"][1]],
+                        frame=bd.get("frame", rn.frame), level=bd["level"])
         rect = w.door_rects.get(tuple(sorted((a, b))))
         if rect is None:                              # Kellertuer: Markierung im Flur (Darstellung)
             flur = a if a in w.home_rooms else b
@@ -264,6 +303,14 @@ def _info(sess, ref):
             rect = [t[0], t[1], 1, 1]
         return dict(kind=kind, id=rid, name=_door_name(sim, rid), node=_door_stand(sim, rid),
                     rect=rect, tile=[rect[0], rect[1]])
+    if kind == "window":
+        wid = str(rid)[7:] if str(rid).startswith("window:") else None
+        win = w.windows.get(wid)
+        if win is None:
+            raise InteractError("unbekanntes Fenster")
+        return dict(kind=kind, id=rid, name=_window_name(sim, wid), node=_window_stand(sim, wid),
+                    rect=list(win["rect"]), tile=[win["rect"][0], win["rect"][1]],
+                    frame=win["frame"], level=win["level"], cell=win["cell"])
     if kind == "corpse":
         row = next((c for c in sess._corpses() if c["id"] == rid), None)
         if row is None:
@@ -326,6 +373,12 @@ def targets(sess):
             lk = _door_lock(sim, rid)
             d["state"] = ("verschlossen" if lk and sim.locks.get(lk) == "locked"
                           else sim.door_state(*_door_sides(rid)))
+            d["door"] = door_view(sim, rid)
+        elif kind == "window":
+            d["state"] = WIN.get(sim, rid[7:])
+            d["window"] = dict(state=WIN.display_state(sim, rid[7:]),
+                               passable=WIN.passable(sim, rid[7:]),
+                               latched=w.windows[rid[7:]]["latched"])
         elif kind == "corpse":
             d["state"] = sim.obj_get(rid)
         elif kind == "pet":
@@ -370,13 +423,16 @@ def targets(sess):
     keys, loose = BL.near_buildings(sess)                       # fremde Gebaeude in Sichtweite (#92)
     inside = w.nodes[sim.pos].bld
     for key in keys:                       # von aussen sieht man nur das Erdgeschoss (Etagen erst drinnen)
-        bd = w.bld[key]
+        bd = w.bld.get(key) or w.coarse_bld[key]
         for cid in bd["containers"]:
             if key == inside or w.cont_geo[cid]["level"] == 0:
                 add("container", cid)
         for a, b in bd["doors"]:
             if key == inside or w.bdoors[(a, b)]["level"] == 0:
                 add("door", Sim.door_id(a, b))
+    for wid, win in sorted(w.windows.items()):                  # Fenster (#95): Starthaus + Gebaeude in Sichtweite
+        if win["bld"] is None or win["bld"] in keys:
+            add("window", WIN.oid(wid))
     for cid in loose:
         add("container", cid)
     return out
@@ -403,6 +459,14 @@ def _blocking_lock(sim, dest):
         if lk and sim.locks.get(lk) == "locked" \
                 and not (sim.can_unlock(lk) or (lk == "cellar" and sim.world.key_container)):
             return lk
+    return None
+
+
+def _lock_door_id(w, lk):
+    """Tuer-ID der Kante, die das Schloss ``lk`` sperrt (None, wenn keine)."""
+    for (a, b), e in sorted(w.edges.items()):
+        if a < b and e["lock"] == lk:
+            return Sim.door_id(a, b)
     return None
 
 
@@ -458,6 +522,18 @@ def _relevant(sim, aid, kind, rid):
             return st != "verbarrikadiert"
         if aid == "clear_barricade":
             return st == "verbarrikadiert"
+        if aid in ("open_door", "close_door"):
+            v = door_view(sim, rid)
+            if aid == "open_door":
+                return v["state"] == "closed"
+            return v["state"] == "open"
+    if kind == "window":
+        st = WIN.get(sim, rid[7:])
+        rules = {"window_open": st == "zu", "window_close": st == "offen",
+                 "window_smash": st in ("zu", "offen"), "window_climb": st in ("offen", "kaputt"),
+                 "window_barricade": st != "verbarrikadiert",
+                 "window_unbarricade": st == "verbarrikadiert"}
+        return rules.get(aid, True)
     return True
 
 
@@ -567,6 +643,10 @@ def _container_cands(sess, cid):
             tool = _tool_hint(lk)
             cand.needs = [de(tool)] if not _tool_for(sim, lk) else []
         out.append(cand)
+        if lk:                      # Weg zum Behaelter versperrt: Zugang gleich hier anbieten (#95)
+            did = _lock_door_id(w, lk)
+            if did:
+                out += [c for c in _door_cands(sess, did) if "/unlock" in c.id or "/force." in c.id]
         return out
     stacks = {}
     for s in sim.contents[cid]:

@@ -139,7 +139,7 @@ Klickbare Ziele des Starthauses und des aktuellen Ortes:
 - `rect` (Kacheln, `[x, y, w, h]`) ist die Trefferfläche; `null` ohne Kartenposition (Keller-Behälter ohne passendes
   Kellerobjekt, nur wenn die Figur dort ist; mit Stockwerken (#83) haben Keller-Behälter `rect` und `level: -1`). Die Kellertür bekommt eine Markierungskachel im Flur (reine Darstellung). Leichen/Tiere:
   `tile` wie im State, der Client nimmt für die Trefferfläche die tatsächliche Sprite-Position.
-- Nicht enthalten (Sim kennt dafür keine Aktion bzw. Position): Fenster, Autos, Möbel ohne Inhalt.
+- Seit #95 zusätzlich Ziele `ref.kind` `window` und die Zustandsfelder `door`/`window` (siehe „Türen und Fenster (#95)“). Nicht enthalten (Sim kennt dafür keine Aktion bzw. Position): Möbel ohne Inhalt, Fenster und Türen oberhalb des Erdgeschosses fremder Gebäude.
 
 ### `POST /api/interact/options`
 `{"ref": {"kind", "id"}, "with_item": "crowbar" | null}` →
@@ -460,7 +460,7 @@ Zell-Export (Hex-Welt, nur OSM-Quelle) enthält zusätzlich zu den Garagen-Autos
 - `vehicle.scene`: `street` (Straßenrand/vereinzelt), `lot` (Parkplatz-Stellplatz), `yard` (Gewerbe/Hof), `site` (Baustelle), `crash` (Unfall an Kreuzung,
   quer, Türen teils offen), `flight` (stehengelassenes Fahrzeug am Verkehrsknoten).
 - `contents`: wie bei allen Behältern (feste Tabellen mit Gegenständen, die der Sim-Kern kennt; nichts ist erfunden). Das Plündern selbst läuft über den
-  allgemeinen Behälter-Weg (`loot_tag` + `contents`), Fundorte im Katalog siehe `proto/housesim/catalog.py` (`SLOTS`, Orte `car_repair`/`farm`, mit Deckeln).
+  allgemeinen Behälter-Weg (`loot_tag` + `contents`), Fundorte im Katalog siehe `proto/housesim/catalog.py` (`SLOTS`): seit #95 hat jedes Fahrzeug eine **eigene kleine Fundstelle** (`veh_cabin` Handschuhfach/Ablage für alle, `veh_tools` Werkzeugkiste nur Transporter/Lkw, `veh_farm` nur Traktor/Anhänger) mit harten Kappen (feste Tabelle + DB zusammen höchstens 6 Stapel, je Stapel 1–3 Stück, `VEH_CAPS`); nie mehr Werkstatt-Mengen.
 - Verteilung (deterministisch je Zelle aus Seed + Zell-ID, Generator `proto/worldgen/osmworld/vehicles.py`): Straßenrand an Wohnstraßen
   (`parking:lane*`, sonst Heuristik nach Straßentyp), Parkplätze (`amenity=parking`) im Stellplatz-Raster (bei Läden/Gewerbe dichter), Transporter/Lkw auf
   Gewerbe-/Industrieflächen, Traktor + Anhänger auf `landuse=farmyard` und an Hofgebäuden, Bagger/Radlader auf `landuse=construction`, Motorräder und
@@ -468,3 +468,45 @@ Zell-Export (Hex-Welt, nur OSM-Quelle) enthält zusätzlich zu den Garagen-Autos
   berührt nie den 1,6-m-Mittelstreifen einer Straße, Tür- und Eingangszonen bleiben frei; höchstens 90 Fahrzeuge je Zelle, 40 je Parkplatz.
 - Sprites: `art/sprites/mapping.json` → `objects` (Typ → Sprite, Front oben); fehlende Sprites zeichnet der Client als Draufsicht-Platzhalter (Farbe je Typ,
   Windschutzscheibe/Kabine, aufgeklappte Türen bei `doors_open`). Sprite-Liste: `art/ASSETLIST.md`.
+
+## Türen und Fenster (#95)
+Zustand und Aktionen kommen aus dem Sim-Kern; der Client rechnet nichts (`client/src/openings.ts` zeichnet nur, `scene.ts` sperrt nur den Laufweg).
+
+**Zustandsfelder in `GET /api/objects`** (zusätzlich zu `state`, dem deutschen Anzeigewort):
+```json
+{"ref": {"kind": "door", "id": "door:<Zelle>:bf5|<Zelle>:r12"}, "rect": [17, 56, 4, 2], "frame": 5, "level": 0, "cell": "<Zelle>",
+ "state": "verschlossen",
+ "door": {"state": "open|closed|locked|broken|barricaded", "passable": false, "lock": "<Zelle>:bld5", "front": true}}
+{"ref": {"kind": "window", "id": "window:<Zelle>_5_3"}, "name": "Fenster (Wohnzimmer)", "rect": [12, 0, 4, 1], "frame": 5, "level": 0, "cell": "<Zelle>",
+ "state": "zu", "window": {"state": "open|closed|broken|barricaded", "passable": false, "latched": true}}
+```
+- `door.state`: `open`/`closed` (Blatt), `locked` (Schloss `lock` verschlossen), `broken` (aufgebrochen bzw. kaputt), `barricaded`. `door.passable` ist `false`
+  bei `locked` und `barricaded`: **der Client-Navigator sperrt diese Türkacheln** (`nav.applyBlocks`), schon der Klick-Weg läuft nicht hindurch. `door.front`:
+  Haustür (eine Seite ist draußen). `door.lock`: Schloss-ID oder `null`. Nach jeder Aktion neu holen (der Client lädt `/api/objects` nach jedem Zug).
+- Haustüren **aller** fremden Häuser stehen als Ziele (`door:<Eingang>|<Raum>`): auch die Grobknoten „Nachbarhaus 1/2“, Supermarkt und Apotheke
+  (`door:n1|n1_front`); sie verwenden dieselbe Schloss-Regel wie jedes fremde Haus (in der Hex-Welt ~80 % der Häuser verschlossen). Ihre Möbel (`cell:oN`) haben
+  `cell`/`frame`/`level`/`rect` wie alle anderen.
+- Fenster: `ref.id` = `window:<Zelle>_<Gebäude>_<n>`; `rect` = Fensterband-Segment (höchstens 6 Kacheln) im Raster von `frame` (Ebene 0), `node` = die Seite, von der
+  gehandelt wird (innen, wenn die Figur im Gebäude ist, sonst der Eingang). Nur Fenster des Starthauses und fremder Gebäude in Sichtweite. `window.latched`: von
+  außen nicht zu öffnen (nur einschlagen). Anfangs ~10 % der Fenster offen. Fenster bleiben als `struct: window`-Kacheln im Navigator unbegehbar; Durchsteigen ist eine Aktion.
+
+**Klick-Zuordnung.** Frame-IDs sind nur je Zelle eindeutig: ein Ziel gehört zu `(cell, frame, level)`, die Trefferfläche ist `rect` in dessen lokalem Raster. Der Client
+rechnet den Zeiger je Ziel in das Raster der *eigenen* Zelle zurück (Zellversatz + Frame-Drehung der Layer-Daten dieser Zelle); Ziele geladener Nachbarzellen sind
+klickbar (laufen tut dann der Sim-Kern). Behälter am Toten (Tasche/Geldbeutel) liegen nebeneinander (`rect` um 2 Kacheln versetzt).
+
+**Optionen (`POST /api/interact/options`).**
+- Tür: `door/<id>/go.<Knoten>`, `unlock`, `force.<tool|bare>`, dazu Aktionen `open_door` („Tür öffnen“, nur geschlossene, nicht verschlossene), `close_door`,
+  `barricade_door`, `clear_barricade`. Ist der Weg zu einem Behälter von einer verschlossenen Haustür versperrt, bietet **der Behälter selbst** `unlock`/`force` der Tür
+  gleich mit an (die Durchsuchen-Option bleibt mit Grund gesperrt).
+- Fenster (`kind: "window"`, Aktionen `actions/window_*.json`, Wirkung `window` in `effects.py`, Logik `proto/housesim/windows.py`):
+  `window_look` (hineinsehen/hinaussehen, 1 min: Raum, Tote – entdeckt sie –, Tiere), `window_open`/`window_close` (0,5 min; von außen nur unverriegelt),
+  `window_smash` (1 min, Lärm 3 mit Werkzeug / 4 mit der Faust, Faust gegen Glas 35 % Verletzung, Handschuhe senken das Risiko), `window_climb` (3 min, setzt die Figur auf die
+  andere Seite; eingeschlagen: 20 % Scherbenrisiko; nicht mit Einkaufswagen, nicht mit voller Last), `window_barricade` (von innen, 15 min, Hammer + 2 Bretter
+  `wood_plank`/`interior_wood_board`/…, Bretter sind eine Senke `used`, Lärm 1,5), `window_unbarricade` (von innen, 8 min, Werkzeug). Zustände `zu | offen | kaputt | verbarrikadiert`
+  (`kaputt` bleibt: nach dem Lösen der Bretter ist die Scheibe weiter zerbrochen); offene/kaputte Fenster zählen für Lüften/Geruch/Tiere.
+- Alles läuft über Sim-Kern-Funktionen (Zeit, Ledger grün); der Client zeigt nur Optionen und Zustand.
+
+**Darstellung im Client** (`client/src/openings.ts`, prozedural – keine neuen Sprites nötig): Tür zu = Blatt in der Öffnung · offen = Blatt im 90°-Winkel am
+Scharnier aufgeschwenkt · verschlossen = rot getönt + Schloss-Symbol · aufgebrochen = Splitter in der Öffnung · verbarrikadiert = Bretter mit Nägeln.
+Fenster zu = Scheibe · offen = zwei aufgeschwenkte Flügel · eingeschlagen = Scherben + Risse · verbarrikadiert = senkrechte Bretter. Gezeichnet bei Sichtbreite ≤ 120 m
+(Fenster ≤ 60 m), nicht in der Gesamtansicht.

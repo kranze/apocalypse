@@ -125,6 +125,8 @@ class World:
         self.cell_rooms = {}           # Zelle -> Raum-Knoten fremder Gebaeude (Kachel -> Knoten)
         self.guard_all = {}            # Schloss-ID -> alle Knoten hinter dem Schloss (Gebaeude)
         self.foreign_locks = set()     # Schloss-IDs fremder Gebaeude
+        self.windows = {}              # Fenster der Hex-Welt (#95): ID -> dict(rect, frame, inner, outer ...)
+        self.coarse_bld = {}           # (Zelle, ID) -> Gebaeude-Eintrag der Grobknoten (Nachbarhaus 1/2, Laeden)
 
     def add_node(self, node):
         self.nodes[node.id] = node
@@ -166,7 +168,8 @@ class World:
                     if rx <= x < rx + rw and ry <= y < ry + rh:
                         return nid
             for n in self.nodes.values():            # Keller, fremde Wohnungen (#83)
-                if n.rects and n.level == level and n.frame == frame and n.id not in self.home_rooms:
+                if n.rects and n.level == level and n.frame == frame and n.id not in self.home_rooms \
+                        and n.bld is None and (n.cell is None or n.cell == cell):
                     for (rx, ry, rw, rh) in n.rects:
                         if rx <= x < rx + rw and ry <= y < ry + rh:
                             return n.id
@@ -777,8 +780,9 @@ def build(seed, wd=None, cells=None):
         return front
 
     plot_nodes("home", sb, "Haus", ("drive", "garden"), home_cell)
-    specs = [("n1", "Nachbarhaus 1", neigh[0], "n1_door", rng.random() < 0.5, "house"),
-             ("n2", "Nachbarhaus 2", neigh[1], "n2_door", rng.random() < 0.5, "house"),
+    p_house = 0.8 if cells is not None else 0.5    # Hex-Welt: dieselbe Regel wie buildings.P_LOCKED
+    specs = [("n1", "Nachbarhaus 1", neigh[0], "n1_door", rng.random() < p_house, "house"),
+             ("n2", "Nachbarhaus 2", neigh[1], "n2_door", rng.random() < p_house, "house"),
              ("super", "Supermarkt", super_b, "super_door", rng.random() < 0.8, "shop"),
              ("pharm", "Apotheke", pharm_b, "pharm_door", True, "shop")]
     coarse = []
@@ -795,11 +799,19 @@ def build(seed, wd=None, cells=None):
             n.cart_ok = True
         w.add_node(n)
         pre = "" if bcid == home_cell else f"{bcid}:"       # IDs je Zelle eindeutig
+        cids = []
         for o in ctx_of(bcid).wd["objects"]:
             if o["building"] == b["id"] and o["loot_tag"]:
-                w.add_container(Container(f"{pre}o{o['id']}", nid, o["type"], o["loot_tag"],
+                cid_ = f"{pre}o{o['id']}"
+                w.add_container(Container(cid_, nid, o["type"], o["loot_tag"],
                                           o["type"], xy=(o["x"], o["y"])))
+                if cells is not None:                # Klickziel im Client (#95): Rechteck im Frame
+                    w.cont_geo[cid_] = dict(rect=[o["x"], o["y"], o["w"], o["h"]],
+                                            frame=o.get("frame", b.get("frame")), level=0)
+                    cids.append(cid_)
         w.add_edge(front, nid, DOOR_MIN + 0.2, lock=lock, outside=True)
+        if cells is not None:
+            _coarse_building(w, ctx_of(bcid), bcid, b, nid, name, kind, front, lock, cids)
         coarse.append((nid, lock, locked))
     # Strassenabschnitte verbinden: Spannbaum (Prim) + je Strasse die 2 naechsten
     sids = [f"street_{z}" for z in ("home", "n1", "n2", "super", "pharm")]
@@ -881,6 +893,10 @@ def build(seed, wd=None, cells=None):
                 n.cell = home_cell
         w.cell_grids = {c: ctx_of(c).grids for c in ctxs}
     w.finalize_names()
+    if cells is not None:                 # Fenster des Starthauses (#95)
+        from . import windows as WIN
+        WIN.register(w, home_cell, sb["id"], wd, sb,
+                     lambda x, y: nid_of.get(_room_at(rooms, x, y)), "outside")
     w.placed = {(home_cell, sb["id"])} | {(bcid, b["id"]) for (_n, _nm, (bcid, b), *_r) in specs}
     w.sync_cells()
     if w.player_start and w.player_start_level:      # Wohnung im Obergeschoss: dort starten
@@ -894,6 +910,32 @@ def build(seed, wd=None, cells=None):
               "super_m": round(r_super[1]) if r_super else None,
               "locked": sorted(k for k, v in locks_init.items() if v == "locked")}
     return w
+
+
+def _coarse_building(w, ctx, cid, b, nid, name, kind, front, lock, cids):
+    """Grobknoten (Nachbarhaus 1/2, Supermarkt, Apotheke) wie ein fremdes Gebaeude fuer Klicks (#95):
+    Haustuer als Portal (``bdoors``), Behaelter mit Geometrie, Fenster. Reine Weltdaten."""
+    from . import windows as WIN
+    wd = ctx.wd
+    frames = {f["id"]: f for f in wd.get("frames", [])}
+    key = (cid, b["id"])
+    fd = b["front_door"]
+    k = tuple(sorted((front, nid)))
+    w.bdoors[k] = dict(rect=[fd[0], fd[1], fd[2], fd[3]], node=front, level=0, bld=key,
+                       frame=b.get("frame"), coarse=True)
+    br = b["rect"]
+    cx, cy = br[0] + br[2] / 2.0, br[1] + br[3] / 2.0
+    fr = b.get("frame")
+    if fr is not None:
+        cx, cy = FR.to_world(frames[fr], cx, cy)
+    org = ctx.origin
+    rms = [r for r in wd["rooms"] if r["building"] == b["id"]]
+    w.coarse_bld[key] = dict(cell=cid, id=b["id"], type=kind, zone=nid, label=name, entrance=front,
+                             entry=nid, lock=lock, nodes=[nid], containers=list(cids), doors=[k],
+                             rooms={}, center=(cx + org[0], cy + org[1]),
+                             radius=math.hypot(br[2], br[3]) / 2.0, coarse=True)
+    WIN.register(w, cid, b["id"], wd, b, lambda x, y: nid if _room_at(rms, x, y) is not None else None,
+                 front, key)
 
 
 # ------------------------------------------------------------------ Zonen-Helfer (Aussengraph)

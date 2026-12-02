@@ -206,12 +206,13 @@ def test_catalog_slots_and_sim_loot_tables():
     cat = CAT.get()
     for t in V.VEHICLE_TAGS:
         s = CAT.slot_of(t, "home")
-        assert s is not None and s[0] in ("car_repair", "farm") and s[2] is not None, t
+        assert s is not None and s[0] in CAT.VEH_CAPS and s[2] is not None, t
         assert t in IT.LOOT and IT.LOOT[t], t
         assert all(i in IT.ITEMS for i, *_ in IT.LOOT[t])
     # Deckel: ein Fahrzeug ersetzt nie ein Lager
-    for loc in ("car_repair", "farm"):
-        assert CAT.MAX_STACKS[loc] <= 30 and CAT.RESOURCE_CAPS[loc]["kcal"] <= 150
+    for loc in CAT.VEH_CAPS:                       # eigene kleine Fundstellen (#95)
+        assert CAT.MAX_STACKS[loc] <= 6 and CAT.RESOURCE_CAPS[loc]["kcal"] <= 150
+        assert CAT.VEH_CAPS[loc]["qty"] <= 3 and CAT.DB_LOC[loc] in ("car_repair", "farm")
     assert cat is not None
 
 

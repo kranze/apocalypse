@@ -1,0 +1,28 @@
+{
+  "id": "window_smash",
+  "name": "Fenster einschlagen",
+  "beschreibung": "Die Scheibe einschlagen: laut, mit Werkzeug sicherer; Scherben verletzen ohne Handschuhe.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "fenster": {
+      "typ": "object",
+      "klasse": "window"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "objekt_im_raum",
+      "klasse": "window"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "window",
+      "params": {
+        "op": "smash",
+        "object": "$fenster"
+      }
+    }
+  ]
+}

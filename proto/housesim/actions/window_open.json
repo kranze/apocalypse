@@ -1,0 +1,28 @@
+{
+  "id": "window_open",
+  "name": "Fenster öffnen",
+  "beschreibung": "Ein geschlossenes Fenster öffnen. Von außen nur, wenn es nicht verriegelt ist.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "fenster": {
+      "typ": "object",
+      "klasse": "window"
+    }
+  },
+  "bedingungen": [
+    {
+      "art": "objekt_im_raum",
+      "klasse": "window"
+    }
+  ],
+  "wirkungen": [
+    {
+      "effect": "window",
+      "params": {
+        "op": "open",
+        "object": "$fenster"
+      }
+    }
+  ]
+}

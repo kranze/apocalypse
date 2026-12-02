@@ -23,6 +23,7 @@ import re
 from . import items as IT
 from . import sources as SRC
 from . import water as WATERQ
+from . import windows as WIN
 from .names import HUNGER, SLEEPY, THIRST, de, de_text, stage
 from .sim import Result
 from .world import LOCKS
@@ -46,6 +47,7 @@ OBJ_CLASSES = {
     "pet": (),                       # Tiere (#70): Zustand nur durch den Sim-Kern, nie per set_state
     "wasserstelle": (),              # Wasserquellen (#85): Qualitaet/Verfuegbarkeit nur im Sim-Kern
 }
+WINDOW_OPS = ("look", "open", "close", "smash", "climb", "barricade", "clear")
 TOOL_AFFORDANCES = ("force", "stove", "cover", "contain_liquid", "dig")
 CONSERVED = ("kcal", "water", "heal", "force", "cap", "stove", "gas")   # Summe Out <= In
 ID_RE = re.compile(r"^[A-Za-z0-9_:|.\-]{1,48}$")
@@ -276,7 +278,16 @@ class SetStateE(Effect):
         cur = sim.obj_get(o)
         if cur == "kaputt" and v != "kaputt":
             return "kaputt laesst sich nicht mehr aendern"
+        if cls == "window" and o[7:] in sim.world.windows:     # echte Fenster (#95): nur zu/offen
+            return WIN.check(sim, "open" if v == "offen" else "close", o[7:])                 if v in ("offen", "zu") else "echte Fenster aendern ihren Zustand nur ueber window"
         if cls == "door":
+            if v == "offen":
+                a, b = o[5:].split("|")
+                e = sim.world.edges.get((a, b))
+                if e and e["lock"] and sim.locks.get(e["lock"]) == "locked":
+                    return "die Tuer ist verschlossen"
+                if cur in ("verbarrikadiert", "verschlossen"):
+                    return f"die Tuer ist {cur}"
             if v == "verbarrikadiert" and not sim.heavy_furniture_here():
                 return "zum Verbarrikadieren fehlt schweres Moebel im Raum"
             if v == "verschlossen" and not sim.has_key_for("garage"):
@@ -304,6 +315,25 @@ class SetStateE(Effect):
                 "offen": "offen", "verschlossen": "abgeschlossen", "kaputt": "kaputt",
                 "unberuehrt": "unberührt", "verhangen": "verhangen"}.get(v, v)
         return [f"{name} ist jetzt {word}."]
+
+
+class WindowE(Effect):
+    name = "window"
+    doc = ("Fenster der Hex-Welt bedienen (#95): look|open|close|smash|climb|barricade|clear; "
+           "Zeit, Laerm, Glasverletzung, Bretter und Positionswechsel bucht der Sim-Kern")
+    params = {"op": dict(t="enum", values=WINDOW_OPS), "object": dict(t="str")}
+
+    def check_state(self, p, sim):
+        o = p["object"]
+        if not o.startswith("window:"):
+            return f"{o} ist kein Fenster"
+        return WIN.check(sim, p["op"], o[7:])
+
+    def apply(self, p, sim):
+        return WIN.apply(sim, p["op"], p["object"][7:])
+
+    def describe(self, res, sim):
+        return WIN.text(res)
 
 
 class TransformE(Effect):
@@ -949,7 +979,7 @@ class TreatWaterE(Effect):
         return [f"Du {how} {res.info['qty']} Flasche(n) Wasser."]
 
 
-EFFECTS = {e.name: e for e in (TimeE(), MoveItemE(), SetStateE(), TransformE(), DrainE(),
+EFFECTS = {e.name: e for e in (TimeE(), MoveItemE(), SetStateE(), WindowE(), TransformE(), DrainE(),
                                InfoE(), RiskE(), MoodE(), ObserveE(), ChargeE(), PostE(), ReplyE(), TravelE(),
                                OpenE(), BreachE(), ConsumeE(), SleepE(),
                                CarryBodyE(), BuryBodyE(),

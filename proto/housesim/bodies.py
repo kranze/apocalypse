@@ -210,7 +210,8 @@ def tick_world(sim, dt):
 
 # ------------------------------------------------------------------ Geruch / Fliegen
 def _window_open(sim, node):
-    return sim.obj_state.get(f"window:{node}", {}).get("zustand") == "offen"
+    from . import windows as WIN
+    return sim.obj_state.get(f"window:{node}", {}).get("zustand") == "offen" or WIN.any_open(sim, node)
 
 
 def room_smell(sim, node):
