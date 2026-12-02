@@ -93,7 +93,8 @@ def _poisson(r, lam):
 def label(s):
     """Anzeigename mit Entfernung: "Ingrid M. (38 km Richtung Osten, Brunnental)"."""
     if s.get("intl"):
-        return f"{s['name']} ({s['ortname']}, {s['km']:,} km)".replace(",", ".")
+        km = f"{s['km']:,}".replace(",", ".")
+        return f"{s['name']} ({s['ortname']} · {km} km)"
     return f"{s['name']} ({s['km']} km Richtung {s['richtung']}, {s['ortname']})"
 
 
@@ -103,8 +104,21 @@ def kanal(s, wohnort="kleinstadt"):
     return channel_name("regional", wohnort) if s["km"] <= 25 else channel_name("ueberregional", wohnort)
 
 
-@lru_cache(maxsize=64)
+_AVOID = {}
+
+
+def avoid_first_name(seed, first):
+    """Vorname der Spielfigur (#110): Kontakte tragen nie denselben Vornamen. Pro Seed gemerkt,
+    damit die vielen roster()-Aufrufer ihre Signatur behalten; der Cache-Schluessel enthaelt ihn."""
+    _AVOID[seed] = str(first or "").strip()
+
+
 def roster(seed, wohnort="kleinstadt"):
+    return _roster(seed, wohnort, _AVOID.get(seed, ""))
+
+
+@lru_cache(maxsize=64)
+def _roster(seed, wohnort="kleinstadt", avoid=""):
     """Die erreichbaren Ueberlebenden (nur ONLINE-Menschen kommen vor; alle anderen sind fuer
     das Spiel stumm). Dichtemodell: je Entfernungsring Poisson-verteilte Bewohner
     (``dichte.ringe``), jeder mit ``online_anteil`` online, nur ein Teil schreibt oeffentlich.
@@ -136,7 +150,7 @@ def roster(seed, wohnort="kleinstadt"):
             vor = D["vornamen"][sex][r.randrange(len(D["vornamen"][sex]))]
             ini = D["nachnamen_initialen"][r.randrange(len(D["nachnamen_initialen"]))]
             name = f"{vor} {ini}."
-            if name not in used:
+            if name not in used and vor != avoid:
                 used.add(name)
                 break
         beruf = D["berufe"][r.randrange(len(D["berufe"]))][0 if sex == "m" else 1]
@@ -204,6 +218,8 @@ def sender_ok(s, t):
 def _fill(text, s, extra=None):
     d = {"vorname": s["vorname"], "name": s["name"], "beruf": s["beruf"], "ort": s["ort"]}
     d.update(extra or {})
+    text = text.replace("aus {ort}", "aus {ortname}")      # "aus in X" -> "aus X" (#110)
+    d["ortname"] = s.get("ortname", s["ort"])
     for k, v in d.items():
         text = text.replace("{" + k + "}", str(v))
     return text

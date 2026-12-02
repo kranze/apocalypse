@@ -186,7 +186,10 @@ def test_reply_to_survivor_request_books_time_and_battery(client):
     assert stand["bitte"]["stand"] in ("erfuellt", "zugesagt")
     # freier Wortlaut an einen gelesenen Ueberlebenden
     r = act(client, "social", "reply", {"thread": q["sid"], "text": "Danke, ich melde mich."})
-    assert r["ok"] and s.my_answers[-1]["text"] == "Danke, ich melde mich."
+    assert r["ok"]
+    # Antwort auf den Beitrag eines bekannten Kontakts fuehrt in dessen Gespraech (#110)
+    log = s.contacts["talks"][q["sid"]]["log"]
+    assert any(m["text"] == "Danke, ich melde mich." and m["who"] == "me" for m in log)
     r = client.post("/api/phone/action", json={"app": "social", "action": "reply",
                                                "params": {"request_id": "req:zz"}})
     assert r.status_code == 400

@@ -416,11 +416,11 @@ export class PhoneOverlay {
     }));
     this.screen.append(el('h4', 'ph-sub', `${x.name}, ${x.beruf}`));
     const trust = x.trust === null ? 'noch unbekannt' : `${Math.round(x.trust * 100)} %`;
-    this.screen.append(el('p', 'ph-hint', `${x.km} km Richtung ${x.richtung} (${x.ort}) · Vorräte: ${x.supplies} · Wasser: ${x.water} · Fähigkeiten: ${x.skills.join(', ')} · braucht: ${x.needs.map((n) => NEED[n] ?? n).join(', ')} · Vertrauen: ${trust}`));
+    this.screen.append(el('p', 'ph-hint', `${x.km} km Richtung ${x.richtung} (${x.ort}) · Vorräte: ${x.supplies} · Wasser: ${x.water} · Fähigkeiten: ${x.skills.join(', ')} · braucht: ${x.needs.length ? x.needs.map((n) => NEED[n] ?? n).join(', ') : 'nichts Dringendes'} · Vertrauen: ${trust}`));
     for (const m of x.log) this.screen.append(el('div', m.who === 'me' ? 'ph-msg me' : 'ph-msg', (m.who === 'system' ? '· ' : '') + m.text));
     if (x.meeting) {
       const m = x.meeting;
-      this.screen.append(el('p', 'ph-hint', `Verabredet: ${m.who_moves === 'they' ? 'Er/sie kommt zu dir' : 'Du gehst zu ' + m.point.name} (${m.point.name}). Bedingungen: ${m.conditions.map((q) => q.text).join(' ')}`));
+      this.screen.append(el('p', 'ph-hint', `Verabredet: ${m.who_moves === 'they' ? 'Er/sie kommt zu dir' : 'Du gehst zu ' + m.point.name}${m.km !== undefined ? ` (${m.km} km, ca. ${m.travel})` : ''}${m.arrive_text ? `. Ankunft etwa ${m.arrive_text}, Frist ${m.deadline_text}` : ''}. Bedingungen: ${m.conditions.map((q) => q.text).join(' ')}`));
     }
     const bar = el('div', 'ph-bar');
     if (x.status === 'counter') bar.append(this.btn('Gegenvorschlag annehmen', () => void this.run('accept_counter', { sid: x.sid, channel: this.cChan }), 'primary'));

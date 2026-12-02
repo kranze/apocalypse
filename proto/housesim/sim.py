@@ -203,6 +203,10 @@ class Sim:
         self.legacy_only = IT.LEGACY_ONLY if legacy_only is None else bool(legacy_only)
         self.profile = profile            # Charakterprofil (#68) oder None = Altverhalten
         self.wohnort = profile.wohnort if profile else "kleinstadt"
+        if profile is not None and str(getattr(profile, "name", "") or "").strip():
+            CON.SURV.avoid_first_name(seed, profile.name.split()[0])      # #110
+        else:
+            CON.SURV.avoid_first_name(seed, "")
         self.profile_pending = {}        # cid -> [(item, qty)] Start-Gegenstaende (#68)
         self.world = world or get_world(seed)
         r = random.Random(f"{seed}|infra")

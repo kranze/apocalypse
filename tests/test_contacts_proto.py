@@ -330,3 +330,46 @@ def test_roundtrip_through_savegame(tmp_path):
     for s in (s1, s2):
         s._advance(t["meeting"]["t_meet"] - s.t + 5.0, "wait")
     assert s1.contacts == s2.contacts and s2.contacts["talks"]["s1"]["status"] == "arrived"
+
+
+def test_contact_names_avoid_player_first_name(tmp_path):
+    from proto.housesim import survivors as SURV
+    ref = SURV.roster(SEED, "kleinstadt")
+    first = ref[1]["vorname"]
+    SURV.avoid_first_name(SEED, first)
+    try:
+        r2 = SURV.roster(SEED, "kleinstadt")
+        assert all(x["vorname"] != first for x in r2 if not x.get("intl"))
+        assert r2 == SURV.roster(SEED, "kleinstadt")          # deterministisch
+    finally:
+        SURV.avoid_first_name(SEED, "")
+
+
+def test_text_grammar_and_labels():
+    from proto.housesim import survivors as SURV
+    s = {"vorname": "Anna", "name": "Anna K.", "beruf": "x", "ort": "in Testdorf", "ortname": "Testdorf"}
+    assert SURV._fill("Hier ist {vorname} aus {ort}.", s) == "Hier ist Anna aus Testdorf."
+    assert SURV._fill("Ich bin {vorname}, {ort}.", s) == "Ich bin Anna, in Testdorf."
+    lab = SURV.label({"intl": True, "name": "Li M.", "ortname": "Teststadt, Testland", "km": 6611})
+    assert lab == "Li M. (Teststadt, Testland · 6.611 km)"
+
+
+def test_profile_consistent_and_readable_and_meeting_deadline(client):
+    s = sim(client)
+    for sid in ("s1",):
+        know(s, sid)
+    for i in range(1, 6):
+        p = CON.profile(s, f"s{i}") if SURV_has(s, f"s{i}") else None
+        if p and "nahrung" in p["needs"]:
+            assert CON._supplies_label(p["supplies"]["food_days"]) == "wenig"
+    assert CON.water_label("leitung/regen") == "Leitung und Regenwasser"
+    warm(s)
+    talk(client, offer="help", direction="you_come")
+    m = s.contacts["talks"]["s1"]["meeting"]
+    assert m["deadline_text"].startswith("Tag ") and m["travel"] and m["km"] >= 1
+    assert m["deadline_text"] in m["conditions"][0]["text"]
+
+
+def SURV_has(s, sid):
+    from proto.housesim import survivors as SURV
+    return SURV.by_id(s.seed, sid, s.wohnort) is not None
