@@ -18,6 +18,7 @@ from . import bodies as BODIES
 from . import water as WATERQ
 from . import nature as NATURE
 from . import pets as PETS
+from . import pv as PV
 from . import dead as DEAD
 from . import windows as WIN
 from . import items as IT
@@ -487,7 +488,9 @@ class Sim:
         return bool(n.tap) and self.water_pressure() > WATER_TAP_MIN
 
     def power_ok(self):
-        return self.power() >= POWER_WARM_BELOW
+        if self.power() >= POWER_WARM_BELOW:
+            return True
+        return PV.home_supply(self)          # Inselbetrieb der eigenen Solaranlage (#84)
 
     @property
     def done(self):

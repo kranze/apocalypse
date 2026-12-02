@@ -9,6 +9,7 @@ import { CellLayer } from './celllayer';
 import { applyBlocks, navFromWalk, nearestClear, stepMove, type NavMap } from './nav';
 import { blockingRects, drawOpening } from './openings';
 import { NatureView } from './nature';
+import { PvView } from './pv';
 import { Props } from './props';
 import { WORLD_PPM } from './terrain';
 import type { World } from './world';
@@ -70,6 +71,7 @@ export class WorldScene extends Phaser.Scene {
   onCellChange: ((id: string) => void) | null = null;
   private props!: Props;
   private nature: NatureView | null = null; // Tageslicht, Wetter, Schatten (#96)
+  private pv: PvView | null = null; // Solarmodule auf Daechern und Freiflaechen (#84)
   private visibleM = 30; // aktuelle Sichtbreite in Metern
   private targetM = 30;
   private anchor = { x: 0, y: 0 }; // Bildschirmpunkt, der beim Zoomen fix bleibt
@@ -139,6 +141,7 @@ export class WorldScene extends Phaser.Scene {
     this.cellId = this.world.json.cell?.id ?? null;
     this.multi = this.cellId !== null;
     this.nature = new NatureView(this);
+    this.pv = new PvView(this);
     this.syncCell = this.cellId;
     this.layer = new CellLayer(this, this.world, this.assets, this.cellId, this.multi, false);
     this.layers.set(this.cellId ?? '', this.layer);
@@ -300,6 +303,7 @@ export class WorldScene extends Phaser.Scene {
   /** Sonne/Wetter/Licht/Boden vom Server (#96). */
   setNature(st: Pick<State, 'sun' | 'weather' | 'light' | 'ground'>): void {
     this.nature?.set(st);
+    this.pv?.set(st);
   }
 
   cellIds(): string[] {
@@ -1011,6 +1015,10 @@ export class WorldScene extends Phaser.Scene {
     const viewRect = { x: cam.scrollX + cam.width / 2 - vw / 2, y: cam.scrollY + cam.height / 2 - vh / 2, w: vw, h: vh };
     for (const L of this.layers.values()) L.update(viewRect, z, L === this.layer);
     this.nature?.update(dt, cam, this.layers.values(), this.visibleM, this.overview);
+    if (this.pv) {
+      const ra = new Map(this.props.roofs.map((r) => [r.b.id, r.alpha] as const));
+      this.pv.update(cam, this.layers.values(), this.visibleM, this.overview, (L, bid) => (L === this.layer ? ra.get(bid) ?? 1 : 1));
+    }
 
     // Zeiger -> Kachel
     const p = this.input.activePointer;

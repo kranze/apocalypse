@@ -17,7 +17,7 @@ import requests
 from ..osmworld import fetch as ofetch
 from . import h3util
 
-QUERY_VERSION = 1
+QUERY_VERSION = 2          # 2: Solarerzeuger (generator:source=solar) auch ohne power-Tag (#84)
 TILE_RES = 7
 PAUSE_S = 3.0
 
@@ -75,6 +75,8 @@ def build_query(bbox, timeout=180):
   way["amenity"]({b});
   way["craft"]({b});
   way["power"~"^(substation|plant|generator|transformer)$"]({b});
+  way["generator:source"="solar"]({b});
+  node["generator:source"="solar"]({b});
 );
 out geom;"""
 

@@ -45,6 +45,8 @@ ITEMS = {
     "water_purified": dict(mass=1.0, water=1.0, by="empty_bottle"),
     "water_filter": dict(mass=0.3), "purification_tablets": dict(mass=0.02),
     "hydrant_key": dict(mass=1.2), "standpipe": dict(mass=3.0),
+    # Solaranlage nachruesten (#84): inselfaehiger Wechselrichter, Umschalter (Notstrom)
+    "solar_inverter": dict(mass=12.0), "transfer_switch": dict(mass=2.5),
     # Medizin
     "bandages": dict(mass=0.05, heal=0.2),
     "painkillers": dict(mass=0.05, heal=0.05),
@@ -213,6 +215,11 @@ LOOT["corpse_bag"] = [("lighter", 1, 1, .25), ("snacks", 1, 1, .2), ("painkiller
                       ("bandages", 1, 1, .1), ("face_mask", 1, 1, .1), ("batteries", 1, 2, .1),
                       ("flashlight", 1, 1, .05), ("bottled_water", 1, 1, .15)]
 DEFAULT_LOOT = [("cardboard", 1, 3, .5)]
+
+# Baumarkt/Elektrohandel (#84): Solar-Nachruestteile (vorher ohne Tabelle = Standardpappe)
+LOOT["hardware_shelf"] = [("cardboard", 1, 3, .5), ("transfer_switch", 1, 1, .12),
+                          ("solar_inverter", 1, 1, .05)]
+LOOT["electronics_shelf"] = [("transfer_switch", 1, 1, .10), ("solar_inverter", 1, 1, .12)]
 
 # Suchzeit (Minuten) je Objekttyp
 OPEN_MIN = {"fridge": 2, "nightstand": 2, "wardrobe": 6, "kitchen_counter": 5,

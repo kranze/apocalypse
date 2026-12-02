@@ -29,6 +29,7 @@ from . import execute as EX
 from . import catalog as CAT
 from . import items as IT
 from . import pets as PETS
+from . import pv as PV
 from . import water as WATERQ
 from .intent import Plan, Step, parse_plan, state_excerpt
 from .names import de, de_text, scrub
@@ -341,6 +342,11 @@ def _info(sess, ref):
         x, y = s["tile"]
         return dict(kind=kind, id=rid, name=de_text(w.nodes[s["node"]].name), node=s["node"],
                     rect=[x, y, 1, 1], tile=[x, y])
+    if kind == "pv":
+        s = PV.system_at(sim)
+        if s is None or rid != f"pv:{s['key']}":
+            raise InteractError("keine Solaranlage hier")
+        return dict(kind=kind, id=rid, name="Solaranlage", node=sim.pos, rect=None, tile=None)
     if kind == "item":
         if sim.count(rid) < 1:
             raise InteractError("Gegenstand nicht im Inventar")
@@ -385,6 +391,10 @@ def targets(sess):
             d["state"] = PETS.state_word(sim, rid)
         elif kind == "elevator":
             d["state"] = "fährt" if sim.power_ok() else "steht (kein Strom)"
+        elif kind == "pv":
+            st = PV.status(sim, PV.system_at(sim))
+            d["pv"] = st
+            d["state"] = f"{st['w'] / 1000.0:.1f} kW" + (f", Akku {st['battery_pct']} %" if st["battery_pct"] is not None else "")                 + (", Inselbetrieb möglich" if st["island"] else "")
         elif kind == "water":
             s = w.water_sources[rid[6:]]
             ok, _why = WATERQ.available(sim, s)
@@ -420,6 +430,9 @@ def targets(sess):
             add("tap", nid)
     for key in sorted(getattr(w, "water_sources", {})):         # Wasserstellen (#85)
         add("water", f"water:{key}")
+    ps = PV.system_at(sim)                                      # Solaranlage des Hauses (#84)
+    if ps is not None:
+        add("pv", f"pv:{ps['key']}")
     keys, loose = BL.near_buildings(sess)                       # fremde Gebaeude in Sichtweite (#92)
     inside = w.nodes[sim.pos].bld
     for key in keys:                       # von aussen sieht man nur das Erdgeschoss (Etagen erst drinnen)
@@ -805,6 +818,8 @@ def candidates(sess, ref):
         return _door_cands(sess, rid)
     if kind == "item":
         return _item_cands(sess, rid)
+    if kind == "pv":
+        return []                                   # Umbau ueber POST /api/pv/install
     if kind in ("stairs", "elevator"):
         return _shaft_cands(sess, kind, rid)
     cands = _action_cands(sess, kind, rid, t["node"], t["name"])

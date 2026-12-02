@@ -32,6 +32,7 @@ from . import items as IT
 from . import phone as PHONE
 from . import travel as TR
 from . import pets as PETS
+from . import pv as PV
 from . import profile as PROF
 from . import savegame as SAVE
 from .intent import get_planner
@@ -397,6 +398,7 @@ class Session:
             "log_tail": [ln for _d, ln in g.chron.lines][-RECENT_LOG:],
             "ended": g.ended,
             **NAT.state_fields(sim, indoor, bool(sim.power_ok())),
+            "pv": PV.state_view(sim),
             **({"world": self.world_info()} if sim.world.cells is not None else {}),
         }
 
@@ -492,6 +494,10 @@ class NewReq(BaseModel):
 
 class ActReq(BaseModel):
     text: str
+
+
+class PvInstallReq(BaseModel):
+    kind: str                          # island_inverter | transfer_switch (#84)
 
 
 class MoveReq(BaseModel):
@@ -651,6 +657,15 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS, sa
             raise HTTPException(400, "leere Eingabe")
         with s.lock:
             return persist(s, s.act(text))
+
+    @app.post("/api/pv/install")
+    def pv_install(req: PvInstallReq):
+        s = need()
+        with s.lock:
+            ok, text = PV.install(s.sim, req.kind)
+            if ok:
+                persist(s)
+            return {"ok": ok, "text": text, "pv": PV.state_view(s.sim), "state": s.state()}
 
     @app.post("/api/move")
     def move(req: MoveReq):

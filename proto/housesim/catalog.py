@@ -69,6 +69,7 @@ LEGACY_MAP = {
     "water_good": None, "water_murky": None, "water_foul": None, "water_filtered": None,
     "water_boiled": None, "water_purified": None, "water_filter": None,
     "purification_tablets": None, "hydrant_key": None, "standpipe": None,
+    "solar_inverter": None, "transfer_switch": None,
 }
 # DB-Eintraege, die ein Altgegenstand abdeckt, werden NICHT zusaetzlich gezogen (Grundstock)
 LEGACY_COVERED = frozenset(v for v in LEGACY_MAP.values() if v)
