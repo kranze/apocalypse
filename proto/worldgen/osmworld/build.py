@@ -1140,6 +1140,7 @@ def _stamp_frame(world, c, fid, stats):
         "start": c.start, "frame": fid, "levels": inf.get("levels"),
         **({"units": inf["units"]} if len(inf.get("units") or ()) > 1 else {}),
         "roof_levels": inf.get("roof_levels"),
+        **({"height_m": inf["height_m"]} if inf.get("height_m") else {}),
         **({"osm": inf["osm_key"]} if "osm_key" in inf else {})})
 
 

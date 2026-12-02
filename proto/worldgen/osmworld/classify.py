@@ -127,6 +127,18 @@ def parse_levels(tags):
     return None
 
 
+def parse_height(tags):
+    """OSM ``height`` (Meter, auch ``12 m`` / ``12,5``) -> float oder None; nur plausible Werte (1..300 m)."""
+    v = tags.get("height")
+    if not v:
+        return None
+    try:
+        h = float(str(v).split(";")[0].replace(",", ".").replace("m", "").strip())
+    except ValueError:
+        return None
+    return h if 1.0 <= h <= 300.0 else None
+
+
 def poi_type(tags):
     """Typ eines POI (shop/amenity) oder None; zweiter Wert: unbekannter Tag-Wert."""
     s = tags.get("shop")
@@ -159,14 +171,18 @@ def classify(tags, area, short_side, long_side, poi_tags, landuse, stats):
     Landnutzung am Schwerpunkt (oder None). ``stats``: Counter, wird mit Gruenden gefuellt."""
     b = tags.get("building", "yes")
     levels = parse_levels(tags)
+    height_m = parse_height(tags)
 
     unk = []
     units = []
 
     def out(t, tpl=None, reason=""):
-        return {"type": t, "template": tpl or t, "name": NAMES_OSM.get(tpl or t, t),
-                "reason": reason, "levels": levels, "unknown": unk,
-                "units": sorted(set(units))}
+        r = {"type": t, "template": tpl or t, "name": NAMES_OSM.get(tpl or t, t),
+             "reason": reason, "levels": levels, "unknown": unk,
+             "units": sorted(set(units))}
+        if height_m is not None:
+            r["height_m"] = height_m          # nur mit OSM-Tag; der Client schaetzt sonst 3 m je Etage (#96)
+        return r
 
     def small(reason):
         """Zu klein/untypisch fuer den Typ: Schuppen (ein Raum), erst darunter massiv."""

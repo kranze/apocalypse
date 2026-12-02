@@ -121,6 +121,12 @@ export function makeMock(world: World): Api {
           load_kg: 3.2, capacity_kg: 17, power: true, water: true, indoor_temp_c: 20.1 },
         profile: { name: String(answers.name || 'Lena Hofmann'), age: 34, beruf: String(answers.beruf || 'Pflegekraft'), wohnort: 'Kleinstadt' },
         corpses: [], pets: [], inventory: [{ id: 'flashlight', item: 'Taschenlampe', qty: 1, unit_kg: 0.3, mass_kg: 0.3 }], log_tail: [],
+        // Zeit & Natur (#96): feste Werte fuer die Offline-Ansicht (Morgensonne aus Suedost, leichte Bewoelkung)
+        date: { month: 5, day: 15, doy: 135, text: '15.05.' },
+        sun: { az: 112, el: 22, sunrise: '05:30', sunset: '20:30', day_length_h: 15, phase: 'tag' },
+        weather: { kind: 'cloudy', label: 'bewoelkt', temp_c: 14, wind_dir: 270, wind_ms: 3, precip_mm_h: 0, precip_kind: null, cloud: 0.5, pv_factor: 0.9, rain_collect_l_m2_h: 0 },
+        light: { outdoor: 0.9, here: 0.9, dark: false },
+        ground: { snow_cm: 0, wet: 0, walk_factor: 1 },
       };
       setNode(87);
       return { narration: 'Du wachst auf. Das Haus ist still. Zu still. (Mock)', state: view() };

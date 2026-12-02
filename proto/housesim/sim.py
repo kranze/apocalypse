@@ -16,6 +16,7 @@ from collections import Counter
 from app.sim import constants as C
 from . import bodies as BODIES
 from . import water as WATERQ
+from . import nature as NATURE
 from . import pets as PETS
 from . import items as IT
 from . import catalog as CAT
@@ -676,6 +677,8 @@ class Sim:
         if vert == "elevator":
             return e["minutes"], 0.0
         slow = 1.0 + LOAD_SLOWDOWN * frac
+        if e["outside"]:
+            slow *= NATURE.walk_factor(self, self.t)       # Schnee bremst (#96)
         return e["minutes"] * slow, e["minutes"] * SPEED_M_MIN / 1000.0 * (1.0 if e["outside"] else 0.0)
 
     # ------------------------------------------------------------------ Grundbaustein: open

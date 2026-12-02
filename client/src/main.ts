@@ -98,6 +98,7 @@ async function main(): Promise<void> {
     if (loader) void loader.update(st.world?.cells);
     ui.setState(st);
     scene.setEntities(st.corpses, st.pets);
+    scene.setNature(st);
     interact.setInventory(st.inventory);
     void loadObjects();
     void loadPhone();
