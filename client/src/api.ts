@@ -300,6 +300,11 @@ export interface ContactMeeting {
   deadline: number;
   hours: number;
   conditions: { kind: string; text: string }[];
+  // #110: Entfernung/Reisezeit und lesbare Zeiten (fehlen in aelteren Staenden)
+  km?: number;
+  travel?: string;
+  arrive_text?: string;
+  deadline_text?: string;
 }
 export interface ContactPerson {
   sid: string;
