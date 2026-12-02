@@ -71,6 +71,7 @@ class Node:
         self.level = 0          # Ebene im Gebaeude (#83): -1 Keller, 0 EG, 1.. Obergeschosse
         self.flat = None        # Wohnung (Mehrfamilienhaus, #83): Wohnungs-ID, sonst None
         self.water_source = False   # Wasserstelle (#85): Haken fuer bodies.water_contaminated
+        self.bld = None             # Hex-Welt (#92): Gebaeude-Schluessel (Zelle, ID) fremder Gebaeude
 
 
 class Container:
@@ -108,6 +109,22 @@ class World:
         self.cell_grids = {}           # Zelle -> Grids (Hex-Welt)
         self.water_sources = {}        # Wasserquellen (#85): id -> dict(type, props, node, cell, tile)
         self.water_infra = {}          # Wasserturm/Pumpwerk (#85): Typ -> Anzahl (Netzdruck)
+        # Hex-Welt (#92): alle Gebaeude der angelegten Zellen als Sim-Orte (buildings.py)
+        self.placed = set()            # (Zelle, Gebaeude-ID) mit eigenem Sonderknoten (Start, n1, n2, super, pharm)
+        self.bld = {}                  # (Zelle, ID) -> dict(Gebaeude-Daten, Knoten, Behaelter, Tueren)
+        self.bdoors = {}               # (Knoten, Knoten) sortiert -> dict(rect, node, level, bld) fremder Tueren
+        self.cont_geo = {}             # Behaelter-ID -> dict(rect, frame, level) fremder Behaelter
+        self.loose = {}                # Behaelter-ID -> globale Kachel (Objekte ausserhalb von Gebaeuden)
+        self.dead_specs = {}           # Tote der Hex-Welt (#94): Leichen-ID -> Bauplan (dead.py)
+        self.dead_at = {}              # Knoten -> Leichen-IDs (Plan)
+        self.dead_bags = {}            # Behaelter-ID (Tasche/Geldbeutel) -> Leichen-ID
+        self.dead_cells = set()        # Zellen, deren Tote schon geplant sind
+        self.pet_specs = {}            # Haustiere der Hex-Welt: Tier-ID -> Bauplan
+        self.pets_at = {}              # Knoten -> Tier-IDs (Plan)
+        self.node_objs = {}            # Knoten -> blockierende Objekte fremder Raeume (Darstellung)
+        self.cell_rooms = {}           # Zelle -> Raum-Knoten fremder Gebaeude (Kachel -> Knoten)
+        self.guard_all = {}            # Schloss-ID -> alle Knoten hinter dem Schloss (Gebaeude)
+        self.foreign_locks = set()     # Schloss-IDs fremder Gebaeude
 
     def add_node(self, node):
         self.nodes[node.id] = node
@@ -153,6 +170,13 @@ class World:
                     for (rx, ry, rw, rh) in n.rects:
                         if rx <= x < rx + rw and ry <= y < ry + rh:
                             return n.id
+        for nid in self.cell_rooms.get(cell, ()):    # Raeume fremder Gebaeude (#92)
+            n = self.nodes[nid]
+            if n.level != level or n.frame != frame:
+                continue
+            for (rx, ry, rw, rh) in n.rects:
+                if rx <= x < rx + rw and ry <= y < ry + rh:
+                    return nid
         if level != 0:
             return None
         wnear = [n for n in self.nodes.values() if n.water_source and n.cell == cell
@@ -220,6 +244,8 @@ class World:
                     mm = d * 1.35
                     self.add_edge(nid, o.id, max(0.1, mm / SPEED_M_MIN), outside=True, meters=mm)
             new.append(nid)
+            from . import buildings as BL
+            BL.add_cell_buildings(self, c, ex, gr)
         return new
 
     def container_name(self, cid):
@@ -229,27 +255,30 @@ class World:
     def finalize_names(self):
         """Gleichnamige Behaelter im selben Raum eindeutig benennen (links/rechts, hinten ...)."""
         for n in self.nodes.values():
-            groups = {}
-            for cid in n.containers:
-                groups.setdefault(self.containers[cid].name, []).append(cid)
-            for base, cids in groups.items():
-                if len(cids) < 2:
-                    continue
-                pts = [self.containers[c].xy for c in cids]
-                if all(p is not None for p in pts):
-                    xs = [p[0] for p in pts]
-                    ys = [p[1] for p in pts]
-                    axis = 0 if (max(xs) - min(xs)) >= (max(ys) - min(ys)) else 1
-                    words = (("links", "rechts") if axis == 0 else ("hinten", "vorne"))
-                    order = sorted(cids, key=lambda c: (self.containers[c].xy[axis], c))
-                else:
-                    words = ("links", "rechts")
-                    order = sorted(cids)
-                labels = ([words[0], words[1]] if len(order) == 2 else
-                          [words[0], "Mitte", words[1]] if len(order) == 3 else
-                          [f"Nr. {i + 1}" for i in range(len(order))])
-                for cid, lab in zip(order, labels):
-                    self.containers[cid].name = f"{base} ({lab})"
+            self.finalize_node_names(n)
+
+    def finalize_node_names(self, n):
+        groups = {}
+        for cid in n.containers:
+            groups.setdefault(self.containers[cid].name, []).append(cid)
+        for base, cids in groups.items():
+            if len(cids) < 2:
+                continue
+            pts = [self.containers[c].xy for c in cids]
+            if all(p is not None for p in pts):
+                xs = [p[0] for p in pts]
+                ys = [p[1] for p in pts]
+                axis = 0 if (max(xs) - min(xs)) >= (max(ys) - min(ys)) else 1
+                words = (("links", "rechts") if axis == 0 else ("hinten", "vorne"))
+                order = sorted(cids, key=lambda c: (self.containers[c].xy[axis], c))
+            else:
+                words = ("links", "rechts")
+                order = sorted(cids)
+            labels = ([words[0], words[1]] if len(order) == 2 else
+                      [words[0], "Mitte", words[1]] if len(order) == 3 else
+                      [f"Nr. {i + 1}" for i in range(len(order))])
+            for cid, lab in zip(order, labels):
+                self.containers[cid].name = f"{base} ({lab})"
 
     def route(self, a, b, locked_ok=True, locks=None, power=True):
         """Kuerzester Weg (Dijkstra, Minuten). Rueckgabe (minuten, meter, pfad) oder None.
@@ -852,6 +881,7 @@ def build(seed, wd=None, cells=None):
                 n.cell = home_cell
         w.cell_grids = {c: ctx_of(c).grids for c in ctxs}
     w.finalize_names()
+    w.placed = {(home_cell, sb["id"])} | {(bcid, b["id"]) for (_n, _nm, (bcid, b), *_r) in specs}
     w.sync_cells()
     if w.player_start and w.player_start_level:      # Wohnung im Obergeschoss: dort starten
         w.start_node = w.node_at_tile(*w.player_start, frame=hf, level=w.player_start_level)

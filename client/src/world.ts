@@ -39,6 +39,22 @@ export interface Obj {
   loot_tag: string | null;
   contents: { item: string; count: number }[] | null;
   frame?: number | null;
+  /** Fahrzeuge (#93): Grad im Uhrzeigersinn, 0 = Front nach oben; x/y/w/h ist die Achsenbox des gedrehten Fahrzeugs. */
+  angle?: number;
+  /** Fahrzeuge: [Breite, Laenge] in Metern (Darstellung, unabhaengig von der Drehung). */
+  size_m?: [number, number];
+  vehicle?: VehicleState;
+}
+export interface VehicleState {
+  fuel: number | null; // 0..1 (Verbrenner), sonst null
+  battery: number | null; // 0..1 (E-Auto), sonst null
+  tank_l: number | null;
+  battery_kwh: number | null;
+  locked: boolean;
+  key_in: boolean;
+  doors_open: boolean;
+  scene: string; // street | lot | yard | site | crash | flight
+  charge_cable: boolean;
 }
 export interface Plot {
   id: number;

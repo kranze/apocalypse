@@ -137,6 +137,17 @@ def _discovery_fact(sim, node, members, unknown):
             f"entdeckte im {r}, dass " + ", ".join(plain[:-1]) + " und " + plain[-1] + " tot sind")
 
 
+def _stranger_fact(sim, node, n):
+    """Fremde Tote (#94): sachlich, ohne Namen und ohne Familienbezug."""
+    r = room(sim, node)
+    out = sim.world.nodes[node].kind != "room"
+    if n == 1:
+        return (f"{'Bei' if out else 'Im'} {r} liegt ein Toter. Du kennst ihn nicht.",
+                f"fand bei {r} einen Toten")
+    return (f"{'Bei' if out else 'Im'} {r} liegen {n} Tote. Du kennst sie nicht.",
+            f"fand bei {r} {n} Tote")
+
+
 def discover_nodes(sim, nodes):
     """Entdeckungen (#64) in den Knoten ``nodes`` (Raum, in dem die Figur ist bzw. den sie betritt).
     Rueckgabe (Faktensaetze, Chronik-Zeilen, Namen je Fakt): EIN Satz je Raum, alle dort
@@ -154,6 +165,15 @@ def discover_nodes(sim, nodes):
             lines.append("entdeckte, dass die Nachbarn im Haus tot sind")
             names.append([])
     for node, ids in per_room.items():
+        strangers = [i for i in ids if sim.objects.get(i, {}).get("wid")]      # fremde Tote (#94)
+        if strangers:
+            ids = [i for i in ids if i not in strangers]
+            f, ln = _stranger_fact(sim, node, len(strangers))
+            facts.append(f)
+            lines.append(ln)
+            names.append([])
+            if not ids:
+                continue
         ms = [m for m in (sim.corpse_member(i) for i in ids) if m is not None]
         f, ln = _discovery_fact(sim, node, ms, len(ids) - len(ms))
         facts.append(f)

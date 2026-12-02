@@ -17,6 +17,7 @@ from app.sim import constants as C
 from . import bodies as BODIES
 from . import water as WATERQ
 from . import pets as PETS
+from . import dead as DEAD
 from . import items as IT
 from . import catalog as CAT
 from . import travel as TR
@@ -58,6 +59,7 @@ NOISE_HALF_MIN = 120.0       # Laerm halbiert sich alle 2 h
 # Friedliche Welt (#62): Begegnungen schaden nie. Laerm erhoeht nur "heard_by_survivors"
 # (gezaehltes Signal; Hook fuer spaetere Funkschuld/Begegnungen mit anderen Ueberlebenden).
 LOOT_MAX_SHARE = 0.9
+BAG_CONTACT_K = 0.5          # Tasche einer Leiche durchsuchen: schwaecherer Kontakt (#94)
 # --- Aktions-Framework (#60), prototyp-eigene Parameter
 MOOD_HALF_MIN = 480.0        # Stimmung klingt in 8 h auf die Haelfte ab
 MOOD_SLEEP_K = 0.05          # schwache Wirkung: zusaetzlicher Schlafverlust/Tag bei mood = -1
@@ -143,6 +145,51 @@ def get_world(seed):
     return _WORLD_CACHE[key]
 
 
+class LockMap(dict):
+    """Schlosszustaende (id -> locked|open|broken). Neue Schloesser der Welt (Gebaeude neu angelegter
+    Hex-Zellen, #92) werden beim naechsten Zugriff mit ihrem Anfangszustand uebernommen."""
+
+    def __init__(self, world):
+        super().__init__(world.locks_init)
+        self._w, self._n = world, len(world.locks_init)
+
+    def __deepcopy__(self, memo):               # Snapshots kopieren die Welt nicht mit
+        m = LockMap.__new__(LockMap)
+        dict.update(m, dict(dict.items(self)))
+        m._w, m._n = self._w, self._n
+        return m
+
+    def _pull(self):
+        if len(self._w.locks_init) != self._n:
+            for k, v in self._w.locks_init.items():
+                dict.setdefault(self, k, v)
+            self._n = len(self._w.locks_init)
+
+    def get(self, k, d=None):
+        self._pull()
+        return dict.get(self, k, d)
+
+    def __getitem__(self, k):
+        self._pull()
+        return dict.__getitem__(self, k)
+
+    def __contains__(self, k):
+        self._pull()
+        return dict.__contains__(self, k)
+
+    def items(self):
+        self._pull()
+        return dict.items(self)
+
+    def __iter__(self):
+        self._pull()
+        return dict.__iter__(self)
+
+    def __len__(self):
+        self._pull()
+        return dict.__len__(self)
+
+
 class Sim:
     def __init__(self, seed, world=None, profile=None, legacy_only=None):
         self.seed = seed
@@ -168,7 +215,7 @@ class Sim:
         self.personal = []               # am Koerper (Handy, Schluesselbund, Geldbeutel, Kleidung)
         self.floors = {}                 # node -> [stacks]
         self.contents = {}               # cid -> [stacks] (nur geoeffnete)
-        self.locks = dict(w.locks_init)  # id -> locked|open|broken
+        self.locks = LockMap(w)          # id -> locked|open|broken
         self.noise = 0.0
         self.noise_total = 0.0
         self.heard_by_survivors = 0.0    # Signal "bemerkt werden" (nur gezaehlt, ohne Folge)
@@ -287,6 +334,8 @@ class Sim:
         out = set()
         for oid in self.discovered["corpses"]:
             o = self.objects.get(oid)
+            if o and o.get("wid"):                    # Fremde Tote (#94) sind keine Familie
+                continue
             k = o["member"] if o and "member" in o else int(oid.split(":")[1]) - 1
             if 0 <= k < len(self.profile.household):
                 out.add(k)
@@ -339,6 +388,7 @@ class Sim:
     def objects_here(self, klasse=None):
         """Objekt-IDs (door:/corpse:/window:) am aktuellen Knoten, sortiert."""
         out = []
+        DEAD.ensure_near(self)
         if klasse in (None, "door"):
             out += self.doors_here()
         if klasse in (None, "corpse"):
@@ -660,6 +710,7 @@ class Sim:
         self.visited.add(target)
         if e["outside"]:
             self.stats["street_trips"] += 1
+        DEAD.ensure_near(self)                       # Tote der Hex-Welt am neuen Ort (#94)
         return self._ok("move", args, minutes)
 
     def edge_cost(self, a, b):
@@ -755,9 +806,13 @@ class Sim:
             return self._ok("open", args, minutes, died=True)
         self.contents[target] = self._generate(target)
         self.stats["opened"] += 1
+        extra = {}
+        boid = self.world.dead_bags.get(target)         # Tasche/Geldbeutel einer Leiche (#94)
+        if boid and boid in self.objects:
+            extra = {"body": boid, **BODIES.handle_contact(self, boid, BAG_CONTACT_K)}
         return self._ok("open", args, minutes,
                         contents=[(s["item"], s["qty"], round(s["q"], 2))
-                                  for s in self.contents[target]])
+                                  for s in self.contents[target]], **extra)
 
     # ------------------------------------------------------------------ Grundbaustein: take
     def take(self, item, qty=1, src=None):
@@ -874,7 +929,8 @@ class Sim:
         return self.GUARD_NODE.get(lid) or self.world.guard[lid]
 
     def _guarded(self, lid, node):
-        return node == (self.GUARD_NODE.get(lid) or self.world.guard.get(lid))
+        g = self.GUARD_NODE.get(lid) or self.world.guard.get(lid)
+        return node == g or node in self.world.guard_all.get(lid, ())
 
     def _at_lock(self, lid):
         tgt = self._lock_nodes(lid)
@@ -1124,6 +1180,7 @@ class Sim:
         als Liste von (art, id, knoten). ``nodes`` = Knoten, in denen die Figur war. Schreibt nur
         ``self.discovered``."""
         new = []
+        DEAD.ensure_near(self)
         for oid, o in sorted(self.objects.items()):
             if o["klasse"] == "corpse" and o["node"] in nodes and oid not in self.discovered["corpses"]:
                 self.discovered["corpses"].append(oid)

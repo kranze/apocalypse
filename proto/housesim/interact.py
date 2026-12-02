@@ -22,6 +22,8 @@ import copy
 from dataclasses import dataclass, field
 
 from . import actions as ACT
+from . import buildings as BL
+from . import dead as DEAD
 from . import execute as EX
 from . import catalog as CAT
 from . import items as IT
@@ -36,7 +38,8 @@ KINDS = ("container", "door", "corpse", "pet", "tap", "item", "stairs", "elevato
 CLASS_OF = {"corpse": "corpse", "pet": "pet", "door": "door", "tap": "hahn",
             "water": "wasserstelle"}
 MAX_IDEAS, MAX_IDEA_STEPS = 5, 6
-ENUM_LABEL = {"garten": "in den Garten", "nebenan": "in den Nebenraum"}
+ENUM_LABEL = {"garten": "in den Garten", "nebenan": "in den Nebenraum",
+              "draussen": "nach draußen"}
 AFFORDANCE_DE = {"cover": "Decke, Jacke oder Laken", "force": "Werkzeug",
                  "dig": "Schaufel oder Spaten", "contain_liquid": "leere Flasche oder Gefäß"}
 # Dinge, die eine Aktion verbessern, ohne Pflicht zu sein (steht in der Aktionsbeschreibung)
@@ -97,6 +100,9 @@ def _door_stand(sim, door_id):
     a, b = _door_sides(door_id)
     if sim.pos in (a, b):
         return sim.pos
+    bd = sim.world.bdoors.get(tuple(sorted((a, b))))
+    if bd:                                   # Tuer eines fremden Gebaeudes (#92): kein Routenvergleich
+        return bd["node"]
     ra, rb = sim.world.route(sim.pos, a), sim.world.route(sim.pos, b)
     return a if (ra and (not rb or ra[0] <= rb[0])) else b
 
@@ -116,6 +122,9 @@ def _tap_nodes(sim):
 
 
 def _container_rect(sim, c):
+    geo = sim.world.cont_geo.get(c.id)
+    if geo:
+        return list(geo["rect"])
     if not c.xy:
         return None
     x, y = int(c.xy[0]), int(c.xy[1])
@@ -145,8 +154,8 @@ def info(sess, ref):
     d = _info(sess, ref)
     nid = d.get("node")
     nd = sess.sim.world.nodes.get(nid)
-    d["frame"] = nd.frame if nd else None
-    d["cell"] = nd.cell if nd else None
+    d.setdefault("frame", nd.frame if nd else None)
+    d.setdefault("cell", nd.cell if nd else None)
     d.setdefault("level", nd.level if nd else 0)
     return d
 
@@ -227,18 +236,27 @@ def _info(sess, ref):
     kind, rid = ref
     if kind == "container":
         c = w.containers.get(rid)
-        if c is None or not (c.node in w.home_rooms or c.node == sim.pos or c.node in ("cellar",)):
+        geo = w.cont_geo.get(rid)
+        if c is None or not (c.node in w.home_rooms or c.node == sim.pos or c.node in ("cellar",)
+                             or geo):
             raise InteractError("unbekannter Behälter")
         rect = _container_rect(sim, c)
+        extra = dict(frame=geo["frame"], level=geo["level"]) if geo else {}
         return dict(kind=kind, id=rid, name=de_text(c.name), node=c.node, rect=rect,
-                    tile=[rect[0], rect[1]] if rect else None)
+                    tile=[rect[0], rect[1]] if rect else None, **extra)
     if kind == "door":
         if not (isinstance(rid, str) and rid.startswith("door:") and "|" in rid):
             raise InteractError("unbekannte Tür")
         a, b = _door_sides(rid)
         e = w.edges.get((a, b))
-        if e is None or e["outside"] or rid not in _home_door_ids(sim):
+        bd = w.bdoors.get(tuple(sorted((a, b))))
+        if e is None or e["outside"] or not (bd or rid in _home_door_ids(sim)):
             raise InteractError("unbekannte Tür")
+        if bd:                                        # Tuer eines fremden Gebaeudes (#92)
+            rn = w.nodes[bd["node"]]
+            return dict(kind=kind, id=rid, name=_door_name(sim, rid), node=_door_stand(sim, rid),
+                        rect=bd["rect"], tile=[bd["rect"][0], bd["rect"][1]], frame=rn.frame,
+                        level=bd["level"])
         rect = w.door_rects.get(tuple(sorted((a, b))))
         if rect is None:                              # Kellertuer: Markierung im Flur (Darstellung)
             flur = a if a in w.home_rooms else b
@@ -289,8 +307,12 @@ def targets(sess):
     """Alle klickbaren Ziele (Starthaus + Objekte am aktuellen Ort)."""
     sim, w = sess.sim, sess.sim.world
     out = []
+    seen = set()
 
     def add(kind, rid):
+        if (kind, rid) in seen:
+            return
+        seen.add((kind, rid))
         try:
             d = info(sess, (kind, rid))
         except InteractError:
@@ -328,8 +350,15 @@ def targets(sess):
                 add(sh["kind"], f"{sh['id']}@{lv}")
     for did in _home_door_ids(sim):
         add("door", did)
+    seen_corpses = set()
     for row in sess._corpses():
         add("corpse", row["id"])
+        seen_corpses.add(row["id"])
+    if w.dead_bags and seen_corpses:                  # Taschen/Geldbeutel sichtbarer Toter (#94)
+        for node in sorted(DEAD.visible_nodes(sess)):
+            for cid in w.nodes[node].containers:
+                if w.dead_bags.get(cid) in seen_corpses:
+                    add("container", cid)
     for row in sess._pets():
         if row.get("tile"):
             add("pet", row["id"])
@@ -338,6 +367,18 @@ def targets(sess):
             add("tap", nid)
     for key in sorted(getattr(w, "water_sources", {})):         # Wasserstellen (#85)
         add("water", f"water:{key}")
+    keys, loose = BL.near_buildings(sess)                       # fremde Gebaeude in Sichtweite (#92)
+    inside = w.nodes[sim.pos].bld
+    for key in keys:                       # von aussen sieht man nur das Erdgeschoss (Etagen erst drinnen)
+        bd = w.bld[key]
+        for cid in bd["containers"]:
+            if key == inside or w.cont_geo[cid]["level"] == 0:
+                add("container", cid)
+        for a, b in bd["doors"]:
+            if key == inside or w.bdoors[(a, b)]["level"] == 0:
+                add("door", Sim.door_id(a, b))
+    for cid in loose:
+        add("container", cid)
     return out
 
 

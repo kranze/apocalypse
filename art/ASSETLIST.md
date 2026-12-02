@@ -121,3 +121,21 @@ Nach dem Zeichnen je Eintrag in `art/sprites/mapping.json` unter `objects` ergä
 | hydrant | Überflurhydrant (Säule, rot, Klauenanschluss) | 0,5x0,5 m | G |
 | fountain_deco | Zierbrunnen (rundes Becken, Mittelsäule) | 4,0x4,0 m | G |
 Bodentexturen (später): Bachlauf, Teichufer.
+
+## Fahrzeuge (Issue #93) – noch zu zeichnen (Platzhalter im Client)
+Freie Objekte der Hex-Welt (`vehicle`-Export, siehe `docs/CLIENT_API.md`). **Draufsicht, Front oben (Norden), Fahrzeug geradeaus, Hintergrund
+transparent**; der Client dreht das Sprite um die Mitte (`angle`). Nach dem Zeichnen je Eintrag in `art/sprites/mapping.json` unter `objects` ergänzen
+(Name = Typ; Farbvarianten wie bei `car` unter `extra.objects_variants`). Maße = Sprite-Größe in m (Breite x Länge, Manifest `width_m`/`height_m`).
+| Objekttyp | Motiv | Größe | Herkunft |
+|---|---|---|---|
+| car | Pkw (existiert: `car_grau` + 4 Farbvarianten, 1,8x4,0 m) | 1,8x4,5 m | R |
+| car_electric | Kompakt-/Mittelklasse-E-Auto, geschlossene Front, Ladeklappe, hellblau/weiß/grau-Varianten | 1,85x4,6 m | G |
+| van | Transporter (Kastenwagen), Flachdach, Hecktüren, weiß/grau-Varianten | 2,0x5,5 m | G |
+| truck | Lkw mit Planenaufbau (Kabine oben, Plane), Rückleuchten | 2,5x9,5 m | G |
+| tractor | Traktor, Kabine mittig, große Hinterräder, grün/rot-Varianten | 2,4x4,5 m | G |
+| farm_trailer | Landwirtschaftlicher Kipp-Anhänger, offene Ladewanne, Deichsel oben | 2,4x6,0 m | G |
+| excavator | Kettenbagger, Ausleger/Löffel nach oben, gelb | 2,6x6,5 m | G |
+| wheel_loader | Radlader, Schaufel oben, Knicklenkung, gelb/orange | 2,6x7,0 m | G |
+| motorcycle | Motorrad von oben (Lenker, Tank, Sitz) | 0,8x2,1 m | G |
+| bicycle | Fahrrad von oben (zwei Räder, Lenker), liegt/steht | 0,6x1,8 m | G |
+Optional (Zustand): Variante mit **aufgeklappten Türen** für `car`/`car_electric`/`van` (`doors_open`, Unfall-/Fluchtszenen), Unfallspuren (Glassplitter, Bremsspur) als Bodendecal.

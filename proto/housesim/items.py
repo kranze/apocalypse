@@ -203,6 +203,15 @@ LOOT = {
 for _k in ("kiosk_shelf", "gas_station_shelf"):
     LOOT[_k] = [("snacks", 1, 6, .6), ("chocolate", 1, 8, .6), ("bottled_water", 1, 6, .5),
                 ("newspaper", 1, 6, .5)]
+# Fahrzeuge (#93): Tabellen stammen aus dem Generator (gleiche Gegenstaende wie der Export)
+from ..worldgen.osmworld import vehicles as _VEH
+for _t, _tab in _VEH.LOOT.items():
+    LOOT[_t] = [(i, lo, hi, .35) for (i, lo, hi) in _tab]
+# Taschen und Geldbeutel der Toten (#94, dead.py); mehr als Kleinkram gibt es nicht
+LOOT["corpse_wallet"] = [("coins", 1, 20, .7), ("banknotes", 1, 5, .5)]
+LOOT["corpse_bag"] = [("lighter", 1, 1, .25), ("snacks", 1, 1, .2), ("painkillers", 1, 1, .2),
+                      ("bandages", 1, 1, .1), ("face_mask", 1, 1, .1), ("batteries", 1, 2, .1),
+                      ("flashlight", 1, 1, .05), ("bottled_water", 1, 1, .15)]
 DEFAULT_LOOT = [("cardboard", 1, 3, .5)]
 
 # Suchzeit (Minuten) je Objekttyp
@@ -210,7 +219,10 @@ OPEN_MIN = {"fridge": 2, "nightstand": 2, "wardrobe": 6, "kitchen_counter": 5,
             "kitchen_cabinet": 5, "bathroom_cabinet": 3, "tv_stand": 3, "living_room_shelf": 4,
             "hallway_cabinet": 3, "shelf": 8, "cooler": 4, "counter": 3, "oven": 3,
             "storage_crate": 5, "storage_rack": 6, "cellar_shelf": 6, "cellar_crate": 5,
-            "tool_box": 4, "garage_shelf": 6, "workbench": 5, "tool_chest": 5, "cart_park": 1}
+            "tool_box": 4, "garage_shelf": 6, "workbench": 5, "tool_chest": 5, "cart_park": 1,
+            "car": 3, "car_electric": 3, "van": 4, "truck": 5, "tractor": 5, "farm_trailer": 3,
+            "excavator": 5, "wheel_loader": 5, "motorcycle": 2, "bicycle": 1,
+            "wallet": 1, "bag": 2}
 DEFAULT_OPEN_MIN = 4
 
 

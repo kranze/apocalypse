@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from . import bodies as BODIES
 from . import interact as IA
 from . import climate as CLIM
+from . import dead as DEAD
 from . import items as IT
 from . import phone as PHONE
 from . import travel as TR
@@ -78,6 +79,9 @@ class Layout:
             if o["node"] == node and o["blocks"]:
                 out |= {(x, y) for x in range(o["x"], o["x"] + o["w"])
                         for y in range(o["y"], o["y"] + o["h"])}
+        for o in self.w.node_objs.get(node, ()):          # Raeume fremder Gebaeude (#92)
+            out |= {(x, y) for x in range(o["x"], o["x"] + o["w"])
+                    for y in range(o["y"], o["y"] + o["h"])}
         for cid in self.w.nodes[node].containers:
             xy = self.w.containers[cid].xy
             if xy:
@@ -406,18 +410,34 @@ class Session:
 
     def _corpses(self):
         sim = self.sim
+        w = sim.world
         out = []
-        for oid in sorted(sim.discovered.get("corpses", [])):
+        vis = DEAD.visible_nodes(self)                 # Tote der Hex-Welt nur in der Naehe (#94)
+        ids = set(sim.discovered.get("corpses", []))
+        ids |= {oid for oid, o in sim.objects.items()  # draussen (Strasse, Fahrzeug) schon von weitem
+                if o.get("wid") and o["node"] in vis and DEAD.outdoors(sim, o["node"])}
+        for oid in sorted(ids):
             o = sim.objects.get(oid)
             if o is None:                              # begraben/entfernt
                 continue
+            if o.get("wid") and o["node"] not in vis:
+                continue
             m = sim.corpse_member(oid)
             st = BODIES.body_stage(sim, oid)
-            tile = self.layout.object_tile(oid, o["node"],
-                                           near_bed=bool(m and m.relation == "partner"))
-            out.append({"id": oid, "tile": list(tile), "frame": self.layout.frame_of(o["node"]),
+            geo = w.cont_geo.get(o.get("cont")) if o.get("cont") else None
+            frame, level = self.layout.frame_of(o["node"]), self.layout.level_of(o["node"])
+            if geo:                                    # im Fahrzeug: an dessen Stelle
+                rx, ry, rw, rh = geo["rect"]
+                tile, frame, level = (rx + rw // 2, ry + rh // 2), geo["frame"], geo["level"]
+            else:
+                tile = self.layout.object_tile(oid, o["node"],
+                                               near_bed=bool(m and m.relation == "partner"))
+                if o.get("wid") and not w.nodes[o["node"]].rects:       # draussen: nicht aufeinander
+                    h = random.Random(f"{oid}|tile").random
+                    tile = (tile[0] + int(h() * 9) - 4, tile[1] + int(h() * 9) - 4)
+            out.append({"id": oid, "tile": list(tile), "frame": frame,
                         "cell": self.layout.cell_of(o["node"]),
-                        "level": self.layout.level_of(o["node"]),
+                        "level": level,
                         "name": m.name if m else None,
                         "stage": st, "stage_name": BODIES.stage_name(st), "visual": visual_of(st),
                         "covered": sim.obj_get(oid) == "zugedeckt"})
@@ -427,7 +447,10 @@ class Session:
         sim = self.sim
         out = []
         taken = {tuple(self.tile)}
+        vis = DEAD.visible_nodes(self)                 # Tiere der Hex-Welt nur in der Naehe (#94)
         for pid, p in sorted(sim.pets.items()):
+            if p.get("wid") and p["status"] != "folgt" and p["node"] not in vis:
+                continue
             seen = p["met"] or p["found_dead"]
             heard = (not seen) and PETS.alive(p) and PETS.can_hear(sim, p)
             if not (seen or heard):
@@ -521,12 +544,19 @@ class PreviewReq(BaseModel):
     seed: int | None = None
 
 
+class Utf8JSON(JSONResponse):
+    """JSON mit ausdruecklichem Zeichensatz: ohne ``charset`` lesen Clients, die nach HTTP-Standard
+    ISO-8859-1 annehmen (z. B. PowerShell), "ungeöffnet" als "ungeÃ¶ffnet" (#92). Die Bytes selbst
+    waren immer korrektes UTF-8."""
+    media_type = "application/json; charset=utf-8"
+
+
 def _err(status, msg):
-    return JSONResponse(status_code=status, content={"error": msg})
+    return Utf8JSON(status_code=status, content={"error": msg})
 
 
 def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
-    app = FastAPI(title="Haus-Sim API (v2-Prototyp)")
+    app = FastAPI(title="Haus-Sim API (v2-Prototyp)", default_response_class=Utf8JSON)
     holder = app.state.holder = {"session": None}
     glock = threading.Lock()
 

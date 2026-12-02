@@ -15,10 +15,103 @@ function objColor(o: Obj): number {
   if (o.type === 'boiler') return OBJ_COLORS.boiler;
   if (o.type === 'remains') return OBJ_COLORS.remains;
   if (o.type === 'fuel_pump') return OBJ_COLORS.fuel_pump;
-  if (o.type === 'car') return OBJ_COLORS.car;
+  if (o.type in VEHICLE_COLORS) return VEHICLE_COLORS[o.type];
   if (o.type === 'hydrant') return 0xc0504a; // Wasserquellen (#85): Platzhalter bis zum Sprite
   if (o.type.startsWith('well_') || o.type === 'drinking_fountain' || o.type === 'fountain_deco') return 0x4f86a6;
   return o.loot_tag ? OBJ_COLORS.container : OBJ_COLORS.plain;
+}
+
+/** Platzhalterfarben der Fahrzeuge (#93) bis zu den Sprites (art/ASSETLIST.md). */
+const VEHICLE_COLORS: Record<string, number> = {
+  car: 0x4a78c2, car_electric: 0x2fb5a6, van: 0xe6e6e6, truck: 0xd9822b, tractor: 0x3f9a3f,
+  farm_trailer: 0x8a6a3a, excavator: 0xf2c200, wheel_loader: 0xe8a800, motorcycle: 0x2c2c2c, bicycle: 0xb02020,
+};
+const CAR_PALETTE = [0x4a78c2, 0xb03a3a, 0x8c9096, 0xe9e9e9, 0x3a3f46, 0xd9822b];
+const VEHICLE_PX_PER_M = 16; // Aufloesung der Platzhalter-Texturen
+
+function hex(c: number): string {
+  return '#' + c.toString(16).padStart(6, '0');
+}
+
+/** Draufsicht-Platzhalter eines Fahrzeugs (Front oben), gecacht je Typ/Farbe/Tuerzustand. Gibt Schluessel und Pixelgroesse zurueck. */
+function vehicleTexture(scene: Phaser.Scene, o: Obj): { key: string; wm: number; lm: number } {
+  const [wm, lm] = o.size_m!;
+  const base = o.type === 'car' ? CAR_PALETTE[Math.abs(o.id) % CAR_PALETTE.length] : (VEHICLE_COLORS[o.type] ?? 0x8a6a9a);
+  const open = !!o.vehicle?.doors_open;
+  const pad = open && wm >= 1.2 ? 0.5 : 0; // aufgeklappte Tueren ragen seitlich heraus
+  const key = `phv:${o.type}:${base.toString(16)}:${open ? 1 : 0}`;
+  if (scene.textures.exists(key)) return { key, wm: wm + 2 * pad, lm };
+  const P = VEHICLE_PX_PER_M;
+  const [c, x] = mkCanvas((wm + 2 * pad) * P, lm * P);
+  const bx = pad * P, bw = wm * P, bl = lm * P;
+  x.lineJoin = 'round';
+  x.strokeStyle = 'rgba(0,0,0,0.75)';
+  x.lineWidth = 1.5;
+  if (o.type === 'bicycle') {
+    x.strokeStyle = hex(base);
+    x.lineWidth = 2;
+    x.beginPath();
+    x.moveTo(bx + bw / 2, 3);
+    x.lineTo(bx + bw / 2, bl - 3);
+    x.moveTo(bx + 2, 6);
+    x.lineTo(bx + bw - 2, 6);
+    x.stroke();
+    x.fillStyle = '#222';
+    x.fillRect(bx + bw / 2 - 2.5, 2, 5, 7);
+    x.fillRect(bx + bw / 2 - 2.5, bl - 9, 5, 7);
+  } else if (o.type === 'motorcycle') {
+    x.fillStyle = '#111';
+    x.fillRect(bx + bw / 2 - 2, 2, 4, 9);
+    x.fillRect(bx + bw / 2 - 2, bl - 11, 4, 9);
+    x.fillStyle = hex(base);
+    x.fillRect(bx + 3, bl * 0.3, bw - 6, bl * 0.4);
+    x.strokeRect(bx + 3, bl * 0.3, bw - 6, bl * 0.4);
+    x.fillStyle = '#aaa';
+    x.fillRect(bx, bl * 0.22, bw, 2);
+  } else {
+    if (open) {
+      x.fillStyle = hex(base);
+      for (const side of [0, 1]) for (const fy of [0.3, 0.55]) x.fillRect(side ? bx + bw : 0, bl * fy, pad * P, bl * 0.18);
+    }
+    const r = Math.min(6, bw / 4);
+    x.fillStyle = hex(base);
+    x.beginPath();
+    x.roundRect(bx + 1, 1, bw - 2, bl - 2, r);
+    x.fill();
+    x.stroke();
+    const glass = '#2b3b48';
+    if (o.type === 'car' || o.type === 'car_electric' || o.type === 'van') {
+      x.fillStyle = glass;
+      x.fillRect(bx + 3, bl * 0.2, bw - 6, bl * 0.14); // Frontscheibe
+      x.fillRect(bx + 3, bl * (o.type === 'van' ? 0.9 : 0.8) - bl * 0.08, bw - 6, bl * 0.08); // Heckscheibe
+      x.fillStyle = 'rgba(255,255,255,0.18)';
+      x.fillRect(bx + 3, bl * 0.4, bw - 6, bl * 0.3); // Dach
+    } else if (o.type === 'truck') {
+      x.fillStyle = glass;
+      x.fillRect(bx + 3, 4, bw - 6, bl * 0.07);
+      x.fillStyle = 'rgba(255,255,255,0.22)';
+      x.fillRect(bx + 2, bl * 0.22, bw - 4, bl * 0.75); // Ladeflaeche/Plane
+    } else if (o.type === 'tractor') {
+      x.fillStyle = glass;
+      x.fillRect(bx + bw * 0.25, bl * 0.35, bw * 0.5, bl * 0.25); // Kabine
+      x.fillStyle = '#222';
+      x.fillRect(bx, bl * 0.58, 5, bl * 0.34); // Hinterraeder
+      x.fillRect(bx + bw - 5, bl * 0.58, 5, bl * 0.34);
+    } else if (o.type === 'farm_trailer') {
+      x.fillStyle = 'rgba(0,0,0,0.25)';
+      x.fillRect(bx + 4, 4, bw - 8, bl - 8); // Ladewanne
+    } else if (o.type === 'excavator' || o.type === 'wheel_loader') {
+      x.fillStyle = '#222';
+      x.fillRect(bx, 2, 6, bl - 4); // Ketten/Raeder
+      x.fillRect(bx + bw - 6, 2, 6, bl - 4);
+      x.fillStyle = glass;
+      x.fillRect(bx + bw * 0.3, bl * 0.4, bw * 0.4, bl * 0.2); // Kabine
+      x.fillStyle = '#555';
+      x.fillRect(bx + bw * 0.4, 0, bw * 0.2, bl * 0.35); // Ausleger/Schaufel
+    }
+  }
+  scene.textures.addCanvas(key, c);
+  return { key, wm: wm + 2 * pad, lm };
 }
 
 const ROOF_COLORS: Record<string, string> = {
@@ -262,6 +355,10 @@ export class Props {
     const off = SHADOW_OFFSET_M * WORLD_PPM;
     const made: Phaser.GameObjects.Image[] = [];
     for (const o of objs) {
+      if (o.angle != null && o.size_m && o.frame == null) {
+        made.push(...this.makeVehicle(o)); // Fahrzeug (#93): gedreht, echte Groesse
+        continue;
+      }
       const fv = o.frame != null ? this.views[o.frame] : null; // gedrehtes Grundstueck: Kinder liegen im Container
       const fw = o.w * T, fh = o.h * T;
       const cx = o.x * T + fw / 2, cy = o.y * T + fh / 2;
@@ -321,6 +418,37 @@ export class Props {
       }
     }
     return made;
+  }
+
+  /** Fahrzeug (#93): Sprite (Front oben) oder Platzhalter in echter Groesse, um die Mitte der Achsenbox gedreht. */
+  private makeVehicle(o: Obj): Phaser.GameObjects.Image[] {
+    const sc = this.scene;
+    const cx = (o.x + o.w / 2) * T, cy = (o.y + o.h / 2) * T;
+    const off = SHADOW_OFFSET_M * WORLD_PPM;
+    const [nwm, nlm] = o.size_m!;
+    const asset = this.assets.objectFor(o.type, o.id);
+    const img = asset ? this.texImage(asset) : null;
+    let key: string, dw: number, dh: number;
+    if (asset && img) {
+      const hasM = asset.entry.width_m !== undefined && asset.entry.height_m !== undefined;
+      key = asset.key;
+      dw = (hasM ? asset.entry.width_m! : nwm) * WORLD_PPM;
+      dh = (hasM ? asset.entry.height_m! : nlm) * WORLD_PPM;
+    } else {
+      const t = vehicleTexture(sc, o);
+      key = t.key;
+      dw = t.wm * WORLD_PPM;
+      dh = t.lm * WORLD_PPM;
+    }
+    const shd = sc.add
+      .image(cx + off, cy + off, 'ph-shadow')
+      .setDisplaySize(dw * 2, dh * 2) // Textur: Kern 24 von 48 px
+      .setAngle(o.angle!)
+      .setAlpha(SHADOW_ALPHA)
+      .setDepth(5);
+    const im = sc.add.image(cx, cy, key).setDisplaySize(dw, dh).setAngle(o.angle!).setDepth(10);
+    this.all.push(shd, im);
+    return [shd, im];
   }
 
   private addFigure(): void {

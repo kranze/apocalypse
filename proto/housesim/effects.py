@@ -749,7 +749,7 @@ class CarryBodyE(Effect):
     name = "carry_body"
     doc = ("Leiche in den Nachbarraum oder in den Garten tragen (#69): langsam, Last nach Kraft, "
            "erschoepfend; ab Stufe 5 Infektionsrisiko (Handschuhe/Maske senken es)")
-    params = {"object": dict(t="str"), "to": dict(t="enum", values=("garten", "nebenan"))}
+    params = {"object": dict(t="str"), "to": dict(t="enum", values=("garten", "nebenan", "draussen"))}
 
     def check(self, p, decl=None):
         why = super().check(p, decl)
@@ -772,8 +772,8 @@ class CarryBodyE(Effect):
     def describe(self, res, sim):
         if res.info.get("died"):
             return []
-        out = ["Du trägst den Leichnam " + ("in den Garten." if res.info.get("to") == "garten"
-                                              else "in den Nebenraum.")]
+        to_ = {"garten": "in den Garten.", "draussen": "nach draußen."}.get(res.info.get("to"), "in den Nebenraum.")
+        out = ["Du trägst den Leichnam " + to_]
         if res.info.get("infected"):
             out.append("Später wird dir flau; du hast dir etwas eingefangen.")
         return out

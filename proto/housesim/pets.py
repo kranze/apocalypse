@@ -258,20 +258,42 @@ def _event(sim, text):
     del ev[:-20]
 
 
+def _step(p, f):
+    """Beduerfnisse um den Tagesanteil ``f`` fortschreiben; True, wenn das Tier dabei verhungert
+    oder verdurstet (Werte dann auf 0 geklemmt)."""
+    if not p["water_access"]:
+        p["thirst"] -= f / p["thirst_days"]
+    burn = BURN_PER_DAY[p["species"]] if p["food"] > FLOOR else FLOOR / p["starve_days"]
+    p["food"] -= burn * f
+    p["food"] = min(1.0, p["food"])
+    p["thirst"] = min(1.0, p["thirst"])
+    if p["food"] <= 0.0 or p["thirst"] <= 0.0:
+        p["food"], p["thirst"] = max(0.0, p["food"]), max(0.0, p["thirst"])
+        return True
+    return False
+
+
+def age(sim, p, t0, step=180.0):
+    """Tier der Hex-Welt (#94): seit ``t0`` (Tod der Halter, Spielminuten, negativ) eingesperrt;
+    Hunger/Durst bis jetzt nachrechnen. Verhungert/verdurstet es dabei, ist es tot (mit
+    Sterbezeit), sonst lebt es hungrig und verwildert. Keine Stimmungsfolgen (unbekannt)."""
+    t = float(t0)
+    while t < sim.t - 1e-9:
+        dt = min(step, sim.t - t)
+        if _step(p, dt / DAY):
+            p["status"] = "tot"
+            p["died_at"] = t + dt
+            return
+        t += dt
+
+
 def tick(sim, dt):
     """Beduerfnisse fortschreiben, Sterben, Stimmung (Phase 3, Biologie). Aufruf aus Sim._tick."""
     f = dt / DAY
     for _pid, p in sorted(sim.pets.items()):
         if not alive(p):
             continue
-        if not p["water_access"]:
-            p["thirst"] -= f / p["thirst_days"]
-        burn = BURN_PER_DAY[p["species"]] if p["food"] > FLOOR else FLOOR / p["starve_days"]
-        p["food"] -= burn * f
-        p["food"] = min(1.0, p["food"])
-        p["thirst"] = min(1.0, p["thirst"])
-        if p["food"] <= 0.0 or p["thirst"] <= 0.0:
-            p["food"], p["thirst"] = max(0.0, p["food"]), max(0.0, p["thirst"])
+        if _step(p, f):
             _die(sim, p)
     sync(sim)
     if not sim.alive:
@@ -352,6 +374,8 @@ def feed(sim, pid, portions=1):
     sim.ledger["sink"][("pet", item)] += n
     p["food"] = min(1.0, p["food"] + n * PORTION_SAT[p["species"]])
     p["need_band"] = 0
+    if p["food"] >= 0.5:
+        p["feral"] = False                  # satt und zutraulich (#94)
     sim.stats["pets_fed"] += n
     return sim._ok("feed_pet", args, FEED_MIN, pet=pid, portions=n, item=item, name=p["name"])
 
@@ -459,6 +483,9 @@ def stroke(sim, pid):
     p, bad = _need(sim, pid, "stroke_pet", args)
     if bad:
         return bad
+    if p.get("feral"):
+        return sim._fail("stroke_pet", args, f"{p['name']} faucht und weicht zurück: halb verhungert "
+                                             "und misstrauisch (erst füttern)")
     if sim.t - p["stroked_t"] < STROKE_COOLDOWN:
         return sim._fail("stroke_pet", args, f"{p['name']} hatte gerade erst deine Zuwendung")
     sim._advance(STROKE_MIN, "rest")

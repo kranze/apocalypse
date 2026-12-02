@@ -81,7 +81,16 @@
   "well_open": "well_hand",
   "drinking_fountain": "drinking_fountain",
   "hydrant": "hydrant",
-  "fountain_deco": "fountain_deco"
+  "fountain_deco": "fountain_deco",
+  "car_electric": "car_electric",
+  "van": "van",
+  "truck": "truck",
+  "tractor": "tractor",
+  "farm_trailer": "farm_trailer",
+  "excavator": "excavator",
+  "wheel_loader": "wheel_loader",
+  "motorcycle": "motorcycle",
+  "bicycle": "bicycle"
  },
  "extra": {
   "objects_variants": {

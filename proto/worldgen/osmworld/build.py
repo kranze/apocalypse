@@ -23,6 +23,7 @@ from .. import generator as g
 from .. import nav
 from ..data import TILE_M
 from . import classify, geo, layouts, parse, poiassign
+from . import vehicles as VEH
 from . import water as WATER
 
 SIZE = g.SIZE
@@ -1060,6 +1061,20 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
         if ot:
             sz = WATER.OBJECT_TILES[ot]
             world.add_object(ot, s["x"] - sz // 2, s["y"] - sz // 2, sz, sz, blocks=False)
+    if cellmode:                            # Fahrzeuge (#93): Strassenrand, Parkplaetze, Hoefe, Baustellen
+        hexmask = bytearray(SIZE * SIZE)
+        fill_poly(hexmask, hexl, 1)
+        gcodes = dict(G)
+        gcodes["_solid"] = {G["floor"], G["canopy"], G["carport"], ROOF, ROOF + 1}
+        vroads = [{"id": r["id"], "pts": r["pts"], "tags": r["tags"],
+                   "width": _width(r["tags"], ROAD_CLASSES[r["tags"]["highway"]][0], 2.5, 14.0)}
+                  for r in P["roads"]
+                  if r["tags"].get("highway") in ROAD_CLASSES and not _is_tunnel(r["tags"])
+                  and r["tags"].get("area") != "yes"
+                  and r["tags"].get("highway") not in ("motorway", "motorway_link")]
+        VEH.place_all(world, SIZE, C0, hexmask, gcodes, vroads, P["areas"], P["pois"],
+                      P["entrances"], infos, lambda x, y: landuse_at(P, x, y),
+                      f"{seed}", stats)
     data = g.export(world)
     data["source"] = "osm"
     data["water_sources"] = wsrc

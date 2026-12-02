@@ -438,3 +438,33 @@ Detail-Export (Zelle bzw. OSM-Ausschnitt) enthält `water_sources: [{id, type, x
 Brunnen, Trinkwasserstelle, Hydrant und Zierbrunnen stehen zusätzlich als freie `objects` (`well_hand well_pump well_open drinking_fountain hydrant fountain_deco`, ohne Sprite: Platzhalter).
 Interaktion: neue Zielart `water` (`/api/interact`, ID `water:<id>`; `state` = `sauber|trüb|faulig|läuft|versiegt`), Aktionen `draw_water` und `treat_water`, Gegenstände `water_good|murky|foul|filtered|boiled|purified`.
 Alte gespeicherte Zellen ohne `water_sources` bleiben gültig (keine Quellen); neue Zellen und der Extrakt-Cache (`EXTRACT_VERSION` 2) enthalten sie.
+
+## Fahrzeuge (#93)
+Zell-Export (Hex-Welt, nur OSM-Quelle) enthält zusätzlich zu den Garagen-Autos **freie Fahrzeuge** in `objects` (`building` -1, kein `frame`;
+`--source gen` und der Einzel-Ausschnitt bleiben unverändert). Typen (`type`, Größe Breite x Länge in m, `loot_tag` = Typ):
+`car` 1,8x4,5, `car_electric` 1,85x4,6, `van` 2,0x5,5, `truck` 2,5x9,5, `tractor` 2,4x4,5, `farm_trailer` 2,4x6,0, `excavator` 2,6x6,5,
+`wheel_loader` 2,6x7,0, `motorcycle` 0,8x2,1, `bicycle` 0,6x1,8 (`blocks` false, nur das Fahrrad). Zusatzfelder je Fahrzeug:
+```json
+{"id": 412, "type": "car", "x": 301, "y": 240, "w": 18, "h": 7, "blocks": true, "building": -1, "room": -1,
+ "loot_tag": "car", "contents": [{"item": "flashlight", "count": 1}],
+ "angle": 90, "size_m": [1.8, 4.5],
+ "vehicle": {"fuel": 0.42, "battery": null, "tank_l": 50, "battery_kwh": null, "locked": false, "key_in": false,
+             "doors_open": false, "scene": "street", "charge_cable": false}}
+```
+- `angle`: Grad im Uhrzeigersinn, 0 = Front nach Norden (oben), 90 = Front nach Osten; Drehpunkt = Mitte des Rechtecks. Nahe Himmelsrichtungen (±5°) sind gerastet.
+- `x/y/w/h` (Kacheln) = **achsenparallele Umschließungsbox** des gedrehten Fahrzeugs (Sim-Kern/Klickraster kennen nur Rechtecke); `size_m` = echte
+  Größe `[Breite, Länge]` für Sprite/Platzhalter, unabhängig von der Drehung. Der Client zeichnet bei gesetztem `angle` mit `size_m` um die Boxmitte gedreht.
+- `vehicle.fuel`/`battery`: Füllstand 0..1 (Verbrenner bzw. E-Auto; `null` bei Anhänger/Fahrrad bzw. dem anderen Antrieb), `tank_l`/`battery_kwh`
+  Kapazität. Deterministisch; etwa 30 % sind leer (nach dem Ausbruch). `locked` (Türen/Lenkradschloss), `key_in` (Schlüssel steckt, nur bei
+  `locked` false, selten), `doors_open` (v. a. Unfall/Flucht), `charge_cable` (E-Auto: Ladekabel vorhanden).
+- `vehicle.scene`: `street` (Straßenrand/vereinzelt), `lot` (Parkplatz-Stellplatz), `yard` (Gewerbe/Hof), `site` (Baustelle), `crash` (Unfall an Kreuzung,
+  quer, Türen teils offen), `flight` (stehengelassenes Fahrzeug am Verkehrsknoten).
+- `contents`: wie bei allen Behältern (feste Tabellen mit Gegenständen, die der Sim-Kern kennt; nichts ist erfunden). Das Plündern selbst läuft über den
+  allgemeinen Behälter-Weg (`loot_tag` + `contents`), Fundorte im Katalog siehe `proto/housesim/catalog.py` (`SLOTS`, Orte `car_repair`/`farm`, mit Deckeln).
+- Verteilung (deterministisch je Zelle aus Seed + Zell-ID, Generator `proto/worldgen/osmworld/vehicles.py`): Straßenrand an Wohnstraßen
+  (`parking:lane*`, sonst Heuristik nach Straßentyp), Parkplätze (`amenity=parking`) im Stellplatz-Raster (bei Läden/Gewerbe dichter), Transporter/Lkw auf
+  Gewerbe-/Industrieflächen, Traktor + Anhänger auf `landuse=farmyard` und an Hofgebäuden, Bagger/Radlader auf `landuse=construction`, Motorräder und
+  Fahrräder vereinzelt, wenige Unfall-/Fluchtszenen an Kreuzungen. Immer ganz im eigenen Sechseck, nie auf Gebäude/Wand/Baum/Objekt, die Achsenbox
+  berührt nie den 1,6-m-Mittelstreifen einer Straße, Tür- und Eingangszonen bleiben frei; höchstens 90 Fahrzeuge je Zelle, 40 je Parkplatz.
+- Sprites: `art/sprites/mapping.json` → `objects` (Typ → Sprite, Front oben); fehlende Sprites zeichnet der Client als Draufsicht-Platzhalter (Farbe je Typ,
+  Windschutzscheibe/Kabine, aufgeklappte Türen bei `doors_open`). Sprite-Liste: `art/ASSETLIST.md`.

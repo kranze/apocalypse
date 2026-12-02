@@ -88,7 +88,10 @@ def state_excerpt(sim: Sim, max_options=40, registry=None):
     Behaelter-IDs (Inhalt NUR fuer bereits geoeffnete), Inventar, Bedarf, Zeit, Optionen."""
     w = sim.world
     rooms = []
+    here_bld = w.nodes[sim.pos].bld
     for nid, n in w.nodes.items():
+        if n.bld is not None and n.bld != here_bld:      # fremde Gebaeude der Hex-Welt (#92) nur, wenn man drin ist
+            continue
         r = {"id": nid, "name": de_text(n.name), "kind": n.kind}
         known = sim.known_containers(nid)       # EINE Quelle, die auch options() benutzt
         if known:
@@ -109,10 +112,11 @@ def state_excerpt(sim: Sim, max_options=40, registry=None):
                       "lock": e["lock"] if (e["lock"] and sim.locks.get(e["lock"]) == "locked")
                       else None})
     locks = {lid: {"name": de_text(LOCKS[lid]["name"]), "state": st, "here": sim._at_lock(lid)}
-             for lid, st in sorted(sim.locks.items())}
+             for lid, st in sorted(sim.locks.items())
+             if lid not in w.foreign_locks or sim._at_lock(lid)}
     places = []
     for nid, n in w.nodes.items():
-        if nid == sim.pos or n.kind == "room":
+        if nid == sim.pos or n.kind == "room" or n.bld is not None:
             continue
         rt = w.route(sim.pos, nid)
         if rt:

@@ -23,6 +23,9 @@ REUSE = {
     "stairs": (1.0, 2.0), "elevator": (1.5, 1.5), "boiler": (0.7, 0.7), "washer": (0.6, 0.6), "mailboxes": (1.0, 0.3),
     # Runde 8: Wasserquellen (#85, Grok, batch15_wasser.md)
     "well_hand": (1.5, 1.5), "drinking_fountain": (1.0, 1.0), "hydrant": (0.5, 0.5), "fountain_deco": (4.0, 4.0),
+    # Runde 9: Fahrzeuge (#93, Grok, batch16_fahrzeuge.md; Front oben)
+    "car_electric": (1.85, 4.6), "van": (2.0, 5.5), "truck": (2.5, 9.5), "tractor": (2.4, 4.5),
+    "farm_trailer": (2.4, 6.0), "excavator": (2.6, 6.5), "wheel_loader": (2.6, 7.0), "motorcycle": (0.8, 2.1), "bicycle": (0.6, 1.8),
     # Runde 6: Kinderzimmer (#82)
     "bed_kid": (0.8, 1.6), "kids_wardrobe": (1.0, 0.5), "kids_desk": (1.0, 0.55), "desk_chair": (0.4, 0.4),
     "toy_chest": (0.7, 0.4), "kids_shelf": (0.8, 0.3), "rug": (1.2, 0.9), "pet_dog": (0.35, 0.9), "pet_cat": (0.25, 0.6), "pet_cage": (0.8, 0.45),

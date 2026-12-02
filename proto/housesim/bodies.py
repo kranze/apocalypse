@@ -23,6 +23,7 @@ from app.sim import constants as C
 
 from . import catalog as CAT
 from . import climate as CLIM
+from . import dead as DEAD
 from . import items as IT
 
 DAY = float(C.MINUTES_PER_DAY)
@@ -69,6 +70,7 @@ GRIEF_FIRST_MOOD, GRIEF_MORE_MOOD = -0.35, -0.15
 GRIEF_MOOD_PER_H = 0.015
 GRIEF_HALF_MIN = 36 * 60.0
 BURY_MOOD, BURY_GRIEF_K = 0.15, 0.5
+STRANGER_MOOD, STRANGER_GRIEF = -0.04, 0.05    # fremde Tote (#94): bedrueckend, aber keine Familie
 
 # Infektion (Darmkeime)
 CONTACT_RISK = {5: 0.35, 6: 0.5, 7: 0.45, 8: 0.2, 9: 0.08}    # je Stufe, ungeschuetzt
@@ -174,6 +176,7 @@ def init_corpse_state(sim, oid, died_at=None, indoor=None):
 
 def ensure_state(sim):
     """Jede Leiche in ``sim.objects`` bekommt (lazy) einen Zustand, egal woher sie kommt."""
+    DEAD.ensure_near(sim)                      # Tote der Hex-Welt am Ort der Figur (#94)
     b = _bodies(sim)
     for oid, o in sorted(sim.objects.items()):
         if o.get("klasse") == "corpse" and oid not in b:
@@ -310,6 +313,10 @@ def is_ill(sim):
 def on_discover(sim, oid):
     """Erste Entdeckung eines Familienmitglieds: Stimmungseinbruch, der langsam abklingt."""
     st = sim.__dict__
+    if sim.objects.get(oid, {}).get("wid"):          # Fremde Tote (#94): bedrueckend, keine Trauer
+        sim.mood = max(-1.0, sim.mood + STRANGER_MOOD)
+        st["grief"] = min(1.0, st.get("grief", 0.0) + STRANGER_GRIEF)
+        return
     first = not st.get("grief_seen")
     st["grief_seen"] = True
     sim.mood = max(-1.0, sim.mood + (GRIEF_FIRST_MOOD if first else GRIEF_MORE_MOOD))
@@ -392,7 +399,14 @@ def carry_target(sim, to):
     """Ziel-Knoten + Weg + Minuten fuer 'garten' (Garten hinterm Haus) oder 'nebenan'
     (Nachbarraum im Haus). Rueckgabe (knoten, pfad, minuten) oder (None, None, grund)."""
     w = sim.world
-    if to == "garten":
+    here = w.nodes[sim.pos]
+    if to == "draussen":                       # fremdes Gebaeude (#94): vor die Haustuer
+        bd = w.bld.get(here.bld) if here.bld else None
+        r = w.route(sim.pos, bd["entrance"], locked_ok=False, locks=sim.locks) if bd else None
+        if r is None:
+            return None, None, "hier gibt es keinen Weg nach draußen, den du gehen könntest"
+        path = r[2]
+    elif to == "garten":
         r = w.route(sim.pos, GARDEN, locked_ok=False, locks=sim.locks) if GARDEN in w.nodes \
             else None
         if r is None:
@@ -400,7 +414,8 @@ def carry_target(sim, to):
         path = r[2]
     else:
         cands = [n for n in sorted(w.adj[sim.pos])
-                 if n in w.home_rooms and not w.edges[(sim.pos, n)]["outside"]
+                 if (n in w.home_rooms or (here.bld and w.nodes[n].bld == here.bld))
+                 and not w.edges[(sim.pos, n)]["outside"]
                  and not w.edges[(sim.pos, n)]["lock"]]
         if not cands:
             return None, None, "es gibt keinen Nachbarraum, in den du ihn bringen koenntest"
@@ -421,8 +436,8 @@ def carry(sim, oid, to):
     args = (oid, to)
     if not sim.alive:
         return sim._fail("carry", args, "tot")
-    if to not in ("garten", "nebenan"):
-        return sim._fail("carry", args, "Ziel muss garten oder nebenan sein")
+    if to not in ("garten", "nebenan", "draussen"):
+        return sim._fail("carry", args, "Ziel muss garten, nebenan oder draussen sein")
     if oid not in sim.objects_here("corpse"):
         return sim._fail("carry", args, f"{oid} ist hier nicht")
     ensure_state(sim)
@@ -438,6 +453,7 @@ def carry(sim, oid, to):
         return sim._ok("carry", args, minutes, died=True)
     contact = handle_contact(sim, oid)
     sim.objects[oid]["node"] = target
+    sim.objects[oid].pop("cont", None)           # nicht mehr im Fahrzeug (#94)
     sim.pos = target
     sim.visited.add(target)
     ensure_state(sim)[oid]["indoor"] = _node_indoor(sim, target)
@@ -468,8 +484,9 @@ def bury(sim, oid):
         return sim._fail("bury", args, "tot")
     if oid not in sim.objects_here("corpse"):
         return sim._fail("bury", args, f"{oid} ist hier nicht")
-    if sim.pos != GARDEN:
-        return sim._fail("bury", args, "begraben kannst du nur im Garten (erst hinaustragen)")
+    if sim.pos != GARDEN and not DEAD.outdoors(sim, sim.pos):
+        return sim._fail("bury", args, "begraben kannst du nur im Garten oder draußen "
+                                       "(erst hinaustragen)")
     if best_dig(sim) < CAT.DIG_MIN:
         return sim._fail("bury", args, "dafuer brauchst du eine Schaufel (oder ein anderes "
                                        "Grabwerkzeug)")

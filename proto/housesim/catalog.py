@@ -435,7 +435,26 @@ _GARAGE_TOOLS = ("hand_tool", "measuring_tool", "tool_accessory", "fastener")
 _ELEC_STUFF = ("entertainment_device", "computer_device", "communication_device", "cable",
                "charger", "electronic_component")
 _CLOTHES = ("clothing", "footwear", "protective_gear", "camping_gear", "sports_gear")
+# Fahrzeuge (#93): Handschuhfach/Kofferraum/Werkzeugkiste/Kabine auf vorhandene Fundorte der DB
+# (``car_repair``, ``farm``) abgebildet; enge Elterntypen + niedrige Deckel (MAX_STACKS,
+# MAX_PER_PARENT, RESOURCE_CAPS), damit ein Fahrzeug nie ein Lager ersetzt.
+_VEH_GLOVE = ("document_media", "lighting", "charger", "cable", "medical_supply",
+              "safety_equipment", "communication_device", "hand_tool")
+_VEH_TOOLS = _GARAGE_TOOLS + ("vehicle_part", "lighting", "safety_equipment", "fuel_container",
+                              "protective_gear")
+_VEH_FARM = _GARAGE_TOOLS + ("garden_tool", "fuel_container", "protective_gear")
 SLOTS = {
+    ("car", None): ("car_repair", 1.0, _VEH_GLOVE, False),
+    ("car_electric", None): ("car_repair", 1.0, _VEH_GLOVE, False),
+    ("van", None): ("car_repair", 1.0, _VEH_TOOLS, False),
+    ("truck", None): ("car_repair", 1.0, _VEH_TOOLS, False),
+    ("excavator", None): ("car_repair", 1.0, _VEH_TOOLS, False),
+    ("wheel_loader", None): ("car_repair", 1.0, _VEH_TOOLS, False),
+    ("motorcycle", None): ("car_repair", 0.5, ("hand_tool", "safety_equipment", "protective_gear"),
+                           False),
+    ("bicycle", None): ("car_repair", 0.3, ("bicycle_part", "safety_equipment"), False),
+    ("tractor", None): ("farm", 1.0, _VEH_FARM, False),
+    ("farm_trailer", None): ("farm", 0.5, ("garden_tool", "hand_tool", "fastener"), False),
     ("kitchen_cabinet", None): ("home_kitchen", 1.0, None, False),
     ("fridge", None): ("home_kitchen", 1.0, None, True),
     ("bathroom_cabinet", None): ("home_bathroom", 1.0, None, False),
@@ -484,9 +503,10 @@ LOCATION_PARENTS = {
 
 def slot_of(tag, zone):
     """(Ort, Gewicht, erlaubte Elterntypen, kalt) fuer einen Behaelter oder None."""
-    s = SLOTS.get((tag, zone)) or SLOTS.get((tag, None))
+    base = zone.split("~", 1)[0] if zone else zone      # Gebaeude der Hex-Welt (#92): "super~<Zelle>~<ID>"
+    s = SLOTS.get((tag, zone)) or SLOTS.get((tag, base)) or SLOTS.get((tag, None))
     if s is None and tag.endswith("_stock"):
-        s = SLOTS.get((tag[:-6] + "_shelf", zone))
+        s = SLOTS.get((tag[:-6] + "_shelf", zone)) or SLOTS.get((tag[:-6] + "_shelf", base))
     return s
 
 
@@ -541,11 +561,11 @@ GAME_KEYS = ("kcal", "water", "heal", "force", "dig", "cover", "cap", "contain_l
 # Hoechstzahl verschiedener Stapel je Fundort-Instanz (Spielbarkeit): die DB ist dicht (eine
 # Kueche = ~1000 Dinge); bleibt es darueber, behalten die spielrelevantesten (Hoechstzahl-Auswahl
 # nach Relevanz, dann Zufall) ihren Platz. Praesenz-Wahrscheinlichkeiten bleiben die der DB.
-MAX_STACKS = {"supermarket": 240, "pharmacy": 90}
+MAX_STACKS = {"supermarket": 240, "pharmacy": 90, "car_repair": 30, "farm": 30}
 MAX_STACKS_HOME = 150
 # Hoechstzahl Stapel je Elterntyp und Ort: sonst verdraengen spielrelevante Typen (Getraenke mit
 # Wasserwert) Alltaegliches wie Geschirr, Toepfe und Besteck.
-MAX_PER_PARENT = {"supermarket": 40, "pharmacy": 30}
+MAX_PER_PARENT = {"supermarket": 40, "pharmacy": 30, "car_repair": 5, "farm": 5}
 MAX_PER_PARENT_DEFAULT = 12
 # Bilanz-Obergrenzen je Fundort-Instanz fuer Nahrung/Wasser/Heilwert aus der DB (Balance: die DB
 # ist dicht - ungedeckelt laegen ~30 Tage Essen im Haus statt der Spielvorgabe 2-3 Tage; die
@@ -555,6 +575,8 @@ RESOURCE_CAPS = {
     "home_cellar": {"kcal": 700.0, "water": 3.0, "heal": 0.3},
     "supermarket": {"kcal": 40000.0, "water": 30.0, "heal": 0.0},
     "pharmacy": {"kcal": 500.0, "water": 3.0, "heal": 2.0},
+    "car_repair": {"kcal": 150.0, "water": 1.0, "heal": 0.3},
+    "farm": {"kcal": 150.0, "water": 1.0, "heal": 0.3},
 }
 RESOURCE_CAPS_HOME_DEFAULT = {"kcal": 100.0, "water": 0.5, "heal": 0.3}
 RESOURCE_CAPS_DEFAULT = {"kcal": 1000.0, "water": 5.0, "heal": 1.0}

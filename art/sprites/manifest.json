@@ -41,6 +41,13 @@
   "height_m": 0.5,
   "anchor": "center"
  },
+ "bicycle": {
+  "file": "bicycle.png",
+  "kind": "sprite",
+  "width_m": 0.602,
+  "height_m": 1.797,
+  "anchor": "center"
+ },
  "boden_asphalt": {
   "file": "boden_asphalt.png",
   "kind": "texture",
@@ -149,6 +156,13 @@
   "kind": "sprite",
   "width_m": 1.797,
   "height_m": 4.0,
+  "anchor": "center"
+ },
+ "car_electric": {
+  "file": "car_electric.png",
+  "kind": "sprite",
+  "width_m": 1.852,
+  "height_m": 4.602,
   "anchor": "center"
  },
  "car_grau": {
@@ -301,11 +315,32 @@
   "anchor": "topleft",
   "note": "Scharnier oben; Blatt 90 Grad aufgeschwenkt"
  },
+ "drinking_fountain": {
+  "file": "drinking_fountain.png",
+  "kind": "sprite",
+  "width_m": 1.0,
+  "height_m": 1.0,
+  "anchor": "center"
+ },
  "elevator": {
   "file": "elevator.png",
   "kind": "sprite",
   "width_m": 1.406,
   "height_m": 1.5,
+  "anchor": "center"
+ },
+ "excavator": {
+  "file": "excavator.png",
+  "kind": "sprite",
+  "width_m": 2.602,
+  "height_m": 6.5,
+  "anchor": "center"
+ },
+ "farm_trailer": {
+  "file": "farm_trailer.png",
+  "kind": "sprite",
+  "width_m": 2.398,
+  "height_m": 6.0,
   "anchor": "center"
  },
  "fence": {
@@ -354,6 +389,13 @@
   "height_m": 0.305,
   "anchor": "center"
  },
+ "fountain_deco": {
+  "file": "fountain_deco.png",
+  "kind": "sprite",
+  "width_m": 4.0,
+  "height_m": 4.0,
+  "anchor": "center"
+ },
  "fridge": {
   "file": "fridge.png",
   "kind": "sprite",
@@ -387,6 +429,13 @@
   "kind": "sprite",
   "width_m": 3.0,
   "height_m": 0.844,
+  "anchor": "center"
+ },
+ "hydrant": {
+  "file": "hydrant.png",
+  "kind": "sprite",
+  "width_m": 0.5,
+  "height_m": 0.367,
   "anchor": "center"
  },
  "kids_desk": {
@@ -457,6 +506,13 @@
   "kind": "sprite",
   "width_m": 2.281,
   "height_m": 0.602,
+  "anchor": "center"
+ },
+ "motorcycle": {
+  "file": "motorcycle.png",
+  "kind": "sprite",
+  "width_m": 0.797,
+  "height_m": 2.102,
   "anchor": "center"
  },
  "nightstand": {
@@ -620,6 +676,13 @@
   "height_m": 0.398,
   "anchor": "center"
  },
+ "tractor": {
+  "file": "tractor.png",
+  "kind": "sprite",
+  "width_m": 2.398,
+  "height_m": 4.5,
+  "anchor": "center"
+ },
  "trash_bin": {
   "file": "trash_bin.png",
   "kind": "sprite",
@@ -648,11 +711,25 @@
   "height_m": 3.5,
   "anchor": "center"
  },
+ "truck": {
+  "file": "truck.png",
+  "kind": "sprite",
+  "width_m": 2.5,
+  "height_m": 9.5,
+  "anchor": "center"
+ },
  "tv_stand": {
   "file": "tv_stand.png",
   "kind": "sprite",
   "width_m": 1.203,
   "height_m": 0.398,
+  "anchor": "center"
+ },
+ "van": {
+  "file": "van.png",
+  "kind": "sprite",
+  "width_m": 2.0,
+  "height_m": 5.5,
   "anchor": "center"
  },
  "wall_ext": {
@@ -705,6 +782,20 @@
   "kind": "sprite",
   "width_m": 0.562,
   "height_m": 0.602,
+  "anchor": "center"
+ },
+ "well_hand": {
+  "file": "well_hand.png",
+  "kind": "sprite",
+  "width_m": 1.5,
+  "height_m": 1.5,
+  "anchor": "center"
+ },
+ "wheel_loader": {
+  "file": "wheel_loader.png",
+  "kind": "sprite",
+  "width_m": 2.602,
+  "height_m": 7.0,
   "anchor": "center"
  },
  "window": {
