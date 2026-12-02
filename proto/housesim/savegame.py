@@ -136,6 +136,18 @@ def loads(head, blob, world, seed=None):
     return payload
 
 
+def _prune_orphans(sim):
+    """Nach Welt-Neuaufbau (#106): Inhalte/Bodenstapel verschwundener Behaelter bzw. Knoten
+    entfernen und als Senke 'world_regen' buchen (Bilanz bleibt gruen). Aktueller Knoten bleibt."""
+    world = sim.world
+    for cid in [c for c in sim.contents if c not in world.containers]:
+        for s in sim.contents.pop(cid):
+            sim.ledger["sink"][("world_regen", s["item"])] += s["qty"]
+    for nid in [n for n in sim.floors if n not in world.nodes and n != sim.pos]:
+        for s in sim.floors.pop(nid):
+            sim.ledger["sink"][("world_regen", s["item"])] += s["qty"]
+
+
 def apply(sess, payload):
     """Zustand in eine frisch gebaute ``server.Session`` einspielen (Welt vorher synchronisieren)."""
     st = payload["state"]
@@ -165,6 +177,7 @@ def apply(sess, payload):
         else:
             setattr(sess, k, v)
     sess.idea_cache = {}
+    _prune_orphans(sim)
     if cw is not None:                  # bewegte Fahrzeuge (#97): Behaelter an ihre neuen Orte
         from . import drive as DRIVE
         DRIVE.reapply(sim)

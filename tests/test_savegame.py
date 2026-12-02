@@ -241,3 +241,23 @@ def test_cells_crash_during_save_keeps_last_state(cells_dir, monkeypatch):
     head, blob = store.load()
     assert (head, blob) == (good_head, good_blob)
     cw.store.close()
+
+
+def test_load_prunes_orphaned_contents_and_floors(tmp_path):
+    """#106: Inhalte verschwundener Behaelter/Knoten: kein KeyError, Senke gebucht, Bilanz gruen."""
+    store = SG.FileStore(tmp_path / "saves")
+    c1 = TestClient(SRV.create_app(SEED, "stub", "template", tmp_path / "log", store))
+    c1.post("/api/new", json={"answers": FAMILY})
+    sim = sess_of(c1).sim
+    sim.contents["gone_container"] = [sim._stack("canned_food", 3)]
+    sim.floors["gone_node"] = [sim._stack("canned_food", 2)]
+    sim.ledger["source"][("test", "canned_food")] += 5
+    SG.save(sess_of(c1), store)
+
+    c2 = TestClient(SRV.create_app(SEED, "stub", "template", tmp_path / "log2", store))
+    sim2 = sess_of(c2).sim
+    assert "gone_container" not in sim2.contents and "gone_node" not in sim2.floors
+    assert sim2.ledger["sink"][("world_regen", "canned_food")] == 5
+    sim2.audit()
+    assert c2.post("/api/act", json={"text": "Ich trinke Wasser"}).status_code == 200
+    sim2.audit()
