@@ -31,6 +31,7 @@ from . import catalog as CAT
 from . import items as IT
 from . import pets as PETS
 from . import pv as PV
+from . import charge as CH
 from . import water as WATERQ
 from .intent import Plan, Step, parse_plan, state_excerpt
 from .names import de, de_text, scrub
@@ -348,6 +349,14 @@ def _info(sess, ref):
         if s is None or rid != f"pv:{s['key']}":
             raise InteractError("keine Solaranlage hier")
         return dict(kind=kind, id=rid, name="Solaranlage", node=sim.pos, rect=None, tile=None)
+    if kind == "charger":                               # Wallbox / Ladesaeule (#104)
+        c = CH.find(sim, rid)
+        if c is None:
+            raise InteractError("kein Ladepunkt hier")
+        cn = f"cell_{c['cell']}"
+        return dict(kind=kind, id=rid, name="Ladesäule" if c["kind"] == "public" else "Wallbox",
+                    node=cn if cn in w.nodes else sim.pos, rect=[c["tile"][0], c["tile"][1], 1, 1],
+                    tile=list(c["tile"]), cell=c["cell"])
     if kind == "item":
         if sim.count(rid) < 1:
             raise InteractError("Gegenstand nicht im Inventar")
@@ -399,6 +408,11 @@ def targets(sess):
             st = PV.status(sim, PV.system_at(sim))
             d["pv"] = st
             d["state"] = f"{st['w'] / 1000.0:.1f} kW" + (f", Akku {st['battery_pct']} %" if st["battery_pct"] is not None else "")                 + (", Inselbetrieb möglich" if st["island"] else "")
+        elif kind == "charger":
+            c = CH.find(sim, rid)
+            pw = CH.supply(sim, c)
+            d["charger"] = CH.view(c) | {"power": pw}
+            d["state"] = f"{c['kw']:.0f} kW, " + {"grid": "Netz", "island": "Solarstrom/Speicher"}.get(pw, "kein Strom")
         elif kind == "water":
             s = w.water_sources[rid[6:]]
             ok, _why = WATERQ.available(sim, s)
@@ -437,6 +451,12 @@ def targets(sess):
     ps = PV.system_at(sim)                                      # Solaranlage des Hauses (#84)
     if ps is not None:
         add("pv", f"pv:{ps['key']}")
+    ccell = getattr(sess, "cell", None)                         # Ladepunkte in der Naehe (#104)
+    if w.cells is not None and ccell and w.cells.is_materialized(ccell):
+        from .drive_api import player_m
+        at = player_m(sess)
+        for c, _dist in CH.near(sim, at, radius=CH.TARGET_M, cell=ccell):
+            add("charger", c["id"])
     keys, loose = BL.near_buildings(sess)                       # fremde Gebaeude in Sichtweite (#92)
     inside = w.nodes[sim.pos].bld
     for key in keys:                       # von aussen sieht man nur das Erdgeschoss (Etagen erst drinnen)
@@ -822,8 +842,8 @@ def candidates(sess, ref):
         return _door_cands(sess, rid)
     if kind == "item":
         return _item_cands(sess, rid)
-    if kind == "pv":
-        return []                                   # Umbau ueber POST /api/pv/install
+    if kind in ("pv", "charger"):
+        return []                                   # Umbau ueber POST /api/pv/install, Laden ueber /api/drive/charge
     if kind in ("stairs", "elevator"):
         return _shaft_cands(sess, kind, rid)
     cands = _action_cands(sess, kind, rid, t["node"], t["name"])

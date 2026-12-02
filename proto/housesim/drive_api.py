@@ -6,6 +6,7 @@ from __future__ import annotations
 from fastapi import HTTPException
 from pydantic import BaseModel
 
+from . import charge as CH
 from . import drive as DR
 
 
@@ -18,6 +19,8 @@ class DriveReq(BaseModel):
     cell: str | None = None
     lat: float | None = None
     lon: float | None = None
+    charger: str | None = None         # charge: Ladepunkt-ID
+    to: float | None = None            # charge: Ziel-Ladestand 0..1 (Standard 1)
 
 
 def _spec(req):
@@ -39,6 +42,15 @@ def player_m(sess):
     return cw.frame.tile_to_m(cw.export(sess.cell)["cell"]["origin_tile"], (float(tile[0]), float(tile[1])))
 
 
+def full_status(sess):
+    """Fahrstatus plus Ladepunkte in der Naehe der Figur (#104)."""
+    at = player_m(sess)
+    out = DR.status(sess.sim, at)
+    if out.get("available"):
+        out["chargers"] = CH.status(sess.sim, at)["chargers"]
+    return out
+
+
 def state_field(sess):
     """``state.drive`` fuer ``GET /api/state``: kurz (Sitzt die Figur im Fahrzeug? Welches?)."""
     d = sess.sim.__dict__.get("drive")
@@ -51,7 +63,7 @@ TEXT = {
     "enter": "Du steigst ein.", "leave": "Du steigst aus.",
     "hotwire": "Du schließt das Fahrzeug kurz.", "jump": "Du gibst Starthilfe.",
     "breakin": "Du brichst das Fahrzeug auf.", "refuel": "Du tankst.",
-    "unstick": "Du schaufelst das Fahrzeug frei.",
+    "unstick": "Du schaufelst das Fahrzeug frei.", "charge": "Du lädst das Fahrzeug.",
 }
 
 
@@ -67,6 +79,9 @@ def _act(sess, kind, fn):
         lines = []
         if res.get("ok"):
             lines.append(TEXT.get(kind, ""))
+            if kind == "charge" and res.get("added_kwh") is not None:
+                lines[-1] = (f"Du lädst {res['added_kwh']:.1f} kWh in {int(round(res['minutes']))} Minuten"
+                             + (" (Strom aus der Solaranlage/dem Heimspeicher)." if res.get("supply") == "island" else "."))
             if kind == "refuel" and res.get("added_l") is not None:
                 lines[-1] = f"Du tankst {res['added_l']:.0f} l."
             if kind == "go":
@@ -112,7 +127,7 @@ def register(app, holder, need, persist):
             s._resync_tile()
         out = {"ok": bool(res.get("ok")), "reason": res.get("reason"), "narration": turn.narration or None,
                "events": turn.events, "result": {k: v for k, v in res.items() if k != "events"},
-               "drive": DR.status(s.sim, player_m(s)), "state": s.state()}
+               "drive": full_status(s), "state": s.state()}
         for k in ("arrived", "stuck", "died", "minutes", "travel_events"):
             if k in res:
                 out[k] = res[k]
@@ -134,7 +149,7 @@ def register(app, holder, need, persist):
     def drive_status():
         s = need()
         with s.lock:
-            return guard(lambda: DR.status(s.sim, player_m(s)))
+            return guard(lambda: full_status(s))
 
     @app.post("/api/drive/plan")
     def drive_plan(req: DriveReq):
@@ -168,6 +183,39 @@ def register(app, holder, need, persist):
     app.post("/api/drive/jump")(simple("jump", "jump_start"))
     app.post("/api/drive/refuel")(simple("refuel", "refuel"))
     app.post("/api/drive/unstick")(simple("unstick", "unstick"))
+
+    @app.get("/api/drive/chargers")
+    def drive_chargers():
+        s = need()
+        with s.lock:
+            if s.sim.world.cells is None:
+                return {"chargers": []}
+            return guard(lambda: CH.status(s.sim, player_m(s)))
+
+    @app.post("/api/drive/charge")
+    def drive_charge(req: DriveReq):
+        s = need()
+        with s.lock:
+            def run():
+                sim = s.sim
+                if sim.world.cells is None:
+                    raise DR.DriveError("Fahren gibt es nur in der Hex-Welt (Server mit --cells)", 409)
+                at = player_m(s)
+                if req.charger:
+                    c = CH.find(sim, req.charger)
+                else:
+                    near = CH.near(sim, at)
+                    c = near[0][0] if near else None
+                if c is None:
+                    raise DR.DriveError("Kein Ladepunkt in der Nähe" if not req.charger
+                                        else f"Unbekannter Ladepunkt {req.charger}", 404)
+                vid = req.vehicle or CH.pick_vehicle(sim, c)
+                if not vid:
+                    raise DR.DriveError("Kein E-Auto am Ladepunkt")
+                to = 1.0 if req.to is None else req.to
+                return _act(s, "charge", lambda: CH.charge(sim, vid, c["id"], to, CH.MAX_MIN, at))
+            turn, res = guard(run)
+            return reply(s, "charge", turn, res)
 
     @app.post("/api/drive/leave")
     def drive_leave():

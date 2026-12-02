@@ -62,7 +62,7 @@ def add_cell_buildings(w, c, ex, gr):
         levels_of.setdefault(e["building"], []).append(e)
     loose = []
     for o in ex["objects"]:
-        if o.get("loot_tag") and o.get("building") is None:
+        if o.get("loot_tag") and o.get("building") in (None, -1):
             loose.append(o)
         objs_of.setdefault(o.get("building"), []).append(o)
     for e in ex.get("levels", []):

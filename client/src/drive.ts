@@ -19,10 +19,16 @@ export interface DriveVehicle {
   id: string; type: string; unit: 'l' | 'kwh'; capacity: number; level: number | null; amount: number | null;
   locked: boolean; wired: boolean; stuck: boolean; flat: boolean | null; dist_m?: number;
   start?: DriveStart; pumps?: string[]; seats?: number; cargo_kg?: number;
+  mine?: boolean; garage?: boolean;
+}
+/** Ladepunkt in der Naehe (#104): Wallbox/Ladesaeule; `power` = Netz | Solarstrom/Speicher (island) | null (kein Strom). */
+export interface DriveCharger {
+  id: string; kind: 'public' | 'private' | 'wallbox'; kw: number; dist_m?: number; in_reach: boolean;
+  power: 'grid' | 'island' | null;
 }
 export interface DriveStatus {
   available: boolean; reason?: string | null; in_vehicle?: boolean; vehicle?: DriveVehicle | null;
-  passengers?: number; canister_l?: number;
+  passengers?: number; canister_l?: number; chargers?: DriveCharger[];
 }
 export interface DriveModePlan {
   mode: DriveMode; label: string; available: boolean; reason?: string | null;
@@ -67,7 +73,7 @@ export const driveApi = {
   status: () => jget<DriveStatus>('/api/drive'),
   plan: (t: DriveTarget, mode?: DriveMode) => jpost<DrivePlan>('/api/drive/plan', { ...t, mode }),
   go: (t: DriveTarget, mode: DriveMode) => jpost<DriveGo>('/api/drive/go', { ...t, mode }),
-  act: (what: 'enter' | 'breakin' | 'hotwire' | 'jump' | 'refuel' | 'unstick' | 'leave', body: Record<string, unknown> = {}) =>
+  act: (what: 'enter' | 'breakin' | 'hotwire' | 'jump' | 'refuel' | 'unstick' | 'leave' | 'charge', body: Record<string, unknown> = {}) =>
     jpost<DriveGo & { drive?: DriveStatus }>(`/api/drive/${what}`, body),
 };
 
@@ -194,10 +200,30 @@ export class DrivePanel {
       btn('Tanken (Kanister)', `Kraftstoffkanister im Gepäck: ${(s.canister_l ?? 0).toFixed(0)} l`, () => void this.act('refuel', { source: 'canister' }), !(s.canister_l ?? 0));
       btn('Tanken (Zapfsäule)', 'braucht Strom und eine Zapfsäule beim Fahrzeug', () => void this.act('refuel', { source: 'pump' }), !v.pumps?.length);
     }
+    if (v && v.unit === 'kwh') {
+      const ch = s.chargers?.find((c) => c.in_reach);
+      const why = !ch ? 'braucht eine Wallbox oder Ladesäule beim Fahrzeug' : ch.power ? `${ch.kw.toFixed(0)} kW, ${ch.power === 'grid' ? 'Netzstrom' : 'Solarstrom/Speicher'}` : 'der Ladepunkt hat keinen Strom';
+      btn('Laden', why, () => void this.act('charge', ch ? { charger: ch.id } : {}), !ch || !ch.power);
+    }
     r.append(acts, el('p', 'drvmsg'));
   }
 
-  private async act(what: 'enter' | 'breakin' | 'hotwire' | 'jump' | 'refuel' | 'unstick' | 'leave', extra: Record<string, unknown> = {}): Promise<void> {
+  /** Klick auf eine Wallbox/Ladesaeule: das E-Auto in Reichweite laden (nach dem Hinlaufen). */
+  async charge(chargerId: string): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      const r = await driveApi.act('charge', { charger: chargerId });
+      this.host.onResult(r);
+      if (!r.ok && !r.narration) this.host.onResult({ ...r, narration: r.reason ?? 'Das Laden geht nicht' });
+    } catch (e) {
+      this.host.onResult({ ok: false, narration: `Fehler: ${(e as Error).message}` });
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async act(what: 'enter' | 'breakin' | 'hotwire' | 'jump' | 'refuel' | 'unstick' | 'leave' | 'charge', extra: Record<string, unknown> = {}): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     this.msg('…');

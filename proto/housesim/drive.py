@@ -62,6 +62,12 @@ KEY_HOLDERS = ("nightstand", "kitchen_cabinet", "dresser", "shoe_rack", "sideboa
 KEY_RADIUS_T = 320              # Kacheln (80 m): Haus, in dem der Schluessel liegen kann
 KEY_P = {"car": .55, "car_electric": .55, "van": .45, "truck": .35, "motorcycle": .5,
          "tractor": .3, "excavator": .15, "wheel_loader": .15}
+GARAGE_EV_P, GARAGE_EMPTY_P, GARAGE_LOCKED_P = .15, .15, .25    # Garagenautos (#104)
+GARAGE_KEY_P = .85              # Schluessel im Haus des Besitzers (Garagen-/Carportautos)
+OWN_EV_P, OWN_EV_PV_P = .15, .5  # Haushaltsauto ist E-Auto (ohne / mit Solaranlage am Haus)
+OWN_SECOND_P = .5               # zweites Auto bei Partner/Kindern im Haushalt
+OWN_NO_CAR_P = .12              # Haushalt (mit Profil) ohne Auto
+OWN_NEAR_M = 80.0               # zweites Haushaltsauto hoechstens so weit vom Haus
 PARK_GROUND = ("grass", "park_grass", "asphalt", "sidewalk", "path", "driveway", "lot")
 PUMP_L = (300.0, 4000.0)
 UNSTICK_MIN, UNSTICK_SHOVEL_MIN = 25.0, 12.0
@@ -98,14 +104,55 @@ def split(vid):
     return cell, int(o)
 
 
+def is_garage_car(o):
+    """Auto aus einem Gebaeude-Layout (Garage/Carport, #104): Objekt ``car`` im Teil-Grundriss, ohne
+    ``vehicle``-Feld im Export (der Generator bleibt unveraendert)."""
+    return o.get("type") == "car" and o.get("vehicle") is None and o.get("frame") is not None         and bool(o.get("loot_tag"))
+
+
+def garage_vehicle(seed, vid):
+    """Fahrzeugzustand eines Garagenautos: deterministisch aus Seed + ID (eigene Zufallsquelle).
+    Rueckgabe ``(Typ, vehicle-Dict)`` im Format der Strassenfahrzeuge (#93)."""
+    rng = random.Random(f"{seed}|gcar|{vid}")
+    ev = rng.random() < GARAGE_EV_P
+    level = 0.0 if rng.random() < GARAGE_EMPTY_P else round(rng.uniform(0.2, 0.8), 2)
+    t = "car_electric" if ev else "car"
+    v = VEH.VEHICLES[t]
+    return t, {"fuel": None if ev else level, "battery": level if ev else None,
+               "tank_l": None if ev else v["cap"], "battery_kwh": v["cap"] if ev else None,
+               "locked": rng.random() < GARAGE_LOCKED_P, "key_in": False, "doors_open": False,
+               "scene": "garage", "charge_cable": ev and rng.random() < 0.5}
+
+
+def resolve(sim, vid, o):
+    """Export-Objekt ``o`` mit Fahrzeugzustand: Strassenfahrzeug unveraendert, Garagenauto mit
+    synthetischem Zustand, Haushaltsauto (``own``) mit dem Besitzerzustand. Sonst ``o``."""
+    d = D(sim)
+    own = d.get("ownv", {}).get(vid)
+    if own is not None:
+        return dict(o, type=own["type"], vehicle=dict(own["vehicle"]), angle=o.get("angle") or 0,
+                    size_m=o.get("size_m") or [VEH.VEHICLES[own["type"]]["w"], VEH.VEHICLES[own["type"]]["l"]],
+                    garage=is_garage_car(o))
+    if o.get("vehicle") is not None:
+        return o
+    if is_garage_car(o):
+        t, v = garage_vehicle(sim.seed, vid)
+        return dict(o, type=t, vehicle=v, angle=0, size_m=[VEH.VEHICLES[t]["w"], VEH.VEHICLES[t]["l"]],
+                    garage=True)
+    return o
+
+
 def _base(sim, vid):
     cell, oid = split(vid)
     cw = _cw(sim)
     if not cw.is_materialized(cell):
         raise DriveError(f"unbekanntes Fahrzeug {vid}", 404)
     for o in cw.export(cell)["objects"]:
-        if o["id"] == oid and o.get("vehicle") is not None:
-            return o
+        if o["id"] == oid:
+            r = resolve(sim, vid, o)
+            if r.get("vehicle") is not None:
+                return r
+            break
     raise DriveError(f"unbekanntes Fahrzeug {vid}", 404)
 
 
@@ -150,13 +197,21 @@ def kind_of(b):
 
 
 def _geom(sim, vid):
-    """(Zelle, x, y, w, h, Winkel) - aktuelle Position (Abweichung vor Export)."""
+    """(Zelle, x, y, w, h, Winkel) - aktuelle Position (Abweichung vor Export); Garagenautos in
+    Weltkacheln der Zelle (nicht im lokalen Raster des Teil-Grundrisses)."""
     o = D(sim)["v"].get(vid)
     if o and o.get("moved"):
         m = o["moved"]
         return m["cell"], m["x"], m["y"], m["w"], m["h"], m["angle"]
     b = _base(sim, vid)
-    return split(vid)[0], b["x"], b["y"], b["w"], b["h"], b.get("angle") or 0
+    cell = split(vid)[0]
+    x, y, w, h = b["x"], b["y"], b["w"], b["h"]
+    if b.get("frame") is not None:
+        from . import buildings as BL
+        frames = {f["id"]: f for f in _cw(sim).export(cell).get("frames", [])}
+        cx, cy = BL._world_xy(frames, b["frame"], x + w / 2.0, y + h / 2.0)
+        x, y = int(round(cx - w / 2.0)), int(round(cy - h / 2.0))
+    return cell, x, y, w, h, b.get("angle") or 0
 
 
 def center_m(sim, vid):
@@ -184,6 +239,7 @@ def view(sim, vid, at_m=None):
            "key_in": o["key_in"] if o else bool(v["key_in"]),
            "wired": bool(o and o["wired"]), "stuck": bool(o and o["stuck"]),
            "moved": bool(o and o.get("moved")), "scene": v.get("scene"),
+           "mine": vid in own_vehicles(sim), "garage": bool(b.get("garage")),
            "flat": None if not (o and o["flat"] is not None) else bool(o["flat"])}
     if at_m is not None:
         mx, my = center_m(sim, vid)
@@ -200,34 +256,82 @@ def _spec(t):
 
 
 # ------------------------------------------------------------------ Schluessel
-def own_vehicle(sim):
-    """Das Haushaltsauto (Schluessel am Bund, ``car``): das naechste Auto beim Starthaus."""
+def own_vehicles(sim):
+    """Haushaltsautos (#104): je nach Profil keins, eins oder zwei - in der eigenen Garage/Carport
+    oder am Strassenrand in der Naehe des Starthauses, mit Schluessel am Bund (``key_ring``).
+    Anteil E-Auto: gering, mit Solaranlage am Haus deutlich hoeher. Deterministisch aus Seed und
+    Profil; das Ergebnis (inkl. Besitzerzustand) steht in ``sim.drive`` und wird gespeichert."""
     d = D(sim)
-    if "own_done" in d:
-        return d["own"]
-    d["own_done"] = True
-    d["own"] = None
+    if "owns" in d:
+        return list(d["owns"])
+    if "own_done" in d:                       # Spielstand aus der Zeit vor #104
+        d["owns"] = [d["own"]] if d.get("own") else []
+        d.setdefault("ownv", {})
+        return list(d["owns"])
+    d["own_done"], d["owns"], d["ownv"], d["own"] = True, [], {}, None
     cw = getattr(sim.world, "cells", None)
     home = getattr(sim.world, "home_cell", None)
+    w = sim.world
     if cw is None or not home or not cw.is_materialized(home):
-        return None
-    g0 = sim.world.player_start or (cw.export(home)["width"] // 2,) * 2
-    best = None
-    for o in cw.export(home)["objects"]:
-        v = o.get("vehicle")
-        if v is None or o["type"] not in ("car", "car_electric"):
+        return []
+    prof = getattr(sim, "profile", None)
+    rng = random.Random(f"{sim.seed}|owncars")
+    n = 1
+    if prof is not None:
+        hh = list(getattr(prof, "household", []) or [])
+        n = 0 if rng.random() < OWN_NO_CAR_P else (2 if hh and rng.random() < OWN_SECOND_P else 1)
+    if n == 0:
+        return []
+    ex = cw.export(home)
+    sb = (w.meta or {}).get("start_building")
+    bd = w.bld.get((home, sb)) if sb is not None else None
+    ot = ex["cell"]["origin_tile"]
+    if bd is not None:
+        g0 = (bd["center"][0] - ot[0], bd["center"][1] - ot[1])
+    else:
+        g0 = (ex["width"] / 2.0, ex["height"] / 2.0)
+    frames = {f["id"]: f for f in ex.get("frames", [])}
+    from . import buildings as BL
+    cands = []
+    for o in ex["objects"]:
+        gar = is_garage_car(o)
+        if not gar and (o.get("vehicle") is None or o["type"] not in ("car", "car_electric")):
             continue
-        dd = math.hypot(o["x"] + o["w"] / 2 - g0[0], o["y"] + o["h"] / 2 - g0[1])
-        if best is None or (dd, o["id"]) < best:
-            best = (dd, o["id"])
-    if best:
-        d["own"] = f"{home}:o{best[1]}"
-    return d["own"]
+        cx, cy = BL._world_xy(frames, o.get("frame"), o["x"] + o["w"] / 2.0, o["y"] + o["h"] / 2.0)
+        dist = math.hypot(cx - g0[0], cy - g0[1]) * TILE_M
+        cands.append((dist, o["id"], o, gar))
+    cands.sort(key=lambda t: (t[0], t[1]))
+    pvs = getattr(w, "pv_sys", None) or {}
+    p_ev = OWN_EV_PV_P if sb is not None and f"{home}:{sb}" in pvs else OWN_EV_P
+    for dist, oid, o, gar in cands:
+        if len(d["owns"]) >= n or (d["owns"] and dist > OWN_NEAR_M):
+            break
+        vid = f"{home}:o{oid}"
+        r = random.Random(f"{sim.seed}|ownev|{vid}")
+        ev = o.get("type") == "car_electric" or r.random() < p_ev
+        t = "car_electric" if ev else "car"
+        spec = VEH.VEHICLES[t]
+        lvl = round(r.uniform(0.45, 0.9), 2)
+        d["ownv"][vid] = {"type": t, "vehicle": {
+            "fuel": None if ev else lvl, "battery": lvl if ev else None,
+            "tank_l": None if ev else spec["cap"], "battery_kwh": spec["cap"] if ev else None,
+            "locked": True, "key_in": False, "doors_open": False, "scene": "own",
+            "charge_cable": ev}}
+        d["owns"].append(vid)
+    d["own"] = d["owns"][0] if d["owns"] else None
+    return list(d["owns"])
+
+
+def own_vehicle(sim):
+    """Das erste Haushaltsauto (Kompatibilitaet): ID oder None."""
+    own = own_vehicles(sim)
+    return own[0] if own else None
 
 
 def held_key(sim, vid):
-    """Schluessel in der Hand? Autoschluessel dieses Fahrzeugs oder der Bund fuers eigene Auto."""
-    if sim.has_key_for("car") and own_vehicle(sim) == vid:
+    """Schluessel in der Hand? Der Bund (``key_ring`` mit ``car``) oeffnet alle Haushaltsautos,
+    ein Einzelschluessel (``car_key``) genau sein Fahrzeug."""
+    if sim.has_key_for("car") and vid in own_vehicles(sim):
         return True
     for s in sim.inv + sim.personal:
         if s["item"] == KEY_ITEM and s.get("vehicle") == vid:
@@ -246,9 +350,11 @@ def assign_key_spot(sim, vid):
     if vid in d["keys"]:
         return d["keys"][vid]
     d["keys"][vid] = None
+    if vid in own_vehicles(sim):              # Haushaltsauto: Schluessel hat die Figur am Bund
+        return None
     b = _base(sim, vid)
     rng = random.Random(f"{sim.seed}|vkey|{vid}")
-    if rng.random() >= KEY_P.get(b["type"], 0.3):
+    if rng.random() >= (GARAGE_KEY_P if b.get("garage") else KEY_P.get(b["type"], 0.3)):
         return None
     w = sim.world
     cell, x, y, ww, hh, _a = _geom(sim, vid)
@@ -948,38 +1054,56 @@ def reapply(sim):
             _move_container(sim, vid, m["cell"], m["x"], m["y"], m["w"], m["h"])
 
 
+def _moved_obj(base, vid, ov, **kw):
+    """Export-Objekt eines bewegten Fahrzeugs (frei, ohne Teil-Grundriss), mit aktuellem Zustand."""
+    m = ov["moved"]
+    n = dict(base, vehicle=_vehicle_dict(base["vehicle"], ov), vid=vid, x=m["x"], y=m["y"], w=m["w"],
+             h=m["h"], angle=m["angle"], frame=None, building=-1, moved=True, **kw)
+    n.setdefault("size_m", [VEH.VEHICLES[base["type"]]["w"], VEH.VEHICLES[base["type"]]["l"]])
+    return n
+
+
 def overlay_export(sim, cell, ex):
-    """Zell-Export mit bewegten Fahrzeugen und aktuellen Zustaenden (Kopie; Original bleibt)."""
-    d = sim.__dict__.get("drive")
-    if not d or not d["v"]:
-        return ex
+    """Zell-Export mit bewegten Fahrzeugen und aktuellen Zustaenden (Kopie; Original bleibt).
+    Garagen-/Carportautos und Haushaltsautos (#104) bekommen ihr ``vehicle``-Feld hier (der Export
+    selbst bleibt unveraendert)."""
+    d = D(sim)
     cw = getattr(sim.world, "cells", None)
     objs, changed = [], False
     for o in ex["objects"]:
         vid = f"{cell}:o{o['id']}"
-        ov = d["v"].get(vid) if o.get("vehicle") is not None else None
-        if ov is None:
+        r = resolve(sim, vid, o) if (o.get("vehicle") is not None or is_garage_car(o)
+                                     or vid in d.get("ownv", {})) else o
+        if r is not o:
+            changed = True
+        if r.get("vehicle") is None:
             objs.append(o)
+            continue
+        ov = d["v"].get(vid)
+        if ov is None:
+            objs.append(r)
             continue
         changed = True
         m = ov.get("moved")
         if m and m["cell"] != cell:
             continue
-        n = dict(o, vehicle=_vehicle_dict(o["vehicle"], ov), vid=vid)
         if m:
-            n.update(x=m["x"], y=m["y"], w=m["w"], h=m["h"], angle=m["angle"])
-        objs.append(n)
+            objs.append(_moved_obj(r, vid, ov))
+        else:
+            objs.append(dict(r, vehicle=_vehicle_dict(r["vehicle"], ov), vid=vid))
     for vid, ov in sorted(d["v"].items()):
         m = ov.get("moved")
         if not m or m["cell"] != cell or vid.rpartition(":o")[0] == cell or cw is None:
             continue
         src_cell, oid = split(vid)
         try:
-            base = next(o for o in cw.export(src_cell)["objects"] if o["id"] == oid)
+            raw = next(o for o in cw.export(src_cell)["objects"] if o["id"] == oid)
         except (StopIteration, KeyError):
             continue
-        objs.append(dict(base, id=1_000_000 + oid, vid=vid, x=m["x"], y=m["y"], w=m["w"], h=m["h"],
-                         angle=m["angle"], vehicle=_vehicle_dict(base["vehicle"], ov), moved=True))
+        base = resolve(sim, vid, raw)
+        if base.get("vehicle") is None:
+            continue
+        objs.append(_moved_obj(base, vid, ov, id=1_000_000 + oid))
         changed = True
     if not changed:
         return ex
@@ -1200,8 +1324,11 @@ def status(sim, at_m=None):
 
 
 def target_view(sim, cid):
-    """``vehicle``-Angabe fuer ein klickbares Fahrzeug-Ziel (Hook in ``interact.targets``) oder None."""
-    if cid not in sim.world.loose:                  # Fahrzeuge sind lose Objekte (nie im Gebaeude)
+    """``vehicle``-Angabe fuer ein klickbares Fahrzeug-Ziel (Hook in ``interact.targets``) oder None.
+    Gilt fuer alle fahrbaren Fahrzeuge: Strassenfahrzeuge, Garagen-/Carportautos und Haushaltsautos
+    (#104): Typ, Antrieb, Fuellstand, verschlossen, eigenes Auto."""
+    c = sim.world.containers.get(cid)
+    if c is None or ":o" not in cid or c.tag not in VEH.VEHICLE_TAGS:   # billig vorab (kein Export-Scan)
         return None
     try:
         b = _base(sim, cid)
@@ -1210,8 +1337,15 @@ def target_view(sim, cid):
     if b["type"] not in DRIVABLE:
         return None
     o = D(sim)["v"].get(cid)
-    return {"drivable": True, "locked": o["locked"] if o else bool(b["vehicle"]["locked"]),
-            "mine": D(sim)["vehicle"] == cid, "stuck": bool(o and o["stuck"])}
+    v = b["vehicle"]
+    unit = "kwh" if v.get("battery") is not None else "l"
+    lvl = o["level"] if o else (v.get("battery") if unit == "kwh" else v.get("fuel"))
+    return {"drivable": True, "type": b["type"], "unit": unit,
+            "level": None if lvl is None else round(lvl, 3),
+            "locked": o["locked"] if o else bool(v["locked"]),
+            "mine": cid in own_vehicles(sim) or D(sim)["vehicle"] == cid,
+            "owned": cid in own_vehicles(sim), "garage": bool(b.get("garage")),
+            "stuck": bool(o and o["stuck"])}
 
 
 def audit(sim):

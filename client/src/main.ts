@@ -189,6 +189,7 @@ async function main(): Promise<void> {
       prefill: (text) => ui.prefill(text),
       useMode: (label) => scene.setUseMode(label),
       drive: (o) => void drivePanel.open(o.ref.id),
+      charge: (o) => void drivePanel.charge(o.ref.id),
     },
     ui.root,
   );
