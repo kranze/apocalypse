@@ -725,6 +725,38 @@ class ReplyE(Effect):
         return [f"Du schreibst {res.info['name']}: „{res.info['text']}“"]
 
 
+class ContactE(Effect):
+    name = "contact"
+    doc = ("Gespraech mit einem Kontakt ueber Messenger/Telefon/Funk (#98): to = s1..s9, channel, "
+           "mode (talk|scan|accept_counter|cancel), offer, direction, message = Wortlaut des Spielers; "
+           "Annahme, Bedingungen, Treffpunkt und Zeit entscheidet allein der Sim-Kern")
+    params = {"to": dict(t="enum", values=tuple(f"s{i}" for i in range(1, 10)), req=False),
+              "channel": dict(t="enum", values=("messenger", "call", "cb", "ham")),
+              "mode": dict(t="enum", values=("talk", "scan", "accept_counter", "cancel")),
+              "offer": dict(t="enum", values=("none", "location", "supplies", "safety", "rural",
+                                              "town", "skills", "help"), req=False),
+              "direction": dict(t="enum", values=("open", "i_come", "you_come"), req=False),
+              "message": dict(t="message", req=False)}
+
+    def apply(self, p, sim):
+        msg = p.get("message")
+        return sim.contact_talk(p.get("to", "s1"), p["channel"], p["mode"], p.get("offer", "none"),
+                                p.get("direction", "open"), msg["text"] if msg else None)
+
+    def describe(self, res, sim):
+        i = res.info
+        if i.get("scan"):
+            found = i.get("found") or []
+            return [f"Du hörst den Funk ab und findest {len(found)} neue Stimme(n)."]
+        r = i["result"]
+        if r.get("silent"):
+            return [f"Du erreichst {i['name']} nicht: keine Antwort."]
+        out = [f"{i['name']} antwortet: „{r['reply']}“"]
+        if r["talk"]["status"] == "agreed":
+            out.append("Ihr habt ein Treffen vereinbart.")
+        return out
+
+
 # -- Wirkungen, die die Grundbausteine des Sim-Kerns abbilden (auch in Definitionen nutzbar;
 #    der Sim-Kern prueft jeden Aufruf selbst)
 class TravelE(Effect):
@@ -980,7 +1012,7 @@ class TreatWaterE(Effect):
 
 
 EFFECTS = {e.name: e for e in (TimeE(), MoveItemE(), SetStateE(), WindowE(), TransformE(), DrainE(),
-                               InfoE(), RiskE(), MoodE(), ObserveE(), ChargeE(), PostE(), ReplyE(), TravelE(),
+                               InfoE(), RiskE(), MoodE(), ObserveE(), ChargeE(), PostE(), ReplyE(), ContactE(), TravelE(),
                                OpenE(), BreachE(), ConsumeE(), SleepE(),
                                CarryBodyE(), BuryBodyE(),
                                FeedPetE(), WaterPetE(), FreePetE(), TakePetE(), StrokePetE(),

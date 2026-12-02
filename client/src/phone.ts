@@ -1,7 +1,7 @@
 // Smartphone-Overlay (#75): reine Darstellung. Zustand und Inhalt kommen vom Server (GET /api/phone,
 // POST /api/phone/open|action); jede Handlung (lesen, anrufen, posten, laden ...) ist eine Sim-Kern-Aktion
 // und kostet dort Spielzeit und Akku. Hier wird nichts berechnet oder gebucht.
-import type { Api, Phone, PhoneAppId, PhoneContent, PhoneResp } from './api';
+import type { Api, ContactPerson, Phone, PhoneAppId, PhoneContent, PhoneResp } from './api';
 import './phone.css';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -20,7 +20,7 @@ export interface PhoneHost {
   onToggle(open: boolean): void;
 }
 
-const ICONS: Record<PhoneAppId, string> = { messages: '✉', calls: '☎', social: '◎', news: '▤', flashlight: '☀', settings: '⚙' };
+const ICONS: Record<PhoneAppId, string> = { messages: '✉', calls: '☎', social: '◎', contacts: '☺', news: '▤', flashlight: '☀', settings: '⚙' };
 const PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
 const KIND_LABEL: Record<string, string> = { lebenszeichen: 'Lebenszeichen', suche: 'Suche', hilfe_angebot: 'Hilfe anbieten', frage_lage: 'Frage zur Lage' };
 const ASK: Record<string, string> = { melden: 'melden', auskunft: 'Auskunft', treffen: 'Treffen' };
@@ -45,6 +45,10 @@ export class PhoneOverlay {
   private compose = false;
   private replyTo: string | null = null;
   private dial = '';
+  private person: string | null = null;
+  private cOffer = 'none';
+  private cDir = 'open';
+  private cChan = 'messenger';
 
   constructor(private h: PhoneHost, parent: HTMLElement) {
     const home = el('button', 'ph-home');
@@ -100,6 +104,7 @@ export class PhoneOverlay {
     this.content = null;
     this.ph = null;
     this.thread = null;
+    this.person = null;
     this.compose = false;
     this.replyTo = null;
     this.dial = '';
@@ -136,6 +141,7 @@ export class PhoneOverlay {
     this.app = null;
     this.content = null;
     this.thread = null;
+    this.person = null;
     this.compose = false;
     this.replyTo = null;
     void this.open(null);
@@ -207,6 +213,7 @@ export class PhoneOverlay {
     if (!this.app) return this.drawHome(p);
     const c = this.content ?? {};
     const draw = { messages: () => this.drawMessages(p, c), calls: () => this.drawCalls(p, c), social: () => this.drawSocial(p, c),
+      contacts: () => this.drawContacts(c),
       news: () => this.drawNews(p, c), flashlight: () => this.drawFlash(p), settings: () => this.drawSettings(p, c) }[this.app];
     const head = el('h3', 'ph-title', p.apps.find((a) => a.id === this.app)?.name ?? '');
     this.screen.append(head);
@@ -345,6 +352,114 @@ export class PhoneOverlay {
       t.append(b);
     }
     return t;
+  }
+
+  // ---- Kontakte (#98) ---------------------------------------------------------------------------
+  private drawContacts(c: PhoneContent): void {
+    const w = c.window;
+    if (!w) return void this.screen.append(el('p', 'ph-hint', 'Lädt …'));
+    if (this.person) {
+      const who = (c.people ?? []).find((x) => x.sid === this.person);
+      if (who) return this.drawPerson(c, who);
+      this.person = null;
+    }
+    // Netzfenster: Zeitdruck sichtbar machen
+    const box = el('div', `ph-window ${w.phase}`);
+    box.append(el('b', undefined, w.label));
+    const bar = el('div', 'ph-urg');
+    const fill = el('i');
+    fill.style.width = `${Math.round(w.urgency * 100)}%`;
+    bar.append(fill);
+    box.append(bar);
+    const chans = el('div', 'ph-chips');
+    for (const ch of w.channels) {
+      const left = ch.closes_in_min === null ? '' : ch.closes_in_min <= 0 ? '' : ` · noch ${ch.closes_in_min >= 2880 ? Math.round(ch.closes_in_min / 1440) + ' T' : ch.closes_in_min >= 120 ? Math.round(ch.closes_in_min / 60) + ' h' : Math.round(ch.closes_in_min) + ' min'}`;
+      const chip = el('span', `ph-chip${ch.open ? ' sel' : ''}`, `${ch.name.replace(/ \(.*\)$/, '')}${ch.open ? left : ' · zu'}`);
+      if (ch.note) chip.title = ch.note;
+      chans.append(chip);
+    }
+    box.append(chans);
+    this.screen.append(box);
+    if (c.companion) this.screen.append(el('p', 'ph-hint', `Begleiter: ${c.companion.name}${c.queue?.length ? ` · ${c.queue.length} wartet auf einen Platz` : ''}`));
+    for (const ev of c.events ?? []) this.screen.append(el('p', 'ph-hint', ev.text));
+    const bar2 = el('div', 'ph-bar');
+    for (const k of ['cb', 'ham'] as const) {
+      const r = c.radio?.[k];
+      if (!r) continue;
+      const b = this.btn(k === 'cb' ? 'CB-Funk abhören' : 'Amateurfunk abhören', () => void this.run('scan', { channel: k }), '', !r.available);
+      if (!r.available && r.why) b.title = r.why;
+      bar2.append(b);
+    }
+    this.screen.append(bar2);
+    const people = c.people ?? [];
+    if (!people.length) this.screen.append(el('p', 'ph-hint', 'Noch kennst du niemanden. Lies den Feed (Social) oder höre den Funk ab.'));
+    for (const x of people) {
+      const row = el('button', 'ph-item');
+      const st = { none: '', open: 'im Gespräch', counter: 'Gegenvorschlag', agreed: 'verabredet', declined: 'abgelehnt', cancelled: 'abgesagt', missed: 'verpasst', arrived: 'angekommen' }[x.status];
+      row.append(el('b', undefined, x.name), el('span', 'ph-dim', ` · ${x.km} km ${x.richtung} · ${x.site.kind === 'rural' ? 'Land' : x.site.kind === 'town' ? 'Stadt' : 'Großstadt'}${st ? ' · ' + st : ''}`));
+      row.addEventListener('click', () => {
+        this.person = x.sid;
+        this.draw();
+      });
+      this.screen.append(row);
+    }
+  }
+
+  private drawPerson(c: PhoneContent, x: ContactPerson): void {
+    const NEED: Record<string, string> = { wasser: 'Wasser', nahrung: 'Nahrung', sicherheit: 'Sicherheit', unterkunft: 'Unterkunft', medizin: 'Medizin', gesellschaft: 'Gesellschaft' };
+    const OFFER: Record<string, string> = { none: 'ohne Angebot', location: 'Ort: mein Zuhause', supplies: 'Vorräte', safety: 'Sicherheit', rural: 'Land (Wasser, Felder)', town: 'Stadt (Medizin, Material)', skills: 'Fähigkeiten', help: 'Hilfe' };
+    const DIR: Record<string, string> = { open: 'offen lassen', you_come: 'du kommst zu mir', i_come: 'ich komme zu dir' };
+    const CH: Record<string, string> = { messenger: 'Messenger', call: 'Anruf', cb: 'CB-Funk', ham: 'Amateurfunk' };
+    this.screen.append(this.btn('‹ Kontakte', () => {
+      this.person = null;
+      this.draw();
+    }));
+    this.screen.append(el('h4', 'ph-sub', `${x.name}, ${x.beruf}`));
+    const trust = x.trust === null ? 'noch unbekannt' : `${Math.round(x.trust * 100)} %`;
+    this.screen.append(el('p', 'ph-hint', `${x.km} km Richtung ${x.richtung} (${x.ort}) · Vorräte: ${x.supplies} · Wasser: ${x.water} · Fähigkeiten: ${x.skills.join(', ')} · braucht: ${x.needs.map((n) => NEED[n] ?? n).join(', ')} · Vertrauen: ${trust}`));
+    for (const m of x.log) this.screen.append(el('div', m.who === 'me' ? 'ph-msg me' : 'ph-msg', (m.who === 'system' ? '· ' : '') + m.text));
+    if (x.meeting) {
+      const m = x.meeting;
+      this.screen.append(el('p', 'ph-hint', `Verabredet: ${m.who_moves === 'they' ? 'Er/sie kommt zu dir' : 'Du gehst zu ' + m.point.name} (${m.point.name}). Bedingungen: ${m.conditions.map((q) => q.text).join(' ')}`));
+    }
+    const bar = el('div', 'ph-bar');
+    if (x.status === 'counter') bar.append(this.btn('Gegenvorschlag annehmen', () => void this.run('accept_counter', { sid: x.sid, channel: this.cChan }), 'primary'));
+    if (x.status === 'agreed') bar.append(this.btn('Absagen', () => void this.run('cancel', { sid: x.sid, channel: this.cChan })));
+    this.screen.append(bar);
+    if (x.status === 'agreed' || x.status === 'arrived') return;
+    const f = el('form', 'ph-form');
+    const ch = el('select');
+    for (const [id, r] of Object.entries(x.channels)) {
+      const o = new Option(`${CH[id] ?? id}${r.ok ? '' : ' (' + (r.why ?? 'nicht möglich') + ')'}`, id);
+      o.disabled = !r.ok;
+      ch.append(o);
+    }
+    if (x.channels[this.cChan]?.ok) ch.value = this.cChan;
+    else {
+      const first = Object.entries(x.channels).find(([, r]) => r.ok);
+      if (first) ch.value = this.cChan = first[0];
+    }
+    ch.addEventListener('change', () => (this.cChan = ch.value));
+    const offer = el('select');
+    for (const o of c.offers ?? []) offer.append(new Option(OFFER[o] ?? o, o));
+    offer.value = this.cOffer;
+    offer.addEventListener('change', () => (this.cOffer = offer.value));
+    const dir = el('select');
+    for (const d of c.directions ?? []) dir.append(new Option(DIR[d] ?? d, d));
+    dir.value = this.cDir;
+    dir.addEventListener('change', () => (this.cDir = dir.value));
+    const ta = el('textarea');
+    ta.rows = 3;
+    ta.maxLength = 600;
+    ta.placeholder = 'Frei schreiben (oder nur Angebot wählen). Was du behauptest, prüft der Sim-Kern gegen die Wirklichkeit.';
+    const send = this.btn('Senden', () => undefined, 'primary');
+    send.type = 'submit';
+    f.append(ch, offer, dir, ta, send);
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void this.run('talk', { sid: x.sid, channel: ch.value, offer: offer.value, direction: dir.value, text: ta.value.trim() || undefined });
+    });
+    this.screen.append(f);
   }
 
   private drawSocial(p: Phone, c: PhoneContent): void {

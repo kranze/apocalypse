@@ -39,7 +39,7 @@ export function makeMock(world: World): Api {
   const calls: { idx: number; clock: string; day: number; target: string; name: string; kind: string; text: string }[] = [];
   const clockNow = (): string => `${String(Math.floor((minutes % 1440) / 60)).padStart(2, '0')}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
   const CHANNELS = [{ id: 'nachbarschaft', name: 'Nachbarschaftsforum' }, { id: 'regional', name: 'Regionalforum' }, { id: 'ueberregional', name: 'Überregionaler Feed' }, { id: 'international', name: 'International' }];
-  const APP_NAMES: Record<PhoneAppId, string> = { messages: 'Nachrichten', calls: 'Telefon', social: 'Social', news: 'News', flashlight: 'Taschenlampe', settings: 'Einstellungen' };
+  const APP_NAMES: Record<PhoneAppId, string> = { messages: 'Nachrichten', calls: 'Telefon', social: 'Social', contacts: 'Kontakte', news: 'News', flashlight: 'Taschenlampe', settings: 'Einstellungen' };
   const phoneView = (): Phone => ({
     available: battery >= 3, reason: battery >= 3 ? null : 'Der Akku des Handys ist leer.', reason_code: battery >= 3 ? null : 'battery_empty',
     battery_pct: Math.round(battery), charging: false, clock: clockNow(), day: Math.floor(minutes / 1440), flashlight: flash,

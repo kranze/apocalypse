@@ -248,6 +248,7 @@ export class OverviewMap {
   private poll = 0;
   private route: number[][] | null = null; // Fahrroute (globale Meter) als Vorschau bzw. waehrend der Fahrt
   private car: { x: number; y: number; a: number } | null = null;
+  private meetMarks: { m: [number, number]; label: string }[] = [];
   private driveMode: DriveMode = 'mixed';
   /** Letzte Zeichenzeit (ms), fuer Leistungsmessung. */
   lastDrawMs = 0;
@@ -523,6 +524,7 @@ export class OverviewMap {
     if (this.showHex) this.drawHex(visible);
     this.drawPois(visible, z);
     this.drawRoute();
+    this.drawMeetings();
     this.drawPlayer();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawScale(W, H);
@@ -659,6 +661,35 @@ export class OverviewMap {
         ctx.fillStyle = '#fffdf6';
         ctx.fillText(st.ch, sx, sy + 0.5);
       }
+    }
+    ctx.restore();
+  }
+
+  /** Vereinbarte Treffpunkte mit Kontakten (#98): kommen aus state.meetings. */
+  setMeetings(list: { m: [number, number]; label: string }[]): void {
+    this.meetMarks = list;
+    this.dirty = true;
+  }
+
+  private drawMeetings(): void {
+    if (!this.meetMarks.length) return;
+    const ctx = this.ctx, ppm = this.ppm, dpr = window.devicePixelRatio || 1;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = '600 11px system-ui';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (const k of this.meetMarks) {
+      const x = this.cv.clientWidth / 2 + (k.m[0] - this.cx) * ppm, y = this.cv.clientHeight / 2 + (k.m[1] - this.cy) * ppm;
+      ctx.fillStyle = '#2f7d4f';
+      ctx.strokeStyle = '#fffdf6';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1e4d31';
+      ctx.fillText(`Treffpunkt: ${k.label}`, x + 11, y);
     }
     ctx.restore();
   }

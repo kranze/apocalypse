@@ -113,7 +113,7 @@ def _items_txt(lst):
 
 
 PHONE_ONLY = ("social_media", "post_social", "reply_social", "call_number", "phone_check",
-              "phone_charge", "phone_messages_read", "phone_news_read")
+              "phone_charge", "phone_messages_read", "phone_news_read", "contact_talk", "contact_manage")
 
 
 def _discovery_fact(sim, node, members, unknown):

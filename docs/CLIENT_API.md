@@ -639,3 +639,18 @@ Fenster zu = Scheibe · offen = zwei aufgeschwenkte Flügel · eingeschlagen = S
 ## Automatisches Speichern (#91)
 
 Der Server speichert die Partie nach jedem abgeschlossenen Zug/Move/Interaktion/Reise atomar (Hex-Welt: Tabelle `game` im `--cells`-SQLite; sonst `local/saves/haus_auto.sav`) und lädt sie beim Start; `GET /api/state` liefert sie dann direkt, der Client bietet „Weiterspielen“. `POST /api/new` ersetzt den Stand. Unbekannte/alte Formatversionen oder beschädigte Stände werden abgelehnt (neues Spiel, kein Absturz). `--no-save` schaltet es ab. Umsetzung: `proto/housesim/savegame.py` (`FORMAT_VERSION`).
+
+### Kontakte-App (#98)
+App `contacts`; `open` liefert `content` = `{window, people, home, companion, queue, events, offers, directions, can_move, radio, markers}`.
+`window` = Netzfenster (je Kanal `open`, `closes_in_min`; `phase` open|closing|closed, `urgency` 0..1). `people` = bekannte Überlebende mit
+Profil (Entfernung/Richtung, Standort Land/Stadt, Vorräte grob, Fähigkeiten, Bedürfnisse, Persönlichkeit, Vertrauen), Gespräch (`log`),
+`status` (none|open|counter|agreed|declined|cancelled|missed|arrived), `counter`, `meeting`. `state.meetings` = Marker der Treffpunkte (globale Meter).
+
+| Aktion | Parameter | Sim-Aktion | Zeit |
+|---|---|---|---|
+| `contacts.talk` | `sid`, `channel` (`messenger|call|cb|ham`), `offer?` (`none|location|supplies|safety|rural|town|skills|help`), `direction?` (`open|i_come|you_come`), `text?` | `contact_talk` | Messenger 4, Anruf 8, Funk 10 min |
+| `contacts.accept_counter` / `contacts.cancel` | `sid`, `channel` | `contact_manage` | 4 bzw. 0 min |
+| `contacts.scan` | `channel` (`cb|ham`) | `contact_manage` | 10 min |
+
+Das LLM der Gegenseite liefert nur Text und Absicht; Annahme, Bedingungen, Treffpunkt und Zeit entscheidet allein `contacts.assess`
+(Vertrauen, Plausibilität gegen den echten Besitz, Reisezeit, Standortgüte „Land schlägt Stadt“). Behauptungen im Text haben keine Wirkung.

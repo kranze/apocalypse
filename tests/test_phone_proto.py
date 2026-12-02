@@ -62,7 +62,7 @@ def test_view_is_read_only_and_complete(client):
     d = client.get("/api/phone").json()
     assert d["available"] and d["reason"] is None and d["charging"] is False
     assert d["battery_pct"] == round(b0 * 100) and d["clock"] == "07:00"
-    assert [a["id"] for a in d["apps"]] == ["messages", "calls", "social", "news", "flashlight",
+    assert [a["id"] for a in d["apps"]] == ["messages", "calls", "social", "contacts", "news", "flashlight",
                                            "settings"]
     assert set(d["network"]) >= {"mobile", "internet", "wifi", "online", "bars", "label"}
     assert d["unread"]["messages"] > 0 and d["unread"]["social"] > 0

@@ -91,6 +91,8 @@ export interface State {
   };
   /** Fahren (#97): sitzt die Figur in einem Fahrzeug (dann Sprite ausblenden), und in welchem. */
   drive?: { in_vehicle: boolean; vehicle: string | null };
+  /** Vereinbarte Treffpunkte (#98), globale Meter fuer die Uebersichtskarte. */
+  meetings?: { sid: string; name: string; m: [number, number]; label: string }[];
 }
 export interface GameEvent {
   kind: 'discovery' | 'pet' | 'smell' | 'status' | 'travel' | 'info' | string;
@@ -218,7 +220,7 @@ export interface DoResp {
 }
 
 // ---- Smartphone-Overlay (#75): Server liefert Zustand und Inhalt, jede Handlung ist eine Sim-Kern-Aktion
-export type PhoneAppId = 'messages' | 'calls' | 'social' | 'news' | 'flashlight' | 'settings';
+export type PhoneAppId = 'messages' | 'calls' | 'social' | 'contacts' | 'news' | 'flashlight' | 'settings';
 export interface PhoneNetwork {
   mobile: number;
   internet: number;
@@ -281,7 +283,57 @@ export interface PhoneFeedItem {
   text: string;
   bitte?: PhoneRequest;
 }
-export interface PhoneContent {
+/** Kontakte (#98): Netzfenster, Profile, Verhandlung. Alles kommt vom Sim-Kern. */
+export interface NetWindowChannel {
+  id: string;
+  name: string;
+  open: boolean;
+  closes_in_min: number | null;
+  note: string;
+}
+export interface ContactMeeting {
+  who_moves: 'they' | 'you';
+  point: { kind: string; name: string; ll: [number, number] | null; m?: [number, number] | null };
+  t_meet: number;
+  deadline: number;
+  hours: number;
+  conditions: { kind: string; text: string }[];
+}
+export interface ContactPerson {
+  sid: string;
+  name: string;
+  beruf: string;
+  km: number;
+  richtung: string;
+  ort: string;
+  site: { kind: string; score: number };
+  supplies: string;
+  water: string;
+  skills: string[];
+  needs: string[];
+  persona: { arch: string; fear: number; resp: number };
+  trust: number | null;
+  status: 'none' | 'open' | 'counter' | 'agreed' | 'declined' | 'cancelled' | 'missed' | 'arrived';
+  channels: Record<string, { ok: boolean; why: string | null }>;
+  log: { t: number; who: 'me' | 'them' | 'system'; text: string }[];
+  counter: { direction: string; who_moves: string; hours: number } | null;
+  meeting: ContactMeeting | null;
+}
+export interface ContactsView {
+  window: { channels: NetWindowChannel[]; phase: 'open' | 'closing' | 'closed'; urgency: number; label: string; online_left_min: number };
+  people: ContactPerson[];
+  home: { kind: string; score: number };
+  companion: { sid: string; name: string } | null;
+  queue: { sid: string; name: string }[];
+  events: { t: number; sid: string; kind: string; text: string }[];
+  offers: string[];
+  directions: string[];
+  can_move: boolean;
+  radio: { cb: { available: boolean; why: string | null }; ham: { available: boolean; why: string | null } };
+  markers: { sid: string; name: string; m: [number, number]; label: string }[];
+}
+
+export interface PhoneContent extends Partial<ContactsView> {
   // messages
   threads?: PhoneThread[];
   unread?: number;
