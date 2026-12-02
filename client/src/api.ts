@@ -167,6 +167,8 @@ export interface WorldObject {
   vehicle?: { drivable: boolean; locked: boolean; mine: boolean; stuck: boolean; type?: string; unit?: 'l' | 'kwh'; level?: number | null; owned?: boolean; garage?: boolean };
   /** Wallbox/Ladesaeule (#104): nur bei Ladepunkten; `ref.id` ist die Ladepunkt-ID. */
   charger?: { kind: string; kw: number; power: 'grid' | 'island' | null };
+  /** Bauwerk (#99): nur bei Bauten; `ref.id` ist die Bau-ID. */
+  structure?: { id: string; type: string; name: string; x: number; y: number; w: number; h: number; blocks: boolean; open: boolean; fill_l?: number; capacity_l?: number; store?: Record<string, number>; uses?: number };
 }
 export type DoorState = 'open' | 'closed' | 'locked' | 'broken' | 'barricaded';
 export type WindowState = 'open' | 'closed' | 'broken' | 'barricaded';

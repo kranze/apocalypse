@@ -67,6 +67,25 @@ export class WorldScene extends Phaser.Scene {
     return Math.hypot(tile[0] + 1 + L.origin[0] - (wx + this.layer.origin[0]), tile[1] + 1 + L.origin[1] - (wy + this.layer.origin[1])) < tol;
   }
 
+  /** Bauen/Graben (#99): aktiver Modus faengt Klicks auf Kacheln der aktiven Zelle ab (true = verbraucht). */
+  buildTool: ((tx: number, ty: number) => boolean) | null = null;
+  private extraBlocks: Array<[number, number, number, number]> = [];
+
+  /** Zusaetzliche Sperren der aktiven Zelle (Bauten, Gruben, Waelle) fuer die Wegfindung. */
+  setExtraBlocks(rects: Array<[number, number, number, number]>): void {
+    this.extraBlocks = rects;
+    this.applyDoorBlocks();
+  }
+
+  /** Kachel unter dem Zeiger (aktive Zelle, Welt-Raster) oder null ausserhalb. */
+  pointerTile(): [number, number] | null {
+    const p = this.input.activePointer;
+    const cam = this.cameras.main, z = cam.zoom;
+    const tx = Math.floor((cam.scrollX + cam.width / 2 + (p.x - cam.width / 2) / z) / TILE_W);
+    const ty = Math.floor((cam.scrollY + cam.height / 2 + (p.y - cam.height / 2) / z) / TILE_W);
+    return tx >= 0 && ty >= 0 && tx < this.world.n && ty < this.world.n ? [tx, ty] : null;
+  }
+
   /** Rueckruf: eine Zelle wurde aktiv (Nachbarn nachladen, Objekte neu holen). */
   onCellChange: ((id: string) => void) | null = null;
   private props!: Props;
@@ -193,6 +212,7 @@ export class WorldScene extends Phaser.Scene {
       const z = cam.zoom;
       const wx = cam.scrollX + cam.width / 2 + (p.x - cam.width / 2) / z;
       const wy = cam.scrollY + cam.height / 2 + (p.y - cam.height / 2) / z;
+      if (this.buildTool && document.body.classList.contains('playing') && this.buildTool(Math.floor(wx / TILE_W), Math.floor(wy / TILE_W))) return;
       const hit = document.body.classList.contains('playing') ? this.objectAt(wx, wy) : null;
       if (hit && this.onObject) {
         const ev = p.event as MouseEvent;
@@ -489,6 +509,7 @@ export class WorldScene extends Phaser.Scene {
       if (!nv) continue;
       (per.get(nv) ?? per.set(nv, []).get(nv)!).push(o.rect!);
     }
+    if (this.extraBlocks.length) (per.get(this.grids.worldNav) ?? per.set(this.grids.worldNav, []).get(this.grids.worldNav)!).push(...this.extraBlocks);
     for (const nv of [this.grids.worldNav, ...this.grids.frames.map((fr) => fr.nav)]) applyBlocks(nv, per.get(nv) ?? []);
   }
 

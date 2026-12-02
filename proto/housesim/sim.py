@@ -26,6 +26,7 @@ from . import catalog as CAT
 from . import travel as TR
 from . import drive as DRIVE
 from . import contacts as CON
+from . import construct as CONS
 from .names import de, de_text
 from .world import LOCKS, SPEED_M_MIN, build
 
@@ -1441,6 +1442,8 @@ class Sim:
         for lst in self.contents.values():
             for s in lst:
                 c[s["item"]] += s["qty"]
+        for it, n in CONS.stored_counts(self).items():       # Holzlager u. a. (#99)
+            c[it] += n
         return c
 
     def audit(self):
@@ -1478,6 +1481,7 @@ class Sim:
         DRIVE.audit(self)                  # Treibstoffbilanz der Fahrzeuge (#97)
         PETS.audit(self)
         TR.audit(self)
+        CONS.audit(self)                   # Erdbilanz, Wasserstaende der Bauten (#99)
         return True
 
     # ------------------------------------------------------------------ options

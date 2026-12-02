@@ -145,3 +145,11 @@ Der Client zeichnet Türblatt (zu/offen/aufgebrochen/verbarrikadiert, verschloss
 selbst als Vektorformen (`client/src/openings.ts`). Optional später als Sprites (Draufsicht, Rechteck-Maße = Kachelrechteck der Tür/des Fensters, transparent):
 `door_open` (Blatt aufgeschwenkt), `door_broken` (Splitter), `door_barricaded` (Bretter), `lock_icon` (0,5 m), `window_open`, `window_broken`, `window_barricaded`. Bis dahin kein Eintrag in `mapping.json` nötig.
 
+
+## Bauen und Graben (Issue #99) – bisher prozedurale Platzhalter in `client/src/build.ts`
+Optional später als Sprites (Draufsicht, Rechteck = Kachelrechteck des Bauwerks, transparent, 128 px/m):
+`bau_hochbeet` (2,0 × 1,0 m, Holzrahmen mit Erde), `bau_gewaechshaus` (4,0 × 3,0 m, Glas/Folie mit Rahmen), `bau_zaun` (2,0 m Feld, Autotile), `bau_tor_zu` / `bau_tor_offen` (1,5 m),
+`bau_stall` (5,0 × 4,0 m, Dach), `bau_huehnerstall` (2,0 × 2,0 m), `bau_regentonne` (1,0 m rund, Füllstand als Wasserfläche), `bau_zisterne` (2,0 m, Deckel),
+`bau_komposttoilette` (1,5 m Häuschen), `bau_barrikade` (3,0 × 0,5 m, Bretter und Möbel), `bau_holzlager` (3,0 × 1,5 m, Scheite gestapelt).
+Boden (kachelbar bzw. Rechteckfüllung): `boden_grube`, `boden_graben`, `boden_grab` (mit Aushub am Rand), `boden_massengrab`, `boden_erdwall` (aufgeschüttet, Hügelschatten),
+`boden_teich` (Wasser, Uferrand, Füllstand), `boden_huegel` (zugeschüttetes Grab, kleines Kreuz). Interaktions-Icons: Spaten, Hammer.

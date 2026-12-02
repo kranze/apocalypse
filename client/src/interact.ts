@@ -24,6 +24,8 @@ export interface InteractHost {
   drive?(o: WorldObject): void;
   /** Wallbox/Ladesaeule anklicken (#104): E-Auto laden, nach dem Hinlaufen. */
   charge?(o: WorldObject): void;
+  /** Bauwerk anklicken (#99): Panel mit Funktionen (Tor, Wasser holen, Lager, Abriss), nach dem Hinlaufen. */
+  structure?(o: WorldObject): void;
 }
 
 export const fmtMin = (m: number): string => (m < 1 ? '< 1 min' : m < 60 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1).replace('.', ',')} h`);
@@ -217,6 +219,18 @@ export class Interact {
         this.h.walkTo(o, () => this.h.charge!(o));
       });
       m.append(cb);
+    }
+    if (o.structure && this.h.structure) {
+      const sb = el('button', 'opt');
+      const stop = el('span', 'otop');
+      stop.append(el('span', 'olabel', 'Bauwerk bedienen / abreißen'));
+      sb.append(stop);
+      sb.addEventListener('click', () => {
+        this.closeMenu();
+        this.setUse(null);
+        this.h.walkTo(o, () => this.h.structure!(o));
+      });
+      m.append(sb);
     }
     let group = '';
     for (const opt of r.options) {

@@ -113,6 +113,8 @@ export interface WorldJson {
   levels?: LevelJson[];
   /** Hex-Welt (#88/#90): Zelle dieses Exports; globale Kachel = lokale Kachel + origin_tile. */
   cell?: { id: string; origin_tile: [number, number]; hex_m?: [number, number][] };
+  /** Bauen (#99): Gelaende-Diff und Bauten der Zelle (nur wenn veraendert), siehe build.ts. */
+  terrain?: import('./build').TerrainView;
   /** Photovoltaik (#84): Dachanlagen und Freiflaechen mit Modulraster (Kacheln), siehe pv.ts. */
   pv?: import('./pv').PvExport;
 }
