@@ -162,7 +162,9 @@ export interface WorldObject {
   /** Fenster (#95): Darstellungszustand aus dem Sim-Kern. */
   window?: WindowView;
   /** Fahrzeug (#97): nur bei fahrbaren Fahrzeugen; `ref.id` ist die Fahrzeug-ID. */
-  vehicle?: { drivable: boolean; locked: boolean; mine: boolean; stuck: boolean };
+  vehicle?: { drivable: boolean; locked: boolean; mine: boolean; stuck: boolean; type?: string; unit?: 'l' | 'kwh'; level?: number | null; owned?: boolean; garage?: boolean };
+  /** Wallbox/Ladesaeule (#104): nur bei Ladepunkten; `ref.id` ist die Ladepunkt-ID. */
+  charger?: { kind: string; kw: number; power: 'grid' | 'island' | null };
 }
 export type DoorState = 'open' | 'closed' | 'locked' | 'broken' | 'barricaded';
 export type WindowState = 'open' | 'closed' | 'broken' | 'barricaded';

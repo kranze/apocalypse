@@ -23,6 +23,7 @@ from .. import generator as g
 from .. import nav
 from ..data import TILE_M
 from . import classify, geo, layouts, parse, poiassign
+from . import charging as CHG
 from . import vehicles as VEH
 from . import pv as PV
 from . import water as WATER
@@ -1091,6 +1092,9 @@ def generate_osm_from_raw(raw, lat, lon, radius_m=200, seed=42, log=None, start_
         in_cell = lambda tx, ty: 0 <= tx < SIZE and 0 <= ty < SIZE  # noqa: E731
     data["pv"] = PV.collect(
         P["pv"], infos, lambda inf: bid_of.get(inf.get("osm_key")), _tile, in_cell, f"{seed}")
+    chg = CHG.collect(P["pois"], infos, lambda inf: bid_of.get(inf.get("osm_key")), _tile, in_cell)
+    if chg:                                 # Ladepunkte (#104); Schluessel nur bei Bedarf -> Export sonst unveraendert
+        data["chargers"] = chg
     data["legend"]["ground"] = list(g.GROUND) + ["roof"] + (["void"] if cellmode else [])
     data["osm_stats"] = {k: int(v) for k, v in sorted(stats.items())}
     return data

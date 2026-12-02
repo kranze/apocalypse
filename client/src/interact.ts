@@ -22,6 +22,8 @@ export interface InteractHost {
   useMode(label: string | null): void;
   /** Fahrzeug-Panel zu einem angeklickten Fahrzeug oeffnen (#97), nach dem Hinlaufen. */
   drive?(o: WorldObject): void;
+  /** Wallbox/Ladesaeule anklicken (#104): E-Auto laden, nach dem Hinlaufen. */
+  charge?(o: WorldObject): void;
 }
 
 export const fmtMin = (m: number): string => (m < 1 ? '< 1 min' : m < 60 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1).replace('.', ',')} h`);
@@ -201,6 +203,20 @@ export class Interact {
         this.h.walkTo(o, () => this.h.drive!(o));
       });
       m.append(dv);
+    }
+    if (o.charger && this.h.charge) {
+      const cb = el('button', `opt${o.charger.power ? '' : ' off'}`);
+      const ctop = el('span', 'otop');
+      ctop.append(el('span', 'olabel', 'E-Auto laden'));
+      cb.append(ctop);
+      if (!o.charger.power) cb.append(el('span', 'why', 'kein Strom'));
+      else cb.append(el('span', 'ouse', `${o.charger.kw.toFixed(0)} kW · ${o.charger.power === 'grid' ? 'Netzstrom' : 'Solarstrom/Speicher'}`));
+      cb.addEventListener('click', () => {
+        this.closeMenu();
+        this.setUse(null);
+        this.h.walkTo(o, () => this.h.charge!(o));
+      });
+      m.append(cb);
     }
     let group = '';
     for (const opt of r.options) {

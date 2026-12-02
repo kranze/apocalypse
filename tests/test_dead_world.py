@@ -326,7 +326,7 @@ def test_vehicle_corpses_generic_tags(env, monkeypatch):
     BL.add_cell_buildings(tmp, cell, ex, w.cell_grids[cell])
     veh = [sp for sp in tmp.dead_specs.values() if sp["kind"] == "vehicle"]
     cars = {cid for cid, c in tmp.containers.items() if cid in tmp.loose and
-            DEAD.is_vehicle_tag(c.tag)}
+            DEAD.is_vehicle_tag(c.tag) and int(cid.rpartition(":o")[2]) >= nxt}   # nur die drei eingesetzten
     assert len(cars) == 3 and {sp["cont"] for sp in veh} >= cars
     for sp in veh:
         assert sp["node"] == tmp.containers[sp["cont"]].node
