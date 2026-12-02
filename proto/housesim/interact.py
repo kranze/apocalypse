@@ -40,7 +40,7 @@ from .sim import Sim
 from .world import LOCKS
 
 KINDS = ("container", "door", "corpse", "pet", "tap", "item", "stairs", "elevator", "water", "window",
-         "structure")
+         "structure", "bed")
 CLASS_OF = {"corpse": "corpse", "pet": "pet", "door": "door", "tap": "hahn",
             "water": "wasserstelle", "window": "window"}
 MAX_IDEAS, MAX_IDEA_STEPS = 5, 6
@@ -178,6 +178,36 @@ def _container_rect(sim, c):
     return [x, y, 1, 1]
 
 
+BED_NAMES = {"bed_double": "Doppelbett", "bed_single": "Bett", "bed_kid": "Kinderbett"}
+
+
+def bed_ids(sim):
+    """Klickbare Betten des Starthauses: ``bed:<Index in home_objs>``."""
+    return [f"bed:{i}" for i, o in enumerate(sim.world.home_objs) if str(o["type"]).startswith("bed")]
+
+
+def _bed_obj(sim, rid):
+    try:
+        i = int(str(rid).split(":", 1)[1])
+        o = sim.world.home_objs[i]
+    except (IndexError, ValueError):
+        return None
+    return o if str(o["type"]).startswith("bed") else None
+
+
+def _bed_name(o):
+    return BED_NAMES.get(o["type"], "Bett")
+
+
+def _bed_cands(sess, rid):
+    sim = sess.sim
+    o = _bed_obj(sim, rid)
+    walk = _walk_min(sim, o["node"])
+    cand = Cand(f"bed/{rid}/sleep", "Schlafen", _pre(sim, o["node"]) + [Step("sleep")], "Aktion",
+                ref=("bed", rid), minutes=walk + 60.0)
+    return [cand]
+
+
 def _tap_rect(sim, nid):
     w = sim.world
     for o in w.home_objs:
@@ -288,6 +318,13 @@ def _info(sess, ref):
         extra = dict(frame=geo["frame"], level=geo["level"]) if geo else {}
         return dict(kind=kind, id=rid, name=de_text(c.name), node=c.node, rect=rect,
                     tile=[rect[0], rect[1]] if rect else None, **extra)
+    if kind == "bed":                                   # Bett des Starthauses (#108)
+        o = _bed_obj(sim, rid)
+        if o is None:
+            raise InteractError("unbekanntes Bett")
+        return dict(kind=kind, id=rid, name=_bed_name(o), node=o["node"],
+                    rect=[o["x"], o["y"], o["w"], o["h"]], tile=[o["x"], o["y"]],
+                    level=o.get("level", 0))
     if kind == "door":
         if not (isinstance(rid, str) and rid.startswith("door:") and "|" in rid):
             raise InteractError("unbekannte Tür")
@@ -445,6 +482,8 @@ def targets(sess):
         for lv in sorted(int(k) for k in sh["rooms"]):
             if shaft_node(sim, sh, lv) in w.nodes:
                 add(sh["kind"], f"{sh['id']}@{lv}")
+    for bid in bed_ids(sim):
+        add("bed", bid)
     for did in _home_door_ids(sim):
         add("door", did)
     seen_corpses = set()
@@ -711,12 +750,15 @@ def _container_cands(sess, cid):
         sim._decay_stack(cp)                            # nur eine Kopie: Anzeige veraendert nichts
         st["q"] = max(st["q"], cp["q"])
         st["qty"] += s["qty"]
+    all_c = _take_all_cand(sess, cid, stacks, walk)
+    if all_c is not None:
+        out.append(all_c)
     for it, st in sorted(stacks.items(), key=lambda kv: de(kv[0])):
         word = ""
         if IT.info(it).get("hl"):
             word = " (frisch)" if st["q"] > 0.7 else (" (noch gut)" if st["q"] > 0.4 else " (angegangen)")
         for qty, slug, lab in ((1, "1", f"{de(it)}{word} nehmen"),
-                               (st["qty"], "all", f"alle {de(it)}{word} nehmen ({st['qty']}×)")):
+                               (st["qty"], "all", f"alle {st['qty']}× {de(it)}{word} nehmen")):
             if slug == "all" and st["qty"] < 2:
                 continue
             inf = IT.info(it)
@@ -733,6 +775,44 @@ def _container_cands(sess, cid):
                            cand.minutes)
             out.append(cand)
     return out
+
+
+def take_all_plan(sim, stacks):
+    """(Schritte, Rest) fuer "Alles nehmen" (#108): je Stapel so viel, wie die Traglast erlaubt
+    (Taschen/Rucksaecke zuerst, sie vergroessern die Traglast). Rest = Anzahl liegenbleibender Stuecke."""
+    flat = sim.world.nodes[sim.pos].cart_ok
+    cap, load = sim.capacity(), sim.load()
+    steps, left = [], 0
+    order = sorted(stacks.items(), key=lambda kv: (-IT.info(kv[0]).get("cap", 0.0), de(kv[0])))
+    for it, st in order:
+        inf = IT.info(it)
+        cm = IT.carry_mass(it)
+        gain = inf.get("cap", 0.0) if (flat or not inf.get("cart")) else 0.0
+        n = st["qty"]
+        while n > 0 and cm and load + cm * n > cap + gain * n + 1e-9:
+            n -= 1
+        if n > 0:
+            steps.append(Step("take", item=it, qty=n))
+            load += cm * n
+            cap += gain * n
+        left += st["qty"] - n
+    return steps, left
+
+
+def _take_all_cand(sess, cid, stacks, walk):
+    """Erste Option eines durchsuchten Behaelters: alles nehmen, was die Traglast erlaubt."""
+    if not stacks:
+        return None
+    sim = sess.sim
+    node = sim.world.containers[cid].node
+    steps, left = take_all_plan(sim, stacks)
+    label = "Alles nehmen" if not left else f"Alles nehmen, was passt ({left} Stück bleiben liegen)"
+    total = sum(st.qty for st in steps)
+    cand = Cand(f"container/{cid}/takeall", label, _pre(sim, node) + steps, "Inhalt",
+                ref=("container", cid), minutes=0.3 * len(steps) + 0.05 * total + walk)
+    cand.static = (bool(steps), None if steps else "zu schwer: nichts passt mehr in die Traglast",
+                   cand.minutes)
+    return cand
 
 
 def _door_cands(sess, did):
@@ -861,6 +941,8 @@ def candidates(sess, ref):
         return _door_cands(sess, rid)
     if kind == "item":
         return _item_cands(sess, rid)
+    if kind == "bed":
+        return _bed_cands(sess, rid)
     if kind in ("pv", "charger", "structure"):
         return []                                   # Umbau ueber POST /api/pv/install, Laden ueber /api/drive/charge
     if kind in ("stairs", "elevator"):
@@ -919,7 +1001,8 @@ def _opt(cand, ok, why, minutes):
 
 
 def _sorted(opts):
-    return sorted(opts, key=lambda o: (not o["available"], GROUP_ORDER.get(o["group"], 9),
+    return sorted(opts, key=lambda o: (not o["available"], not o["option_id"].endswith("/takeall"),
+                                       GROUP_ORDER.get(o["group"], 9),
                                        o["minutes"], o["label"]))
 
 

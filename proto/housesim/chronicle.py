@@ -69,6 +69,21 @@ def room_name(sim, nid):
     return de_text(sim.world.nodes[nid].name) if nid in sim.world.nodes else str(nid)
 
 
+_CANON_NAMES = None
+
+
+def action_label(aid):
+    """Deutsche Bezeichnung einer Handlung; nie die interne ID (#108)."""
+    global _CANON_NAMES
+    if _CANON_NAMES is None:
+        try:
+            from . import actions as ACT
+            _CANON_NAMES = {k: d.get("name") for k, d in ACT.load_canon().items()}
+        except Exception:
+            _CANON_NAMES = {}
+    return _CANON_NAMES.get(aid) or "Handlung"
+
+
 def lock_name(lid):
     return de_text(LOCKS[lid]["name"]) if lid in LOCKS else str(lid)
 
@@ -244,7 +259,7 @@ class Chronicle:
                     st["anrufe"] += 1
                     self.add(t, "rief an: " + " – ".join(f[:110] for f in facts[:2]))
                 else:
-                    self.add(t, f"Handlung {a[0] if a else '?'}: "
+                    self.add(t, f"{action_label(a[0] if a else None)}: "
                                 + (" ".join(f[:100] for f in facts[:2]) or "ohne Ergebnis"))
         flush(t)
         for rj in out.rejections:

@@ -32,6 +32,8 @@ KIND_GROUPS = {"kleinkind": (1, 5), "schulkind": (6, 12), "jugendlich": (13, 17)
 PET_CHOICES = {"keine": [], "hund": ["hund"], "katze": ["katze"],
                "hund_katze": ["hund", "katze"], "kleintier": ["kleintier"]}
 AUSBILDUNGEN = ("schulabschluss", "lehre", "meister", "studium")
+MAX_MOTHER_AGE = 45            # Mutter war bei der Geburt hoechstens so alt (#108)
+MIN_AUSBILDUNG_AGE = {"schulabschluss": 18, "lehre": 18, "meister": 25, "studium": 24}
 MIN_PARENT_AGE = 18            # Elternteil war bei der Geburt mindestens so alt
 MAX_KIDS = 3
 SKILLS = ("elektrik", "mechanik", "medizin", "handwerk", "kochen", "landwirtschaft", "it")
@@ -277,6 +279,17 @@ def kid_group_options(age):
     return [g for g, (lo, _) in KIND_GROUPS.items() if lo <= age - MIN_PARENT_AGE]
 
 
+def _kid_span(group, age, mother_age=None):
+    """(min, max) Alter eines Kindes der Gruppe: Eltern mindestens MIN_PARENT_AGE, Mutter bei der
+    Geburt hoechstens MAX_MOTHER_AGE (``mother_age`` None = Mutter unbekannt)."""
+    lo, hi = KIND_GROUPS[group]
+    hi = min(hi, age - MIN_PARENT_AGE)
+    if mother_age is not None:
+        lo = max(lo, mother_age - MAX_MOTHER_AGE)
+        hi = min(hi, mother_age - MIN_PARENT_AGE)
+    return lo, hi
+
+
 def _name(r, sex):
     vor, ini = _names()
     pool = vor["f"] if sex == "weiblich" else vor["m"] if sex == "maennlich" else vor["f"] + vor["m"]
@@ -309,16 +322,22 @@ def build_profile(seed, answers):
         age = r.randint(lo, hi)
     wohnort = pick("wohnort", WOHNORTE)
     stand = pick("familienstand", FAMILIENSTAENDE)
-    ausbildung = pick("ausbildung", AUSBILDUNGEN)
+    plausible = [x for x in AUSBILDUNGEN if age >= MIN_AUSBILDUNG_AGE[x]]    # Alter passt (#108)
+    ausbildung = a["ausbildung"] if a.get("ausbildung") in AUSBILDUNGEN else         plausible[r.randrange(len(plausible))]
     opts = beruf_options(age, ausbildung)
     if a.get("beruf") not in opts:
         if a.get("beruf") in BERUFE and ausbildung not in BERUFE[a["beruf"]][2]:
             ausbildung = BERUFE[a["beruf"]][2][0] if age >= BERUFE[a["beruf"]][3] else ausbildung
             opts = beruf_options(age, ausbildung)
-    beruf = a["beruf"] if a.get("beruf") in opts else opts[r.randrange(len(opts))]
+    if a.get("beruf") in opts:
+        beruf = a["beruf"]
+    else:                                  # Zufall: Arbeitslosigkeit selten, nie kurz vor/in der Rente
+        pool = [k for k in opts if k != "arbeitslos"] if (age >= 50 or r.random() < 0.85) else opts
+        beruf = (pool or opts)[r.randrange(len(pool or opts))]
     name = (a.get("name") or "").strip() or suggest_name(seed, sex, roll)
     # Haushalt
     household = []
+    mother_age = age if sex == "weiblich" else None
     used = {name.split()[0]}
     if stand in ("partnerschaft", "verheiratet"):
         psex = {"weiblich": "maennlich", "maennlich": "weiblich"}.get(sex, r.choice(SEXES[:2]))
@@ -326,21 +345,24 @@ def build_profile(seed, answers):
         while pn in used:
             pn = _name(r, psex)
         used.add(pn)
-        household.append(Member(pn, max(18, min(80, age + r.randint(-5, 5))), "partner",
-                                room=ROOM_PARTNER, sex=psex))
+        page = max(18, min(80, age + r.randint(-5, 5)))
+        household.append(Member(pn, page, "partner", room=ROOM_PARTNER, sex=psex))
+        if psex == "weiblich":
+            mother_age = page
     n_kids = a.get("kinder", None)
     if n_kids not in range(MAX_KIDS + 1):
         n_kids = r.randint(0, MAX_KIDS) if stand != "ledig" or r.random() < 0.15 else 0
     groups = list(a.get("kind_groups") or [])
     avail = kid_group_options(age)
+    if mother_age is not None:             # juengstes Kind: Mutter bei Geburt <= MAX_MOTHER_AGE
+        avail = [g for g in avail if _kid_span(g, age, mother_age)[0] <= _kid_span(g, age, mother_age)[1]]
     if not avail:
         n_kids = 0
     for i in range(n_kids):
         g = groups[i] if i < len(groups) and groups[i] in KIND_GROUPS else None
         if g not in avail:                       # unplausibel/unbestimmt -> sanft korrigieren
             g = avail[r.randrange(len(avail))]
-        lo, hi = KIND_GROUPS[g]
-        hi = min(hi, age - MIN_PARENT_AGE)
+        lo, hi = _kid_span(g, age, mother_age)
         ksex = r.choice(SEXES[:2])
         kn = _name(r, ksex)
         while kn in used:

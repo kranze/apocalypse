@@ -235,7 +235,8 @@ def can_hear(sim, p):
 
 
 def house_name(sim, house):
-    return {"n1": "Nachbarhaus 1", "n2": "Nachbarhaus 2"}.get(house, "das Haus")
+    """Ort im DATIV (alle Verwendungen stehen nach aus/von/in): "dem Haus", Nachbarhaeuser ohne Artikel."""
+    return {"n1": "Nachbarhaus 1", "n2": "Nachbarhaus 2"}.get(house, "dem Haus")
 
 
 # ------------------------------------------------------------------ Tick
