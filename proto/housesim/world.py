@@ -111,6 +111,7 @@ class World:
         self.water_sources = {}        # Wasserquellen (#85): id -> dict(type, props, node, cell, tile)
         self.water_infra = {}          # Wasserturm/Pumpwerk (#85): Typ -> Anzahl (Netzdruck)
         # Hex-Welt (#92): alle Gebaeude der angelegten Zellen als Sim-Orte (buildings.py)
+        self.special = {}              # Hex-Welt: (Zelle, ID) -> Sonderrolle (super, pharm, n1, n2) eines echten Gebaeudes (#105)
         self.placed = set()            # (Zelle, Gebaeude-ID) mit eigenem Sonderknoten (Start, n1, n2, super, pharm)
         self.bld = {}                  # (Zelle, ID) -> dict(Gebaeude-Daten, Knoten, Behaelter, Tueren)
         self.bdoors = {}               # (Knoten, Knoten) sortiert -> dict(rect, node, level, bld) fremder Tueren
@@ -815,6 +816,12 @@ def build(seed, wd=None, cells=None):
     coarse = []
     for (nid, name, (bcid, b), lock, locked, kind) in specs:
         front = plot_nodes(nid, b, name, ("garden",) if kind == "house" else ("lot",), bcid)
+        if cells is not None:
+            # Hex-Welt (#105): kein Grobknoten - das echte Gebaeude (#92) traegt die Rolle; sein
+            # Eingangsraum heisst ``nid`` (super/pharm/n1/n2), Schloss ``lock``, Eingang ``front``
+            w.special[(bcid, b["id"])] = dict(alias=nid, lock=lock, front=front, name=name)
+            coarse.append((nid, lock, locked))
+            continue
         n = Node(nid, name, "coarse", pos=w.nodes[front].pos)
         n.zone = nid
         n.cell = bcid
@@ -924,7 +931,8 @@ def build(seed, wd=None, cells=None):
         from . import windows as WIN
         WIN.register(w, home_cell, sb["id"], wd, sb,
                      lambda x, y: nid_of.get(_room_at(rooms, x, y)), "outside")
-    w.placed = {(home_cell, sb["id"])} | {(bcid, b["id"]) for (_n, _nm, (bcid, b), *_r) in specs}
+    w.placed = {(home_cell, sb["id"])} | (set() if cells is not None else
+                                          {(bcid, b["id"]) for (_n, _nm, (bcid, b), *_r) in specs})
     w.sync_cells()
     if w.player_start and w.player_start_level:      # Wohnung im Obergeschoss: dort starten
         w.start_node = w.node_at_tile(*w.player_start, frame=hf, level=w.player_start_level)

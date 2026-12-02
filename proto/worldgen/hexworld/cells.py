@@ -277,6 +277,17 @@ def _building_ring(e):
     return None
 
 
+_PURPOSE_KEYS = ("shop", "amenity", "craft", "office")
+_PURPOSE_BUILDINGS = {"retail", "supermarket", "commercial", "kiosk", "shop", "mall", "industrial",
+                      "warehouse", "factory", "hospital", "school", "clinic", "public", "civic",
+                      "government", "university", "college", "hangar", "workshop", "depot"}
+
+
+def _purpose_tags(t):
+    """Grobe Vorab-Erkennung eines Zweck-Gebaeudes (Laden, Betrieb, Schule ...) aus den OSM-Tags."""
+    return t.get("building") in _PURPOSE_BUILDINGS or any(k in t for k in _PURPOSE_KEYS)
+
+
 def building_owner(e, lat0):
     """Besitzer-Zelle (Stufe 10) des Gebaeude-Elements ``e`` (Mittelpunkt-Regel) oder None."""
     ring = _building_ring(e)
@@ -506,21 +517,34 @@ class CellWorld:
         raw = self.source.raw_for_box(self._box(*self.frame.center_m(cell), BOX_M + BIG_M))
         lat0 = self.frame.lat0
         owners, xs, ys = {}, [x for x, _ in hexm], [y for _, y in hexm]
+        pxs, pys = [], []                           # Punkte eigener Zweck-Gebaeude (#105)
         for e in raw["elements"]:
             if e["type"] != "node":
                 o = building_owner(e, lat0)
                 if o is not None:
                     owners[(e["type"], e["id"])] = o
                     if o == cell:                   # eigene Gebaeude muessen ganz ins Raster passen
+                        purpose = _purpose_tags(e.get("tags") or {})
                         for la, lo in _building_ring(e):
                             x, y = self.frame.to_m(la, lo)
                             xs.append(x)
                             ys.append(y)
+                            if purpose:
+                                pxs.append(x)
+                                pys.append(y)
         # Rastermitte: Mitte von Sechseck + eigenen Gebaeuden (+ Hof); passt es nicht, Zellmitte
         cx, cy = self.frame.center_m(cell)
         lim = SIZE * TILE_M - 2 * (BUFFER_M + 2.0)
         mx = (min(xs) + max(xs)) / 2.0 if max(xs) - min(xs) <= lim else cx
         my = (min(ys) + max(ys)) / 2.0 if max(ys) - min(ys) <= lim else cy
+        if pxs and (max(xs) - min(xs) > lim or max(ys) - min(ys) > lim):
+            # alles zusammen passt nicht: Zweck-Gebaeude haben Vorrang (Raster um Sechseck + sie)
+            qx, qy = xs[:len(hexm)] + pxs, ys[:len(hexm)] + pys
+            if max(qx) - min(qx) <= lim and max(qy) - min(qy) <= lim:
+                mx, my = (min(qx) + max(qx)) / 2.0, (min(qy) + max(qy)) / 2.0
+            else:
+                mx = (min(pxs) + max(pxs)) / 2.0 if max(pxs) - min(pxs) <= lim else mx
+                my = (min(pys) + max(pys)) / 2.0 if max(pys) - min(pys) <= lim else my
         (ox, oy), otile = self.frame.origin(cell, (mx, my))
         win = self._box(ox, oy, BOX_M)               # nur das Raster-Fenster geht an den Generator
         raw = {"elements": [e for e in raw["elements"] if _intersects(e, win)]}

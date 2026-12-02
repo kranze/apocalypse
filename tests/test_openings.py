@@ -39,17 +39,22 @@ def free_window(env, state="zu"):
 
 
 # ------------------------------------------------------------------ Punkt 1: Klick-Zuordnung
-def test_coarse_neighbours_have_clickable_furniture_and_door(env):
+def test_special_buildings_are_real_with_clickable_furniture_and_door(env):
+    """Nachbarhaus 1/2, Supermarkt, Apotheke (#105): in der Hex-Welt echte Gebaeude (#92) - der
+    Eingangsraum traegt die Rolle als Knoten-ID, keine Grobknoten mehr."""
     w = env["world"]
-    assert {"n1", "n2"} <= {b["zone"] for b in w.coarse_bld.values()}
-    for key, b in w.coarse_bld.items():
+    assert not w.coarse_bld
+    sp = {b["zone"]: b for b in w.bld.values() if b["zone"] in ("n1", "n2", "super", "pharm")}
+    assert set(sp) == {"n1", "n2", "super", "pharm"}
+    for zone, b in sp.items():
+        assert b["entry"] == zone and zone in w.nodes and w.nodes[zone].kind == "room"
         for cid in b["containers"]:
-            g = w.cont_geo[cid]
-            assert g["level"] == 0 and len(g["rect"]) == 4
-            assert w.containers[cid].node == b["entry"]
-        (a, c), = b["doors"]
-        assert w.bdoors[(a, c)]["coarse"] and w.bdoors[(a, c)]["bld"] == key
-    b = next(b for b in w.coarse_bld.values() if b["zone"] == "n1" and b["containers"])
+            assert len(w.cont_geo[cid]["rect"]) == 4
+        k = next(k for k in b["doors"] if b["entrance"] in k)
+        assert w.bdoors[k]["bld"] == (b["cell"], b["id"])
+    b = dict(sp["super"])
+    b["containers"] = [c for c in b["containers"] if w.containers[c].node == b["entry"]]
+    b["doors"] = [next(k for k in b["doors"] if b["entrance"] in k)]
     s = mk(env)
     s.pos = b["entrance"]
     sess = sess_at(env, s, b["entrance"], b["cell"])

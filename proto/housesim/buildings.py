@@ -25,7 +25,7 @@ from .world import Container, Node
 
 NEAR_TILES = 120            # Sichtweite fuer Klickziele fremder Gebaeude (Kacheln, 0,25 m = 30 m)
 KNN = 3                     # Verbindungen eines Eingangs zu den naechsten Aussenknoten der Zelle
-P_LOCKED = {"house": 0.8}   # Wahrscheinlichkeit einer verschlossenen Haustuer (sonst 0,7)
+P_LOCKED = {"house": 0.8, "supermarket": 0.8}   # Wahrscheinlichkeit einer verschlossenen Haustuer (sonst 0,7)
 SHOPS = ("supermarket", "pharmacy")      # Katalog-Orte mit eigenem Slot (``catalog.SLOTS``)
 
 LOCK_TYPES = {
@@ -89,7 +89,8 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
     bid, frame = b["id"], b.get("frame")
     key = (c, bid)
     rng = random.Random(f"{w.seed}|bld|{c}|{bid}")
-    zone = zone_of(c, b)
+    sp = w.special.get(key)                  # Sonderrolle (super/pharm/n1/n2, #105)
+    zone = sp["alias"] if sp else zone_of(c, b)
     label = f"{TYPE_NAMES.get(b['type'], 'Gebaeude')} {bid}"
     shop = b["type"] in SHOPS
     pre = f"{c}:"
@@ -98,10 +99,17 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
         all_rooms += [dict(r, level=e["level"]) for r in e["rooms"]]
     nid_of = {}
     nodes = []
+    alias_rid = None
+    if sp:                                   # Eingangsraum der Haustuer bekommt die Rolle als Knoten-ID
+        fx, fy, fw_, fh_ = b["front_door"][:4]
+        pts = ((fx + fw_ // 2, fy - 1), (fx + fw_ // 2, fy + fh_)) if fw_ > fh_ else             ((fx - 1, fy + fh_ // 2), (fx + fw_, fy + fh_ // 2))
+        rms0_ = [r for r in all_rooms if r["level"] == 0]
+        alias_rid = next((W._room_at(rms0_, *p) for p in pts if W._room_at(rms0_, *p) is not None),
+                         None)
     for r in sorted(all_rooms, key=lambda r: r["id"]):
         if not r["rects"]:
             continue
-        nid = f"{pre}r{r['id']}"
+        nid = sp["alias"] if (sp and r["id"] == alias_rid and r["level"] == 0) else f"{pre}r{r['id']}"
         n = Node(nid, f"{r['name']} ({label})", "room", pos=W._center(r["rects"]))
         n.rects = [tuple(rc) for rc in r["rects"]]
         n.zone, n.frame, n.cell, n.level, n.bld = zone, frame, c, r["level"], key
@@ -117,13 +125,17 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
     if not nodes:
         return None
     # ---- Eingang (Aussenknoten, Raster der Zelle) und Haustuer
-    ep = W._outside_point(b)
-    if frame is not None:
-        ep = gr.world_anchor(frame, ep)
-    ent = f"{pre}bf{bid}"
-    en = Node(ent, f"Eingang {label}", "outdoor", pos=(int(ep[0]), int(ep[1])))
-    en.zone, en.cell, en.bld = zone, c, key
-    w.add_node(en)
+    if sp:
+        ent = sp["front"]
+        w.nodes[ent].bld = key
+    else:
+        ep = W._outside_point(b)
+        if frame is not None:
+            ep = gr.world_anchor(frame, ep)
+        ent = f"{pre}bf{bid}"
+        en = Node(ent, f"Eingang {label}", "outdoor", pos=(int(ep[0]), int(ep[1])))
+        en.zone, en.cell, en.bld = zone, c, key
+        w.add_node(en)
     doors = []
 
     def door_edges(dlist, rms, lvl):
@@ -145,6 +157,8 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
                 doors.append(k)
             elif kind == "front" and (na or nb) and "front" not in front:
                 front["front"] = (na or nb, [x, y, dw, dh], lvl)
+            elif kind == "gate" and (na or nb) and "gate" not in front and lvl == 0:
+                front["gate"] = (na or nb, [x, y, dw, dh], lvl)       # Ladetor (#105)
 
     front = {}
     door_edges(b["doors"], [r for r in all_rooms if r["level"] == 0], 0)
@@ -157,10 +171,11 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
         fd = b["front_door"]
         front["front"] = (entry, [fd[0], fd[1], fd[2], fd[3]], 0)
     entry, rect, lvl = front["front"]
-    lid = f"{c}:bld{bid}"
-    lk = dict(LOCK_TYPES.get(b["type"], LOCK_HOUSE))
-    lk["name"] = f"Haustuer {label}" if not shop else f"Eingang {label}"
-    W.LOCKS[lid] = lk
+    lid = sp["lock"] if sp else f"{c}:bld{bid}"
+    if not sp:
+        lk = dict(LOCK_TYPES.get(b["type"], LOCK_HOUSE))
+        lk["name"] = f"Haustuer {label}" if not shop else f"Eingang {label}"
+        W.LOCKS[lid] = lk
     w.guard[lid] = entry
     w.guard_all[lid] = set(nodes)
     w.foreign_locks.add(lid)
@@ -170,8 +185,26 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
     w.bdoors[k] = dict(rect=rect, node=entry, level=lvl, bld=key)
     w.add_passage(entry, tuple(rect))
     doors.append(k)
-    if rng.random() < P_LOCKED.get(b["type"], 0.7):
+    if not sp and rng.random() < P_LOCKED.get(b["type"], 0.7):
         w.locks_init[lid] = "locked"
+    gate = front.get("gate")
+    gate_lid = None
+    if gate and gate[0] != entry and b["type"] not in ("house", "garage"):
+        # Ladetor/Anlieferung (#105): zweiter Zugang von aussen, immer verschlossen (Rolltor)
+        gate_lid = f"{lid}g"
+        gk = dict(W.LOCKS["pharm_door"])
+        gk["name"] = f"Ladetor {label}"
+        W.LOCKS[gate_lid] = gk
+        w.guard[gate_lid] = gate[0]
+        w.guard_all[gate_lid] = set(nodes)
+        w.foreign_locks.add(gate_lid)
+        w.locks_init[gate_lid] = "locked"
+        gm = (W._dist_m(w.nodes[gate[0]].pos, (gate[1][0], gate[1][1])) + 2.0) / W.SPEED_M_MIN
+        w.add_edge(ent, gate[0], max(0.1, gm) + W.DOOR_MIN, lock=gate_lid)
+        kg = tuple(sorted((ent, gate[0])))
+        w.bdoors[kg] = dict(rect=gate[1], node=gate[0], level=gate[2], bld=key)
+        w.add_passage(gate[0], tuple(gate[1]))
+        doors.append(kg)
     from . import windows as WIN                     # Fenster der Ebene 0 (#95)
     rms0 = [r for r in all_rooms if r["level"] == 0]
     WIN.register(w, c, bid, ex, b, lambda x, y: nid_of.get(W._room_at(rms0, x, y)), ent, key)
@@ -228,7 +261,7 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
                       rooms={nid_of[r["id"]]: (r.get("type", ""), r["level"]) for r in all_rooms
                              if r["id"] in nid_of},
                       area_m2=area, flats=len(flats) or 1,
-                      entry=entry, lock=lid, nodes=nodes, containers=conts, doors=sorted(doors),
+                      entry=entry, lock=lid, gate_lock=gate_lid, nodes=nodes, containers=conts, doors=sorted(doors),
                       center=(gx + org[0], gy + org[1]), radius=math.hypot(br[2], br[3]) / 2.0)
     return ent
 
