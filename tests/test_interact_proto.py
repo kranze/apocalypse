@@ -151,6 +151,29 @@ def test_fridge_open_then_take(client):
     assert stale.status_code in (200, 409)
 
 
+def test_interact_in_same_node_leaves_figure_beside_object(client):
+    """Regression: Die Figur lief nach einer Aktion weg, weil die Server-Kachel (Ankunftsmeldung des
+    Clients kommt erst nach dem Zug) veraltet war und der Client sie nach der Antwort anlief."""
+    import math
+    s = sess(client)
+    fid = fridge(client)
+    o = find(opts(client, "container", fid), "durchsuchen")
+    do(client, o["option_id"])                        # Figur geht in den Knoten des Objekts
+    tgt = IA_info(s, fid)
+    assert tgt["node"] == s.node and tgt["tile"]
+    s.tile = (tgt["tile"][0] + 15, tgt["tile"][1] + 15)   # veraltete Kachel (Client lief schon hin)
+    r = opts(client, "container", fid)
+    o = next(x for x in r["options"] if x["available"])   # irgendeine Aktion am selben Objekt
+    d = do(client, o["option_id"])
+    tl = d["state"]["player"]["tile"]
+    assert math.hypot(tl[0] - tgt["tile"][0], tl[1] - tgt["tile"][1]) <= 3.0
+
+
+def IA_info(s, cid):
+    from proto.housesim import interact as IA
+    return IA.info(s, ("container", cid))
+
+
 def test_container_take_too_heavy_is_unavailable(client):
     s = sess(client)
     fid = fridge(client)

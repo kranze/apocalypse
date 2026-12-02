@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 import threading
 from pathlib import Path
@@ -305,6 +306,12 @@ class Session:
             self.tile = shaft or (self.layout.beside(self.node, tgt["tile"], occ)
                                   if tgt.get("tile") and tgt.get("node") == self.node
                                   else self.layout.anchor(self.node, occ))
+        elif (not res.rejected and tgt.get("tile") and tgt.get("node") == self.node
+              and tgt.get("kind") not in ("stairs", "elevator")
+              and math.hypot(self.tile[0] - tgt["tile"][0], self.tile[1] - tgt["tile"][1]) > 3.0):
+            # Gleicher Knoten, aber die gemeldete Kachel ist veraltet/weit weg (der Client meldet
+            # seine Ankunft erst nach dem Zug): die Aktion lief am Objekt, also steht die Figur daneben.
+            self.tile = self.layout.beside(self.node, tgt["tile"], self._occupied(self.node))
         return {"ok": not res.rejected, "reason": None, "narration": res.narration,
                 "events": res.events, "state": self.state()}
 
