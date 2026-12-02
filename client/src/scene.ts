@@ -70,6 +70,7 @@ export class WorldScene extends Phaser.Scene {
   /** Rueckruf: eine Zelle wurde aktiv (Nachbarn nachladen, Objekte neu holen). */
   onCellChange: ((id: string) => void) | null = null;
   private props!: Props;
+  private driving = false;
   private nature: NatureView | null = null; // Tageslicht, Wetter, Schatten (#96)
   private pv: PvView | null = null; // Solarmodule auf Daechern und Freiflaechen (#84)
   private visibleM = 30; // aktuelle Sichtbreite in Metern
@@ -828,8 +829,24 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** Figur sitzt im Fahrzeug (#97): Sprite ausgeblendet, keine eigene Bewegung bis zum Aussteigen. */
+  setDriving(on: boolean): void {
+    if (this.driving === on) return;
+    this.driving = on;
+    Props.figureHidden = on;
+    if (on) {
+      this.path = [];
+      this.arrive = null;
+    }
+  }
+
   /** Figur fortschreiben (zeitbasiert): WASD/Pfeile haben Vorrang vor dem Klick-Pfad. */
   private moveFigure(dt: number): void {
+    if (this.driving) {
+      const c = this.center();
+      this.props.placeFigure(c.x, c.y, this.shown, false, 0);
+      return;
+    }
     const k = this.keys;
     const vx = (k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0);
     const vy = (k.S.isDown || k.DOWN.isDown ? 1 : 0) - (k.W.isDown || k.UP.isDown ? 1 : 0);

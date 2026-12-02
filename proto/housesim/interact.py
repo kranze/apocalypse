@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from . import actions as ACT
 from . import buildings as BL
 from . import dead as DEAD
+from . import drive as DRIVE
 from . import windows as WIN
 from . import execute as EX
 from . import catalog as CAT
@@ -375,6 +376,9 @@ def targets(sess):
         d["here"] = d.get("node") == sim.pos
         if kind == "container":
             d["state"] = "durchsucht" if rid in sim.contents else "ungeöffnet"
+            veh = DRIVE.target_view(sim, rid)           # Fahrzeug zum Fahren (#97)
+            if veh:
+                d["vehicle"] = veh
         elif kind == "door":
             lk = _door_lock(sim, rid)
             d["state"] = ("verschlossen" if lk and sim.locks.get(lk) == "locked"

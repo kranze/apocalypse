@@ -89,6 +89,8 @@ export interface State {
     here: { kwp: number; w: number; w_possible: number; battery_kwh: number; battery_pct: number | null; island: boolean; island_inverter: boolean; switch: boolean; grid: boolean; powered: boolean; source: string; tilt: number; az: number; snow_cover: number } | null;
     fields: { id: string; kwp: number; w: number }[];
   };
+  /** Fahren (#97): sitzt die Figur in einem Fahrzeug (dann Sprite ausblenden), und in welchem. */
+  drive?: { in_vehicle: boolean; vehicle: string | null };
 }
 export interface GameEvent {
   kind: 'discovery' | 'pet' | 'smell' | 'status' | 'travel' | 'info' | string;
@@ -159,6 +161,8 @@ export interface WorldObject {
   door?: DoorView;
   /** Fenster (#95): Darstellungszustand aus dem Sim-Kern. */
   window?: WindowView;
+  /** Fahrzeug (#97): nur bei fahrbaren Fahrzeugen; `ref.id` ist die Fahrzeug-ID. */
+  vehicle?: { drivable: boolean; locked: boolean; mine: boolean; stuck: boolean };
 }
 export type DoorState = 'open' | 'closed' | 'locked' | 'broken' | 'barricaded';
 export type WindowState = 'open' | 'closed' | 'broken' | 'barricaded';

@@ -206,6 +206,8 @@ export function makeRoofs(scene: Phaser.Scene, world: World, assets: AssetIndex,
 
 
 export class Props {
+  /** Figur im Fahrzeug (#97): Sprite, Ring und Schatten ausblenden (gilt fuer alle Zellen). */
+  static figureHidden = false;
   readonly roofs: Roof[] = [];
   figure!: Phaser.GameObjects.Image;
   private figShadow: Phaser.GameObjects.Image | null = null;
@@ -492,8 +494,9 @@ export class Props {
   /** Figur setzen: Mittelpunkt (Weltpixel), Blickwinkel (rad, 0 = Norden), Schrittwechsel ueber stepPhase. */
   placeFigure(x: number, y: number, rot: number, walking: boolean, stepPhase: number): void {
     const off = SHADOW_OFFSET_M * WORLD_PPM;
-    this.figure.setPosition(x, y).setRotation(rot);
-    this.ring.setPosition(x, y);
+    this.figure.setPosition(x, y).setRotation(rot).setVisible(!Props.figureHidden);
+    this.ring.setPosition(x, y).setVisible(!Props.figureHidden);
+    this.figShadow?.setVisible(!Props.figureHidden);
     if (this.frames.length) {
       const cur = walking && this.frames.length > 1 ? this.frames[Math.floor(stepPhase) & 1] : this.frames[0];
       this.figure.setTexture(cur.key).setDisplaySize(cur.dw, cur.dh);

@@ -165,6 +165,9 @@ def apply(sess, payload):
         else:
             setattr(sess, k, v)
     sess.idea_cache = {}
+    if cw is not None:                  # bewegte Fahrzeuge (#97): Behaelter an ihre neuen Orte
+        from . import drive as DRIVE
+        DRIVE.reapply(sim)
 
 
 # ------------------------------------------------------------------ kanonischer Hash (Tests)
