@@ -51,6 +51,21 @@ interface CellShadow {
   cloud: number;
   trees: Pt[] | null; // Baummitten in Zellpixeln (einmal ermittelt)
   treeKey: string;
+  snowG: Phaser.GameObjects.Graphics; // Schneedecke auf dem Boden der Zelle
+  snowB: number; // Schnee-Stufe, fuer die snowG zuletzt gezeichnet wurde
+}
+
+// Schneedecke: Stufe nach Hoehe (cm) -> Deckkraft auf Wiese/Hof; Strassen/Gehwege bleiben teils frei
+const SNOW_LEVEL_CM = [0.5, 2, 5, 10, 20];
+const SNOW_ALPHA = [0, 0.34, 0.52, 0.68, 0.8, 0.9];
+const SNOW_ROAD_K: Record<string, number> = { asphalt: 0.3, sidewalk: 0.5, driveway: 0.55, lot: 0.5, path: 0.8 };
+const SNOW_SKIP = new Set(['void', 'floor', 'canopy', 'carport']);
+const SNOW_COLOR = 0xf1f5fb;
+
+export function snowLevel(cm: number): number {
+  let l = 0;
+  for (const t of SNOW_LEVEL_CM) if (cm >= t) l++;
+  return l;
 }
 
 export class NatureView {
@@ -60,16 +75,16 @@ export class NatureView {
   private ground: { snow_cm: number; wet: number } | null = null;
   private tint: Phaser.GameObjects.Rectangle;
   private fog: Phaser.GameObjects.Rectangle;
-  private snowRect: Phaser.GameObjects.Rectangle;
   private wetRect: Phaser.GameObjects.Rectangle;
   private precip: Phaser.GameObjects.Graphics;
   private parts: Array<{ x: number; y: number; v: number; s: number }> = [];
   private shadows = new Map<string, CellShadow>();
+  private roofAcc = 0;
+  private roofLevel = -1;
 
   constructor(private scene: Phaser.Scene) {
     const mk = (depth: number, color: number) =>
       scene.add.rectangle(0, 0, 10, 10, color).setOrigin(0, 0).setScrollFactor(0).setDepth(depth).setVisible(false);
-    this.snowRect = mk(4.6, 0xf2f6ff); // ueber Boden (0.5), unter Schatten (5) und Objekten (10)
     this.wetRect = mk(4.7, 0x20304a);
     this.fog = mk(880, 0xcfd6dd);
     this.tint = mk(900, 0xffffff).setBlendMode(Phaser.BlendModes.MULTIPLY);
@@ -91,11 +106,11 @@ export class NatureView {
     const sun = this.sun, wx = this.wx;
     // scrollFactor-0-Objekte werden mit dem Kamerazoom um die Bildmitte skaliert: Flaeche so waehlen, dass der Schirm voll bedeckt ist
     const z = cam.zoom;
-    for (const r of [this.snowRect, this.wetRect, this.fog, this.tint]) {
+    for (const r of [this.wetRect, this.fog, this.tint]) {
       r.setSize((w / z) * 1.05, (h / z) * 1.05).setPosition(w / 2 - (w / z) * 0.525, h / 2 - (h / z) * 0.525);
     }
     if (!sun) {
-      for (const r of [this.snowRect, this.wetRect, this.fog, this.tint]) r.setVisible(false);
+      for (const r of [this.wetRect, this.fog, this.tint]) r.setVisible(false);
       this.precip.clear();
       this.dropShadows();
       return;
@@ -114,18 +129,16 @@ export class NatureView {
     const hex = (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
     this.tint.setFillStyle(hex, 1).setVisible(hex !== 0xffffff);
 
-    const snow = Math.min(1, (this.ground?.snow_cm ?? 0) / 8);
-    this.snowRect.setFillStyle(0xf2f6ff, 0.5 * snow).setVisible(snow > 0.02);
+    const lvl = snowLevel(this.ground?.snow_cm ?? 0);
     const wet = this.ground?.wet ?? 0;
-    this.wetRect.setFillStyle(0x20304a, 0.16 * wet * (1 - snow)).setVisible(wet > 0.05 && snow < 0.5);
+    // Naesse: dunklere, leicht bläuliche Tönung (unter Schnee kaum sichtbar)
+    const wetA = 0.24 * wet * (lvl >= 2 ? 0.25 : 1);
+    this.wetRect.setFillStyle(0x1a2a44, wetA).setVisible(wetA > 0.01);
+    this.updateRoofSnow(dtMs, lvl);
     this.fog.setFillStyle(0xcfd6dd, wx?.kind === 'fog' ? 0.42 : 0).setVisible(wx?.kind === 'fog');
     this.drawPrecip(dtMs, cam, wx);
 
-    // Schatten
-    if (overview) {
-      for (const s of this.shadows.values()) s.g.setVisible(false);
-      return;
-    }
+    // Schneedecke (immer) und Schatten (nicht in der Uebersicht)
     const cloud = wx?.cloud ?? 0;
     const seen = new Set<string>();
     for (const L of layers) {
@@ -133,10 +146,16 @@ export class NatureView {
       seen.add(id);
       let s = this.shadows.get(id);
       if (!s) {
-        s = { g: this.scene.add.graphics().setDepth(4.9), az: -999, el: -999, cloud: -1, trees: null, treeKey: '' };
+        s = {
+          g: this.scene.add.graphics().setDepth(4.9), az: -999, el: -999, cloud: -1, trees: null, treeKey: '',
+          snowG: this.scene.add.graphics().setDepth(4.6), snowB: -1, // ueber Boden (0.5), unter Schatten (4.9) und Objekten (10)
+        };
         this.shadows.set(id, s);
       }
       s.g.setPosition(L.off.x, L.off.y);
+      s.snowG.setPosition(L.off.x, L.off.y);
+      if (s.snowB !== lvl) this.buildSnow(L, s, lvl);
+      if (overview) { s.g.setVisible(false); continue; }
       const treesOn = visibleM <= TREE_MAX_VIEW_M;
       const moved = Math.abs(sun.az - s.az) > SUN_AZ_STEP || Math.abs(sun.el - s.el) > SUN_EL_STEP;
       const treeKey = treesOn ? '1' : '0';
@@ -146,7 +165,50 @@ export class NatureView {
     for (const [id, s] of this.shadows) {
       if (seen.has(id)) continue;
       s.g.destroy();
+      s.snowG.destroy();
       this.shadows.delete(id);
+    }
+  }
+
+  /** Bodenschicht der Zelle weiss tönen (Stufe nach Schneehöhe); Strassen/Gehwege nur teilweise. */
+  private buildSnow(L: CellLayer, s: CellShadow, lvl: number): void {
+    s.snowB = lvl;
+    const g = s.snowG;
+    g.clear();
+    if (lvl <= 0) return;
+    const w = L.world, n = w.n, gl = w.json.legend.ground;
+    const base = SNOW_ALPHA[lvl];
+    const kOf = gl.map((name) => (SNOW_SKIP.has(name) ? 0 : (SNOW_ROAD_K[name] ?? 1)));
+    for (let y = 0; y < n; y++) {
+      let x = 0;
+      while (x < n) {
+        const k = kOf[w.ground[y * n + x]] ?? 0;
+        let x2 = x + 1;
+        while (x2 < n && (kOf[w.ground[y * n + x2]] ?? 0) === k) x2++;
+        if (k > 0) {
+          g.fillStyle(SNOW_COLOR, base * k);
+          g.fillRect(x * T, y * T, (x2 - x) * T, T);
+        }
+        x = x2;
+      }
+    }
+  }
+
+  /** Daecher weiss aufhellen (Bildschirm-Mischung), solange Schnee liegt; gedrosselt, da Daecher lazy entstehen. */
+  private updateRoofSnow(dtMs: number, lvl: number): void {
+    if (lvl === 0 && this.roofLevel === 0) return;
+    this.roofAcc += dtMs;
+    if (this.roofAcc < 400 && lvl === this.roofLevel) return;
+    this.roofAcc = 0;
+    this.roofLevel = lvl;
+    const v = Math.round(255 * [0, 0.45, 0.62, 0.74, 0.84, 0.9][lvl]);
+    const tint = (v << 16) | (v << 8) | v;
+    for (const o of this.scene.children.list) {
+      const im = o as Phaser.GameObjects.Image;
+      const key = im.texture?.key;
+      if (!key || !key.startsWith('roof:')) continue;
+      if (lvl > 0) im.setTint(tint).setTintMode(Phaser.TintModes.SCREEN);
+      else if (im.tintMode !== Phaser.TintModes.MULTIPLY) im.clearTint();
     }
   }
 
@@ -243,12 +305,12 @@ export class NatureView {
   }
 
   private dropShadows(): void {
-    for (const s of this.shadows.values()) s.g.destroy();
+    for (const s of this.shadows.values()) { s.g.destroy(); s.snowG.destroy(); }
     this.shadows.clear();
   }
 
   destroy(): void {
     this.dropShadows();
-    for (const o of [this.tint, this.fog, this.snowRect, this.wetRect, this.precip]) o.destroy();
+    for (const o of [this.tint, this.fog, this.wetRect, this.precip]) o.destroy();
   }
 }

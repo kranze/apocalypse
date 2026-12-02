@@ -42,6 +42,7 @@ def configure(lat=None, lon=None, start_date=None, tz_h=None):
 def reset_caches():
     _wx_cache.clear()
     _ground_cache.clear()
+    _snow_ck.clear()
 
 
 def parse_date(s):
@@ -172,7 +173,7 @@ def shadow_polygon(footprint, height_m, az_deg, el_deg):
 
 # ------------------------------------------------------------------------------------------ Wetter
 KINDS = ("clear", "cloudy", "rain", "thunder", "fog", "snow", "frost")
-KIND_DE = {"clear": "klar", "cloudy": "bewoelkt", "rain": "Regen", "thunder": "Gewitter",
+KIND_DE = {"clear": "klar", "cloudy": "bewölkt", "rain": "Regen", "thunder": "Gewitter",
            "fog": "Nebel", "snow": "Schnee", "frost": "Frost"}
 FRONT_H = 30.0                       # mittlere Frontlaenge in Stunden
 BLEND_H = 3.0                        # Ueberblendung an den Frontgrenzen
@@ -194,8 +195,8 @@ MONTH_W = (
 # je Art: Wolkenanteil, Niederschlag mm/h (Mittel in der Front), mittlerer Wind m/s, Tempverschiebung Tag/Nacht
 _BASE = {
     "clear": (0.10, 0.0, 2.5, (1.5, -1.5)), "cloudy": (0.85, 0.0, 4.0, (0.0, 0.5)),
-    "rain": (0.95, 1.8, 5.5, (-1.5, -0.5)), "thunder": (0.92, 7.0, 8.0, (-1.0, 0.0)),
-    "fog": (1.00, 0.0, 1.0, (-1.0, -0.5)), "snow": (0.95, 0.9, 4.5, (-1.5, -0.5)),
+    "rain": (0.95, 1.6, 5.5, (-1.5, -0.5)), "thunder": (0.92, 7.0, 8.0, (-1.0, 0.0)),
+    "fog": (1.00, 0.0, 1.0, (-1.0, -0.5)), "snow": (0.95, 0.8, 4.5, (-1.5, -0.5)),
     "frost": (0.12, 0.0, 1.5, (-1.0, -4.0)),
 }
 _wx_cache = {}
@@ -286,6 +287,8 @@ def weather_at(sim, t):
     elif kind != "snow" and precip < 0.05:
         precip = 0.0
     solid = kind == "snow" or (precip > 0 and temp <= 0.5)
+    if solid and kind != "snow":
+        precip = min(precip, 0.3)           # Regen bei Frost: nur leichter Schnee/Graupel, kein Starkniederschlag
     out = {"kind": kind, "label": KIND_DE[kind], "temp_c": round(temp, 1),
            "wind_dir": round(wdir), "wind_ms": round(wind, 1),
            "precip_mm_h": round(precip, 2), "precip_kind": ("snow" if solid else "rain") if precip > 0 else None,
@@ -323,31 +326,88 @@ def light_at(sim, t, indoor, powered=False):
     return {"outdoor": out, "here": round(here, 3), "dark": here < 0.12}
 
 
-SNOW_CM_PER_MM, MELT_CM_PER_H_K = 10.0, 0.25
+# Schneemodell (#103): Wasseraequivalent (SWE, mm) und Hoehe (cm) werden ab einem Startzustand 14 Tage vor
+# Spielbeginn in 2-h-Schritten fortgeschrieben (Neuschnee 10:1, Setzung ~7 %/Tag bis max. Dichte ~0,3,
+# Grad-Tag-Schmelze ~4 mm/K/Tag, Regen auf Schnee schmilzt zusaetzlich). Startzustand: Klimatabelle je Monat
+# (Tieflage Mitteleuropa), seed-abhaengig; Fortschreibung inkrementell (Pruefpunkt je Seed/Startdatum).
+SNOW_CM_PER_MM = 1.0               # Neuschnee 10:1 (Dichte 0,1): 1 mm Wasser = 1 cm Schnee
+MELT_MM_PER_K_DAY = 4.0
+SETTLE_PER_DAY = 0.07
+MIN_CM_PER_MM = 0.33               # dichteste Schneedecke (~0,3 g/cm3)
+SNOW_STEP_MIN = 120.0
+SNOW_WARMUP_D = 14
+# Monat: (Wahrscheinlichkeit einer Schneedecke zu Beginn, mittlere Hoehe in cm wenn vorhanden)
+_SNOW_CLIM = {1: (0.85, 11.0), 2: (0.80, 10.0), 3: (0.35, 6.0), 4: (0.05, 3.0), 10: (0.01, 2.0),
+              11: (0.10, 3.0), 12: (0.55, 8.0)}
 _ground_cache = {}
+_snow_ck = {}
+
+
+def _snow_init(sim, seed, t0):
+    """(swe_mm, snow_cm) zum Warmup-Beginn t0: Klimatabelle des Monats, deterministisch je Seed."""
+    m = month_day(CLIM.start_doy(sim) + CLIM._clock_min(t0) / DAY_MIN)[0]
+    p, mean = _SNOW_CLIM.get(m, (0.0, 0.0))
+    r = random.Random(f"{seed}|snow0")
+    u, v = r.random(), r.random()
+    if u >= p:
+        return 0.0, 0.0
+    cm = min(30.0, -mean * math.log(max(1e-6, 1.0 - v)))
+    return cm * 1.5, cm   # Dichte ~0,15
+
+
+def _snow_step(sim, tg, st, h):
+    swe, cm, wet = st
+    w = weather_at(sim, tg)
+    pr = w["precip_mm_h"]
+    if pr > 0:
+        if w["precip_kind"] == "snow":
+            swe += pr * h
+            cm += pr * h * SNOW_CM_PER_MM
+        else:
+            wet = min(1.0, wet + pr * h / 2.0)
+    if swe > 0:
+        if w["temp_c"] > 0:
+            melt = MELT_MM_PER_K_DAY * w["temp_c"] * h / 24.0
+            if pr > 0 and w["precip_kind"] != "snow":
+                melt += pr * h * 0.0125 * w["temp_c"]
+            melt = min(swe, melt)
+            if swe - melt <= 1e-6:
+                swe = cm = 0.0
+            else:
+                cm *= (swe - melt) / swe
+                swe -= melt
+            wet = min(1.0, wet + 0.05 * h)
+        cm = max(swe * MIN_CM_PER_MM, cm * (1.0 - SETTLE_PER_DAY * h / 24.0))
+    else:
+        swe = cm = 0.0
+    wet *= math.exp(-h / 10.0)
+    return swe, cm, wet
 
 
 def ground_at(sim, t):
-    """Bodenzustand: Schneehoehe (cm) und Naesse (0..1) aus den letzten 4 Tagen (2-h-Schritte)."""
-    key = (getattr(sim, "seed", 0), CLIM.start_doy(sim), int(t // 30))
+    """Bodenzustand: Schneehoehe ``snow_cm`` (cm), Schneewasseraequivalent ``swe_mm`` und Naesse ``wet`` (0..1)."""
+    seed = getattr(sim, "seed", 0)
+    base = (seed, CLIM.start_doy(sim))
+    tg = math.floor(t / SNOW_STEP_MIN) * SNOW_STEP_MIN
+    key = base + (tg,)
     hit = _ground_cache.get(key)
     if hit is not None:
         return hit
-    snow, wet = 0.0, 0.0
-    step = 120.0
-    for i in range(48, -1, -1):
-        w = weather_at(sim, t - i * step)
-        h = step / 60.0
-        if w["precip_mm_h"] > 0:
-            if w["precip_kind"] == "snow":
-                snow += w["precip_mm_h"] * h * SNOW_CM_PER_MM
-            else:
-                wet = min(1.0, wet + w["precip_mm_h"] * h / 2.0)
-        if w["temp_c"] > 0:
-            snow = max(0.0, snow - MELT_CM_PER_H_K * w["temp_c"] * h)
-        wet *= math.exp(-h / 10.0)
-    res = {"snow_cm": round(snow, 1), "wet": round(wet, 2)}
-    if len(_ground_cache) > 2048:
+    t0 = -SNOW_WARMUP_D * DAY_MIN
+    ck = _snow_ck.get(base)
+    if ck is None or ck[0] > tg:
+        swe, cm = _snow_init(sim, seed, t0)
+        ck = (t0, (swe, cm, 0.0))
+    cur, st = ck
+    h = SNOW_STEP_MIN / 60.0
+    while cur < tg:
+        cur += SNOW_STEP_MIN
+        st = _snow_step(sim, cur, st, h)
+    if len(_snow_ck) > 64:
+        _snow_ck.clear()
+    _snow_ck[base] = (cur, st)
+    res = {"snow_cm": round(st[1], 1), "wet": round(st[2], 2), "swe_mm": round(st[0], 1)}
+    if len(_ground_cache) > 4096:
         _ground_cache.clear()
     _ground_cache[key] = res
     return res
@@ -371,6 +431,10 @@ def exposure(sim, t, indoor):
     return {"cold": round(cold, 2), "wet": round(wet, 2)}
 
 
+WEEKDAY0 = 2                       # Wochentag des 1. Januar (0 = Montag): Mittwoch, fest
+WEEKDAYS_DE = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+
+
 def state_fields(sim, indoor=False, powered=False):
     """Schluessel fuer ``GET /api/state``: ``date``, ``sun``, ``weather``, ``light``, ``ground``."""
     t = sim.t
@@ -379,6 +443,8 @@ def state_fields(sim, indoor=False, powered=False):
     w = dict(weather_at(sim, t))
     w["pv_factor"] = round(pv_factor(w["cloud"]), 2)
     w["rain_collect_l_m2_h"] = round(rain_collect_l_m2_h(w), 2)
-    return {"date": {"month": m, "day": d, "doy": int(doy - 1) % 365 + 1, "text": f"{d:02d}.{m:02d}."},
+    wd = int((doy - 1 + WEEKDAY0) % 7)            # 0 = Montag; Jahr ohne Schalttag, Startjahr beliebig
+    return {"date": {"month": m, "day": d, "doy": int(doy - 1) % 365 + 1, "text": f"{d:02d}.{m:02d}.",
+                     "weekday": wd, "weekday_de": WEEKDAYS_DE[wd]},
             "sun": sun_at(sim, t), "weather": w, "light": light_at(sim, t, indoor, powered),
             "ground": {**ground_at(sim, t), "walk_factor": round(walk_factor(sim, t), 2)}}

@@ -162,3 +162,10 @@ body.playing #game { top: var(--bar-h, 44px); right: 380px; }
 .ovout { margin-top: 8px; font-size: 12px; color: #5a4e38; }
 .ovmode { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-top: 1px solid #e0d6bd; }
 .ovmode .btn { background: #f6f0df; color: #3d3528; border-color: #c9bda4; padding: 1px 10px; }
+
+/* Natur im Statusbereich (#103) */
+.chip.nat .ico { margin-right: 4px; }
+.chip.nat.date, .chip.nat.clock { border-color: #5a4a2e; color: var(--accent); }
+.chip.nat.temp.cold { color: #8fb4e6; border-color: #3f5878; }
+.chip.nat.snow { color: #dbe8f8; border-color: #5d7391; }
+.chip.nat.snow.warn { color: var(--warn); border-color: var(--warn); }

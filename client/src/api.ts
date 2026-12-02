@@ -76,14 +76,14 @@ export interface State {
   inventory: InvItem[];
   log_tail: string[];
   /** Zeit & Natur (#96); fehlt in Mock/aelteren Servern. */
-  date?: { month: number; day: number; doy: number; text: string };
+  date?: { month: number; day: number; doy: number; text: string; weekday?: number; weekday_de?: string };
   sun?: { az: number; el: number; sunrise: string | null; sunset: string | null; day_length_h: number | null; phase: string };
   weather?: {
     kind: string; label: string; temp_c: number; wind_dir: number; wind_ms: number;
     precip_mm_h: number; precip_kind: 'rain' | 'snow' | null; cloud: number; pv_factor: number; rain_collect_l_m2_h: number;
   };
   light?: { outdoor: number; here: number; dark: boolean };
-  ground?: { snow_cm: number; wet: number; walk_factor: number };
+  ground?: { snow_cm: number; wet: number; walk_factor: number; swe_mm?: number };
 }
 export interface GameEvent {
   kind: 'discovery' | 'pet' | 'smell' | 'status' | 'travel' | 'info' | string;
