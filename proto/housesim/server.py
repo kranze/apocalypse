@@ -27,6 +27,8 @@ from . import bodies as BODIES
 from . import interact as IA
 from . import climate as CLIM
 from . import dead as DEAD
+from . import drive as DRIVE
+from . import drive_api as DRVAPI
 from . import nature as NAT
 from . import items as IT
 from . import phone as PHONE
@@ -398,6 +400,7 @@ class Session:
             "ended": g.ended,
             **NAT.state_fields(sim, indoor, bool(sim.power_ok())),
             **({"world": self.world_info()} if sim.world.cells is not None else {}),
+            **({"drive": DRVAPI.state_field(self)} if sim.world.cells is not None else {}),
         }
 
     def _building(self):
@@ -668,6 +671,8 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS, sa
         if req.frame is not None and (grids is None or req.frame not in grids.frames):
             raise HTTPException(400, "unbekannter Frame")
         with s.lock:
+            if (s.sim.__dict__.get("drive") or {}).get("in"):
+                raise HTTPException(409, "Du sitzt im Fahrzeug: erst aussteigen")
             before = (s.sim.t, s.sim.pos, s.tile, s.frame, s.level, s.cell)
             res = s.move((x, y), req.frame, req.level, req.cell)
             if before != (s.sim.t, s.sim.pos, s.tile, s.frame, s.level, s.cell):
@@ -709,6 +714,10 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS, sa
             except Exception as e:  # noqa: BLE001
                 raise HTTPException(400, f"Zelle nicht anlegbar: {e}")
         ex = dict(cw.export(cell))
+        s = holder["session"]
+        if s is not None:                     # bewegte Fahrzeuge (#97) ueber den Export legen
+            with s.lock:
+                ex = dict(DRIVE.overlay_export(s.sim, cell, ex))
         if not ex.get("player_start"):        # Zelle ohne Startgebaeude: Client braucht eine Figur-Startkachel
             ex["player_start"] = [ex["width"] // 2, ex["height"] // 2]
         return ex
@@ -837,6 +846,7 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS, sa
 
     from .overview_api import register
     register(app, holder)
+    DRVAPI.register(app, holder, need, persist)           # Fahren (#97)
     return app
 
 

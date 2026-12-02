@@ -3,6 +3,8 @@
 // docs/CLIENT_API.md. Koordinaten = globale Meter (x Ost, y Sued) wie im Spiel. Reine Anzeige: Anlegen und Reisen
 // laufen ueber die Server-Endpunkte (Sim-Kern entscheidet).
 
+import { animateRoute, DRIVE_MODES, fmtMeters, fmtMinutes, type DriveHooks, type DriveMode, type DriveModePlan, type DrivePlan } from './drive';
+
 export interface OvRoadSet { [cls: string]: number[][] }
 export interface OvBuilding { id: string; t: string; a: number; p: number[] }
 export interface OvPoi { id: string; t: string; x: number; y: number; b?: string }
@@ -217,6 +219,10 @@ export interface OverviewHooks {
   /** Nach dem Anlegen: der Client laedt neue Zellen (Mehrzellen-Ansicht). */
   onMaterialized(): void;
   onToggle(open: boolean): void;
+  /** Fahren (#97): nur gesetzt, wenn der Server es kann; `active()` = Figur sitzt im Fahrzeug. */
+  drive?: DriveHooks;
+  /** Nach einer Fahrt: neuer Zustand; der Client laedt die Welt neu (bewegtes Fahrzeug). */
+  onDriven?(resp: TravelGo): void;
 }
 
 export class OverviewMap {
@@ -240,6 +246,9 @@ export class OverviewMap {
   private selected: { pick: Pick; info?: OvInfo } | null = null;
   private drag: { x: number; y: number; moved: boolean } | null = null;
   private poll = 0;
+  private route: number[][] | null = null; // Fahrroute (globale Meter) als Vorschau bzw. waehrend der Fahrt
+  private car: { x: number; y: number; a: number } | null = null;
+  private driveMode: DriveMode = 'mixed';
   /** Letzte Zeichenzeit (ms), fuer Leistungsmessung. */
   lastDrawMs = 0;
 
@@ -513,6 +522,7 @@ export class OverviewMap {
     // Hexraster-Overlay (Stufe je Zoom), angelegte Zellen hervorgehoben
     if (this.showHex) this.drawHex(visible);
     this.drawPois(visible, z);
+    this.drawRoute();
     this.drawPlayer();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawScale(W, H);
@@ -650,6 +660,44 @@ export class OverviewMap {
         ctx.fillText(st.ch, sx, sy + 0.5);
       }
     }
+    ctx.restore();
+  }
+
+  /** Fahrroute (Vorschau oder laufende Fahrt) und Fahrzeugmarke. */
+  private drawRoute(): void {
+    const r = this.route;
+    const ctx = this.ctx, ppm = this.ppm;
+    if (r && r.length > 1) {
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(198,98,24,0.85)';
+      ctx.lineWidth = 4 / ppm;
+      ctx.setLineDash([10 / ppm, 6 / ppm]);
+      ctx.beginPath();
+      ctx.moveTo(r[0][0], r[0][1]);
+      for (let i = 1; i < r.length; i++) ctx.lineTo(r[i][0], r[i][1]);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const c = this.car;
+    if (!c) return;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.translate(this.cv.clientWidth / 2 + (c.x - this.cx) * ppm, this.cv.clientHeight / 2 + (c.y - this.cy) * ppm);
+    ctx.rotate((c.a * Math.PI) / 180);
+    ctx.fillStyle = '#c66218';
+    ctx.strokeStyle = '#fffdf6';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(7, 8);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-7, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -807,6 +855,9 @@ export class OverviewMap {
       mk('Anlegen', () => void this.doMaterialize(pk, info), mat, mat ? 'schon angelegt' : 'Detail dieses Ortes erzeugen');
     }
     if (target) mk('Hinreisen', () => void this.doPlan(target), false, 'Reiseplan mit Dauer und Kosten');
+    if (target && this.hooks.drive?.active()) {
+      mk('Fahren', () => void this.doDrivePlan(target), false, 'Mit dem Fahrzeug hinfahren: Straße, Gelände oder gemischt');
+    }
     c.append(acts);
     const out = document.createElement('div');
     out.className = 'ovout';
@@ -870,6 +921,106 @@ export class OverviewMap {
         row.append(b);
       }
       out.append(row);
+    }
+  }
+
+  // ---- Fahren (#97) ----
+  private async doDrivePlan(target: { place?: string; cell?: string }): Promise<void> {
+    const drive = this.hooks.drive;
+    const out = this.out;
+    if (!drive || !out) return;
+    this.say('Plane Fahrt …');
+    let plan: DrivePlan;
+    try {
+      plan = await drive.plan(target, this.driveMode);
+    } catch (e) {
+      this.say(`Fahrplan fehlgeschlagen: ${(e as Error).message}`);
+      return;
+    }
+    const show = (): void => {
+      out.textContent = '';
+      if (!plan.available) {
+        out.textContent = `Fahren nicht möglich: ${plan.reason ?? 'nicht verfügbar'}`;
+        return;
+      }
+      const tg = document.createElement('div');
+      tg.className = 'ovmode ovtoggle';
+      for (const m of DRIVE_MODES) {
+        const b = document.createElement('button');
+        b.className = `btn${m.id === this.driveMode ? ' on' : ''}`;
+        b.textContent = m.label;
+        b.title = m.hint;
+        b.addEventListener('click', () => {
+          this.driveMode = m.id;
+          show();
+        });
+        tg.append(b);
+      }
+      out.append(tg);
+      const mp: DriveModePlan | undefined = plan.modes[this.driveMode];
+      this.route = mp?.polyline_m ?? null;
+      this.invalidate();
+      const info = document.createElement('div');
+      if (!mp) info.textContent = 'Kein Plan für diesen Modus';
+      else if (!mp.available) info.textContent = `${mp.label}: ${mp.reason ?? 'nicht möglich'}`;
+      else {
+        const f = mp.fuel;
+        const parts = [
+          `${fmtMinutes(mp.minutes ?? 0)}, ${fmtMeters(mp.distance_m ?? 0)}`,
+          f ? `Verbrauch ${f.need.toFixed(1)} ${f.unit === 'l' ? 'l' : 'kWh'} (Vorrat ${f.have.toFixed(f.unit === 'l' ? 0 : 1)})` : '',
+          `Lärm: ${mp.noise ?? '?'}`,
+          mp.stuck_p ? `Festfahren: ${Math.round(mp.stuck_p * 100)} %` : '',
+        ].filter(Boolean);
+        info.textContent = parts.join(' · ');
+        for (const w of mp.warnings ?? []) {
+          const p = document.createElement('div');
+          p.textContent = `⚠ ${w}`;
+          info.append(p);
+        }
+      }
+      out.append(info);
+      if (plan.ready === false) {
+        const p = document.createElement('div');
+        p.textContent = `Noch nicht startklar: ${plan.ready_reason ?? ''}`;
+        out.append(p);
+      }
+      if (mp?.available && plan.ready !== false) {
+        const go = document.createElement('button');
+        go.className = 'btn';
+        go.textContent = 'Losfahren';
+        go.addEventListener('click', () => void this.doDriveGo(target, this.driveMode));
+        out.append(go);
+      }
+    };
+    show();
+  }
+
+  private async doDriveGo(target: { place?: string; cell?: string }, mode: DriveMode): Promise<void> {
+    const drive = this.hooks.drive;
+    if (!drive) return;
+    this.say('Unterwegs …');
+    try {
+      const r = await drive.go(target, mode);
+      if (!r.ok) {
+        this.say(`Fahrt nicht möglich: ${r.reason ?? ''}`);
+        return;
+      }
+      const pts = r.result?.polyline_m ?? [];
+      this.route = pts.length > 1 ? pts : null;
+      const ms = Math.max(2500, Math.min(7000, (r.result?.distance_m ?? 1000) * 2));
+      await animateRoute(pts, ms, (x, y, a) => {
+        this.car = { x, y, a };
+        this.cx = x; // Kamera folgt dem Fahrzeug
+        this.cy = y;
+        this.invalidate();
+      });
+      this.car = null;
+      this.route = null;
+      if (this.hooks.onDriven) this.hooks.onDriven(r as unknown as TravelGo);
+      else this.hooks.onTravelled(r as unknown as TravelGo);
+      this.close();
+    } catch (e) {
+      this.say(`Fahrt fehlgeschlagen: ${(e as Error).message}`);
     }
   }
 

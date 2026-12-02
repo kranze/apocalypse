@@ -23,6 +23,7 @@ from . import windows as WIN
 from . import items as IT
 from . import catalog as CAT
 from . import travel as TR
+from . import drive as DRIVE
 from .names import de, de_text
 from .world import LOCKS, SPEED_M_MIN, build
 
@@ -787,6 +788,9 @@ class Sim:
         for item, n in self.profile_pending.pop(cid, []):      # Beruf des Profils (#68)
             stacks.append(self._stack(item, n, 1.0, 0.0, c.fridge))
             self.ledger["source"][("profile", item)] += n
+        for st in DRIVE.pending_stacks(self, cid):             # Fahrzeugschluessel (#97)
+            stacks.append(st)
+            self.ledger["source"][("vehicle_key", st["item"])] += st["qty"]
         for s in stacks:
             self._decay_stack(s)
         return stacks
@@ -1420,6 +1424,7 @@ class Sim:
                 > DECLARE_MAX_KG + 1e-6:
             raise LedgerError("Festlegungen ueber dem Budget")
         BODIES.audit(self)
+        DRIVE.audit(self)                  # Treibstoffbilanz der Fahrzeuge (#97)
         PETS.audit(self)
         TR.audit(self)
         return True

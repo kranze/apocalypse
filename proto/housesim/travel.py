@@ -203,13 +203,17 @@ def _vmax_m_min(mode):
     return {"foot": FOOT_KMH, "bicycle": BIKE_KMH, "car": 110.0 * CAR_FACTOR}[mode] * 1000.0 / 60.0
 
 
-def route(net, a, b, mode, seed=None):
+def route(net, a, b, mode, seed=None, extra_blocked=None, cap_kmh=None, factor=None):
     """Schnellste Route a -> b (A*). ``seed`` None: Sperren ignorieren, sonst umgehen. Rueckgabe
-    dict(nodes, eids, length_m, minutes) oder None. ``minutes`` = unbeladen."""
+    dict(nodes, eids, length_m, minutes) oder None. ``minutes`` = unbeladen.
+    Fahrzeug-Fahrten (#97): ``extra_blocked`` (Menge Kanten-IDs, z. B. Unfallszenen) sperrt immer,
+    ``cap_kmh`` begrenzt das Strassentempo (Traktor), ``factor`` ersetzt ``CAR_FACTOR``."""
     adj = net.g.adjacency("car" if mode == "car" else "foot")
     if a == b:
         return {"nodes": [a], "eids": [], "length_m": 0.0, "minutes": 0.0}
     vmax = _vmax_m_min(mode)
+    if mode == "car" and (cap_kmh or factor):
+        vmax = min(110.0, cap_kmh or 110.0) * (factor or CAR_FACTOR) * 1000.0 / 60.0
     bx, by = net.xy[b]
     memo = {}
     best = {a: 0.0}
@@ -231,13 +235,19 @@ def route(net, a, b, mode, seed=None):
             continue
         for m, w, eid in adj.get(n, ()):
             e = net.by_eid[eid]
+            if extra_blocked and eid in extra_blocked:
+                continue
             if seed is not None:
                 bl = memo.get(eid)
                 if bl is None:
                     bl = memo[eid] = is_blocked(seed, e, mode)
                 if bl:
                     continue
-            ng = g + w / _speed_m_min(mode, e["hw"])
+            sp = _speed_m_min(mode, e["hw"])
+            if mode == "car" and (cap_kmh or factor):
+                kmh = min(CAR_KMH.get(e["hw"], CAR_KMH_DEFAULT), cap_kmh or 1e9)
+                sp = kmh * (factor or CAR_FACTOR) * 1000.0 / 60.0
+            ng = g + w / sp
             if ng < best.get(m, 1e18):
                 best[m] = ng
                 prev[m] = (n, eid)

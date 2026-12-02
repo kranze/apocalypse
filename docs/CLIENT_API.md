@@ -376,6 +376,64 @@ Rad/Fuß (Fuß-Sperren ⊂ Rad-Sperren ⊂ Auto-Sperren). Die Route weicht aus; 
 **Ankunft:** die Zielzellen werden angelegt (alle vom Gebäude berührten, `materialize_place`), der Weltgraph nachgezogen (`sync_cells`), die Figur
 steht an der Haustür des Zielgebäudes (bei Zelle/Koordinate/POI nahe dem Ziel auf freier Kachel).
 
+## Fahren (#97)
+Nur in der Hex-Welt (Server mit `--cells`). Fahrzeuge sind die freien Export-Objekte aus #93; **Fahren, Verbrauch, Festfahren und Ankunft entscheidet allein der
+Sim-Kern** (`proto/housesim/drive.py`, Gelände-Rechenkern `driveterrain.py`, HTTP `drive_api.py`; deterministisch aus Seed, kein LLM). Die Fahrzeug-ID ist
+`"<Zell-ID>:o<Objekt-ID>"` (zugleich die Behälter-ID in `/api/interact` und `/api/objects`, `kind: "container"`). Fahrzeuge in der Startzelle haben bis zur ersten Fahrt
+keinen Sim-Behälter (Bestand aus #92/#93); beim Wegfahren wird er angelegt.
+
+**Ablauf:** hinlaufen -> `enter` (Schlüssel/Schloss) -> startklar machen (Schlüssel, `hotwire`, `jump`, `refuel`) -> Ziel wählen (`plan`) -> `go` -> am Ziel steigt die
+Figur aus, das Fahrzeug bleibt „dein“ Fahrzeug (`vehicle`) und steht dort. Im Fahrzeug sitzend kann die Figur nicht laufen (`POST /api/move` -> 409); bei
+`state.drive.in_vehicle` blendet der Client das Figur-Sprite aus.
+
+### Zustand
+`state.drive = {in_vehicle: bool, vehicle: "<id>" | null}` (nur Hex-Welt). `/api/objects`: bei fahrbaren Fahrzeugen zusätzlich `vehicle: {drivable, locked, mine, stuck}` ->
+Client bietet im Kontextmenü „Einsteigen / Fahren“ an.
+
+`GET /api/drive` -> `{available, reason, in_vehicle, vehicle: {id, type, cell, x, y, w, h, angle, unit: "l"|"kwh", capacity, level (0..1), amount, locked, key_in, wired, stuck,
+flat (null = noch unbekannt), moved, start: {key, wired, flat, empty, locked, can_hotwire, p_hotwire, hotwire_tool, leads, can_jump, can_break_in, key_spot}, pumps: [..],
+cargo_kg, seats}, passengers, canister_l, moved: {id: {cell, x, y, w, h, angle}}, trips: [..]}`.
+
+### Aktionen (alle Zeit-Züge, Antwort `{ok, reason, narration, events, result, drive, state}`)
+- `POST /api/drive/enter {vehicle}`: einsteigen (Figur höchstens 10 m entfernt). Verschlossen ohne Schlüssel -> `ok: false`.
+- `POST /api/drive/breakin {vehicle}`: aufbrechen (Brecheisen/Hammer/Schraubenschlüssel; 3 min, laut; Chance nach Kraft des Werkzeugs, deterministisch je Versuch).
+- `POST /api/drive/hotwire {vehicle?}`: kurzschließen (Schraubenzieher/Zange/Schraubenschlüssel + Fähigkeit Mechanik/Elektrik; 10 min je Versuch; Elektroautos gar nicht).
+- `POST /api/drive/jump {vehicle}`: Starthilfe bei leerer Starterbatterie (`vehicle_jump_leads` + zweites Fahrzeug < 20 m mit gutem Akku oder Ersatzbatterie `car_starter_battery`; 8 min).
+  Die Starterbatterie ist je Fahrzeug einmal ausgewürfelt (Chance 25 % + 3 % je Tag seit Ausbruch).
+- `POST /api/drive/refuel {vehicle, source: "canister"|"pump"}`: tanken aus Kanistern im Gepäck (`fuel_canister`, 10 l, 4 min je Kanister) oder an einer Zapfsäule
+  (`fuel_pump` im Umkreis von 25 m, braucht Strom, Vorrat je Säule endlich 300–4000 l). E-Autos laden hier nicht.
+- `POST /api/drive/unstick {vehicle?}`: festgefahrenes Fahrzeug befreien (25 min, mit Schaufel 12 min; nach 3 Versuchen sicher).
+- `POST /api/drive/leave`: aussteigen.
+**Schlüssel:** das eigene Haushaltsauto (nächstes Auto am Starthaus) öffnet/startet mit dem Schlüsselbund. Sonst: `key_in` (Schlüssel steckt), Gegenstand `car_key`
+(entsteht nur beim ersten Öffnen eines Behälters in einem Haus < 80 m vom Fahrzeug, Ledger-Quelle `vehicle_key`) oder Kurzschließen.
+
+### Fahrt planen und ausführen
+Ziel wie bei Reisen: `{"place": ..}` | `{"cell": ..}` | `{"lat": .., "lon": ..}`. Modus `mode`: `road` (Straßengraph, umfährt Sperren und Unfallszenen mit >= 2 Wracks aus #93),
+`offroad` (Raster-A* querfeldein; Straßen zählen nur als fester Weg) oder `mixed` (Raster mit Straßentempo).
+- `POST /api/drive/plan {Ziel…, mode?}` (nur lesend, ohne `mode` alle drei; nur wenn die Figur im Fahrzeug sitzt) -> `{available, reason, ready, ready_reason, vehicle, start,
+  destination, modes: {road|offroad|mixed: {mode, label, available, reason, distance_m, minutes, polyline [[lat, lon], …], polyline_m [[x, y], …], fuel: {unit, need, have,
+  capacity, range_km, per_100km}, stuck_p, noise: "leise|mittel|laut", classes: {"Wiese": 0.6, …}, warnings, detour (nur road)}}, recommended}`.
+  `polyline_m` = globale Meter (x Ost, y Süd) wie die Übersichtskarte; Gelände ≤ 12 km Luftlinie.
+- `POST /api/drive/go {Ziel…, mode}` -> wie Reisen: `{ok, reason, narration, events, travel_events, arrived, stuck, died, minutes, result: {distance_m, energy_used, unit, fuel_left,
+  polyline, polyline_m (bis zum Ziel bzw. Festfahr-Punkt), vehicle, arrival: {cell, tile, node, destination, new_cells}}, state}`. `ok: false` bucht nichts. Bei `stuck: true`
+  (nur Gelände/Schnee) steht das Fahrzeug am Festfahr-Punkt (`arrival`), die Figur sitzt weiter drin, bis `unstick` gelingt. Der Client lädt danach die Welt neu (Fahrzeug an neuer Stelle).
+
+**Modell (Sim-Kern):** Profile je Typ (`driveterrain.PROFILES`: Tempofaktor 0..1 je Boden, 0 = gesperrt): Pkw/Transporter/Lkw/Motorrad nur Straße, Feldweg, Wiese und Acker
+(Wald, Wasser, Gebäude, Zäune/Grundstücke, Mauern sperren), Traktor zusätzlich Gebüsch und durch Zäune, Bagger/Radlader langsam, aber geländegängig (Bagger auch Mauern).
+Gelände aus Übersichts-DB (Landnutzung, Gewässer, Gebäude, Straßengraph; Wohngebiete = Grundstücke mit Zäunen) und, wo Zellen angelegt sind, aus dem Zell-Export (Mauern, Zäune,
+Hecken, Bäume, befestigter Boden). Naturmodell #96: Nässe und Schnee bremsen weichen Boden und erhöhen die Festfahr-Gefahr (stärker bei wenig Grip). Verbrauch = l bzw. kWh je 100 km
+(Pkw 7, Transporter 10,5, Lkw 28, Traktor 22, Motorrad 4,5, E-Auto 17 kWh …) × Bodenfaktor (Wiese 1,5, Acker 1,8, Gebüsch 2,2 …) × (1 + 0,3 × Ladung); Ladung = Inhalt des
+Fahrzeugbehälters + Traglast der Figur gegen die Ladefläche. Festfahren: Gefahr je km je Boden × (1 − Grip) × Wetter, gezogen deterministisch aus (Seed, Fahrzeug, Fahrtenzähler).
+Lärm geht als Signal an `Sim._make_noise` (Überlebende können ihn hören). Ereignisse unterwegs wie beim Reisen (`data/travel_events.json`, Modus „car“).
+**Bilanz:** Treibstoff/Akku stehen in einer eigenen Bilanz (`sim.drive["fuel"]`, Quellen `initial`/`canister`/`pump`, Senke `burn`); `Sim.audit()` prüft Tanks == Quellen − Senken.
+Mitfahrer: folgende Haustiere (`passengers`); Sitze je Typ in `drive.SPEC`.
+
+### Bewegte Fahrzeuge im Zell-Export
+Der Export wird nie verändert; `GET /api/cell/<id>` legt `sim.drive` darüber: ein weggefahrenes Fahrzeug fehlt in seiner Ursprungszelle und steht in der Zielzelle als Objekt mit
+`id` = 1 000 000 + Original-ID, `vid` = Fahrzeug-ID, `moved: true`, neuem `x/y/w/h/angle`; Fahrzeuge mit geändertem Zustand tragen `vid` und aktuelle `vehicle.fuel|battery`, `locked`,
+`key_in`, `stuck`. Der Behälter (Beute, Ladung) wandert mit (`/api/objects` zeigt die neue Position). Die Abweichungen stehen im Spielstand (#91); nach dem Laden setzt
+`drive.reapply` die Behälter an ihre Orte.
+
 ## Smartphone-Overlay (#75)
 Aufbereitung in `proto/housesim/phone.py`; der Client (`client/src/phone.ts`) zeigt nur an. **Jede Handlung ist eine
 Sim-Kern-Aktion** über `Game.interact` (ein Zug: Zeit, Akku, Chronik, Diagnose-Log; Erzählung nur als Vorlage, nie LLM –

@@ -20,6 +20,8 @@ export interface InteractHost {
   prefill(text: string): void;
   /** Modus-Anzeige in der Szene (Cursor/Tooltip). */
   useMode(label: string | null): void;
+  /** Fahrzeug-Panel zu einem angeklickten Fahrzeug oeffnen (#97), nach dem Hinlaufen. */
+  drive?(o: WorldObject): void;
 }
 
 export const fmtMin = (m: number): string => (m < 1 ? '< 1 min' : m < 60 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1).replace('.', ',')} h`);
@@ -187,6 +189,19 @@ export class Interact {
   private render(o: WorldObject, r: OptionsResp, x: number, y: number): void {
     const m = this.menu;
     m.replaceChildren(this.head(o, r.with_item?.name ?? null));
+    if (o.vehicle?.drivable && this.h.drive) {
+      const dv = el('button', 'opt');
+      const top = el('span', 'otop');
+      top.append(el('span', 'olabel', o.vehicle.mine ? 'Fahrzeug ansehen / Fahren' : 'Einsteigen / Fahren'));
+      dv.append(top);
+      if (o.vehicle.locked) dv.append(el('span', 'why', 'verschlossen'));
+      dv.addEventListener('click', () => {
+        this.closeMenu();
+        this.setUse(null);
+        this.h.walkTo(o, () => this.h.drive!(o));
+      });
+      m.append(dv);
+    }
     let group = '';
     for (const opt of r.options) {
       if (opt.group !== group && opt.group !== 'Aktion') m.append(el('div', 'ogrp', opt.group === 'Inhalt' ? 'Inhalt' : opt.group));

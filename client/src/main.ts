@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { realApi, type Api, type GameEvent, type State } from './api';
 import { Interact } from './interact';
+import { DrivePanel, driveApi, type DriveGo } from './drive';
 import { PhoneOverlay } from './phone';
 import { loadAssetIndex, type AssetIndex } from './assets';
 import { Creation } from './creation';
@@ -99,6 +100,8 @@ async function main(): Promise<void> {
     ui.setState(st);
     scene.setEntities(st.corpses, st.pets);
     scene.setNature(st);
+    scene.setDriving(!!st.drive?.in_vehicle); // Figur im Fahrzeug: Sprite aus (#97)
+    drivePanel.setState(st);
     interact.setInventory(st.inventory);
     void loadObjects();
     void loadPhone();
@@ -185,6 +188,22 @@ async function main(): Promise<void> {
       },
       prefill: (text) => ui.prefill(text),
       useMode: (label) => scene.setUseMode(label),
+      drive: (o) => void drivePanel.open(o.ref.id),
+    },
+    ui.root,
+  );
+  // Fahren (#97): Fahrzeug-Panel (einsteigen, tanken, ...) und Ziel waehlen ueber die Uebersichtskarte
+  const drivePanel = new DrivePanel(
+    {
+      onResult: (r: DriveGo) => {
+        if (r.narration) {
+          if (r.ok) ui.narrate(r.narration);
+          else ui.system(r.narration);
+        }
+        show(r.events ?? []);
+        if (r.state) refresh(r.state);
+      },
+      openMap: () => void ovmap.show(),
     },
     ui.root,
   );
@@ -256,6 +275,24 @@ async function main(): Promise<void> {
     onTravelled: (r: TravelGo) => {
       if (r.narration) ui.narrate(r.narration);
       if (r.state) refresh(r.state as State);
+    },
+    drive: {
+      active: () => drivePanel.active,
+      plan: (t, m) => driveApi.plan(t, m),
+      go: (t, m) => driveApi.go(t, m),
+    },
+    // Nach einer Fahrt: Welt neu laden, damit das bewegte Fahrzeug an der neuen Stelle steht (Spielstand bleibt)
+    onDriven: (r: TravelGo) => {
+      if (r.narration) ui.narrate(r.narration);
+      if (r.state) refresh(r.state as State);
+      window.setTimeout(() => {
+        try {
+          sessionStorage.setItem(RESUME_KEY, '1');
+        } catch {
+          /* kein Speicher */
+        }
+        location.reload();
+      }, 900);
     },
   });
   if (import.meta.env.DEV) (window as unknown as { __ov: OverviewMap }).__ov = ovmap; // Debug-Hook (Leistungsmessung)
