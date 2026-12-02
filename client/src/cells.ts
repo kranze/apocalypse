@@ -31,13 +31,39 @@ async function getJson<T>(url: string): Promise<T | null> {
 }
 
 /**
+ * GET /api/world mit Wiederholung: Startet der Server gerade (Spielstand/Zellen laden), antwortet er mit
+ * 5xx bzw. der Proxy mit einem Fehler. Dann nicht still auf den alten Einzel-Ausschnitt zurueckfallen
+ * (Server-Koordinaten passen nicht dazu), sondern bis zu 90 s warten. null = Server ohne Weltinfo (404)
+ * oder dauerhaft nicht erreichbar.
+ */
+async function worldInfo(): Promise<WorldInfo | null> {
+  const hud = document.getElementById('hud');
+  for (let i = 0; i < 90; i++) {
+    try {
+      const r = await fetch('/api/world');
+      if (r.ok) {
+        const t = await r.text();
+        if (!t.trimStart().startsWith('<')) return JSON.parse(t) as WorldInfo;
+        return null; // kein API-Server hinter dem Pfad (statische Auslieferung)
+      }
+      if (r.status === 404) return null;
+    } catch {
+      /* Netzfehler: wie 5xx weiter warten */
+    }
+    if (hud) hud.textContent = `Server startet noch … (${i + 1} s)`;
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+  return null;
+}
+
+/**
  * Welt-JSON der Startansicht. Zellmodus (Server mit --cells, GET /api/world -> mode "cells"): Detail der
  * Zelle der laufenden Sitzung (state.player.cell), sonst der Startzelle; Zellen ohne Startgebaeude
  * haben kein player_start - der Server liefert dann die Rastermitte. Sonst data/start_area.json
  * (Einzel-Ausschnitt). null = keine Weltdaten.
  */
 export async function loadWorldJson(base: string, offline = false): Promise<{ json: unknown; cell: string | null } | null> {
-  const wi = offline ? null : await getJson<WorldInfo>('/api/world'); // Mock-Modus: kein Server, immer der Einzel-Ausschnitt
+  const wi = offline ? null : await worldInfo(); // Mock-Modus: kein Server, immer der Einzel-Ausschnitt
   if (wi && wi.mode === 'cells' && wi.start_cell) {
     let id = wi.start_cell;
     const st = await getJson<{ player?: { cell?: string | null } }>('/api/state');

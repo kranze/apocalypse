@@ -590,6 +590,18 @@ export class WorldScene extends Phaser.Scene {
     return best;
   }
 
+  /** Debug (nur Dev, automatisierte Klicktests): Bildschirmmitte eines klickbaren Objekts. */
+  screenOf(id: string): { x: number; y: number; level: number } | null {
+    const o = this.objects.find((q) => q.ref.id === id);
+    const b = o ? this.box(o) : null;
+    if (!o || !b) return null;
+    const pts = this.corners(b, 0);
+    const wx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+    const wy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+    const cam = this.cameras.main, z = cam.zoom;
+    return { x: (wx - cam.scrollX - cam.width / 2) * z + cam.width / 2, y: (wy - cam.scrollY - cam.height / 2) * z + cam.height / 2, level: o.level ?? 0 };
+  }
+
   /** Eckpunkte (Weltpixel) einer Trefferflaeche inkl. Rand, auch gedreht (Frame bzw. Entitaet). */
   private corners(b: Box, pad: number): Phaser.Math.Vector2[] {
     const x0 = b.x - pad, y0 = b.y - pad, x1 = b.x + b.w + pad, y1 = b.y + b.h + pad;

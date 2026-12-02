@@ -58,6 +58,7 @@ async function main(): Promise<void> {
     });
   });
   const scene = await sceneReady;
+  if (import.meta.env.DEV) Object.assign(window, { __wl: { scene, api } }); // Debug-Zugang fuer Klicktests
 
   // Ohne Server: reiner Kartenbetrachter
   let online = true;
