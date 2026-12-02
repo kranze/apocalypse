@@ -9,6 +9,9 @@ export interface Building {
   template: string;
   rect: [number, number, number, number]; // x, y, w, h in Kacheln
   start?: boolean;
+  /** Etagen (OSM building:levels) und Hoehe in m (OSM height, nur wenn getaggt) - fuer Schatten (#96). */
+  levels?: number | null;
+  height_m?: number;
   front_door: [number, number, number, number];
   rooms: number[];
   /** Frame-ID (gedrehtes Grundstueck, #76): rect/front_door/Tueren liegen dann in lokalen Kacheln; fehlt = Welt. */

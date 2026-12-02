@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Corpse, Pet, Tile, WorldObject } from './api';
+import type { Corpse, Pet, State, Tile, WorldObject } from './api';
 import type { AssetIndex } from './assets';
 import { Entities } from './entities';
 import { FrameView } from './frameview';
@@ -8,6 +8,7 @@ import { LevelView, levelName } from './levels';
 import { CellLayer } from './celllayer';
 import { applyBlocks, navFromWalk, nearestClear, stepMove, type NavMap } from './nav';
 import { blockingRects, drawOpening } from './openings';
+import { NatureView } from './nature';
 import { Props } from './props';
 import { WORLD_PPM } from './terrain';
 import type { World } from './world';
@@ -68,6 +69,7 @@ export class WorldScene extends Phaser.Scene {
   /** Rueckruf: eine Zelle wurde aktiv (Nachbarn nachladen, Objekte neu holen). */
   onCellChange: ((id: string) => void) | null = null;
   private props!: Props;
+  private nature: NatureView | null = null; // Tageslicht, Wetter, Schatten (#96)
   private visibleM = 30; // aktuelle Sichtbreite in Metern
   private targetM = 30;
   private anchor = { x: 0, y: 0 }; // Bildschirmpunkt, der beim Zoomen fix bleibt
@@ -136,6 +138,7 @@ export class WorldScene extends Phaser.Scene {
     if (import.meta.env.DEV) (window as unknown as { __scene: WorldScene }).__scene = this; // Debug-Hook
     this.cellId = this.world.json.cell?.id ?? null;
     this.multi = this.cellId !== null;
+    this.nature = new NatureView(this);
     this.syncCell = this.cellId;
     this.layer = new CellLayer(this, this.world, this.assets, this.cellId, this.multi, false);
     this.layers.set(this.cellId ?? '', this.layer);
@@ -292,6 +295,11 @@ export class WorldScene extends Phaser.Scene {
 
   hasCell(id: string): boolean {
     return this.layers.has(id);
+  }
+
+  /** Sonne/Wetter/Licht/Boden vom Server (#96). */
+  setNature(st: Pick<State, 'sun' | 'weather' | 'light' | 'ground'>): void {
+    this.nature?.set(st);
   }
 
   cellIds(): string[] {
@@ -1002,6 +1010,7 @@ export class WorldScene extends Phaser.Scene {
     for (const v of this.views) v.focus(v.fr.id === this.fFrame);
     const viewRect = { x: cam.scrollX + cam.width / 2 - vw / 2, y: cam.scrollY + cam.height / 2 - vh / 2, w: vw, h: vh };
     for (const L of this.layers.values()) L.update(viewRect, z, L === this.layer);
+    this.nature?.update(dt, cam, this.layers.values(), this.visibleM, this.overview);
 
     // Zeiger -> Kachel
     const p = this.input.activePointer;

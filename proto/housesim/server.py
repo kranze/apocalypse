@@ -27,6 +27,7 @@ from . import bodies as BODIES
 from . import interact as IA
 from . import climate as CLIM
 from . import dead as DEAD
+from . import nature as NAT
 from . import items as IT
 from . import phone as PHONE
 from . import travel as TR
@@ -395,6 +396,7 @@ class Session:
             "inventory": self._inventory(),
             "log_tail": [ln for _d, ln in g.chron.lines][-RECENT_LOG:],
             "ended": g.ended,
+            **NAT.state_fields(sim, indoor, bool(sim.power_ok())),
             **({"world": self.world_info()} if sim.world.cells is not None else {}),
         }
 
@@ -876,6 +878,11 @@ def main(argv=None):
     ap.add_argument("--no-save", action="store_true",
                     help="Partie nicht automatisch speichern/laden (#91); sonst Tabelle game im "
                          "--cells-Spielstand bzw. Datei unter local/saves/")
+    ap.add_argument("--start-date", metavar="MM-DD", default=None,
+                    help="Spielstart-Datum (Standard 15.05.; #96); beeinflusst Sonne, Jahreszeit, Wetter")
+    ap.add_argument("--lat", type=float, default=None,
+                    help="Breite des Welt-Ursprungs (Standard: aus --overview, sonst 48.0; #96)")
+    ap.add_argument("--lon", type=float, default=None, help="Laenge des Welt-Ursprungs (wie --lat)")
     ap.add_argument("--legacy-only", action="store_true",
                     help="Behaelter nur mit den festen Loot-Tabellen (ohne Objekt-DB, #74)")
     a = ap.parse_args(argv)
@@ -885,6 +892,7 @@ def main(argv=None):
     if a.world_file:
         from .sim import set_world_file
         set_world_file(a.world_file)
+    NAT.configure(lat=a.lat, lon=a.lon, start_date=a.start_date)
     if a.cells:
         if not a.overview:
             ap.error("--cells braucht --overview")
@@ -892,6 +900,8 @@ def main(argv=None):
         from proto.worldgen.hexworld import cells as HC
         from proto.worldgen.hexworld.store import OverviewDB
         db = OverviewDB(a.overview)
+        o_lat, o_lon = db.meta()["origin"]            # Welt-Ursprung = Standort fuer Sonne/Klima (#96)
+        NAT.configure(lat=a.lat if a.lat is not None else o_lat, lon=a.lon if a.lon is not None else o_lon)
         srcs = []
         if a.extracts:
             from proto.worldgen.hexworld import extract as HX
