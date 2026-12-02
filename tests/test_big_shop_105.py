@@ -133,3 +133,23 @@ def test_gen_source_still_byte_identical():
     from tests.test_worldgen_rotation import BASELINE
     for seed, sha in BASELINE.items():
         assert hashlib.sha256(dumps(generate(seed)).encode()).hexdigest() == sha
+
+
+def test_nearest_supermarket_is_walkable_and_lootable(env):
+    """Der naechste Supermarkt (Rolle ``super``) ist ein echtes Gebaeude: Eingangsraum = Knoten
+    ``super``, Behaelter im Verkaufsraum, Regal pluenderbar."""
+    w = env["world"]
+    assert not w.coarse_bld and "super" in w.nodes and w.nodes["super"].kind == "room"
+    bd = next(b for b in w.bld.values() if b["zone"] == "super")
+    s = simmod.Sim(SEED, w)
+    s.inv.clear()
+    s.pos = bd["entrance"]
+    if s.locks.get(bd["lock"]) == "locked":
+        s.locks[bd["lock"]] = "broken"
+    assert s.move("super").ok and s.pos == "super"
+    shelf = next(cid for cid in w.nodes["super"].containers
+                 if w.containers[cid].tag == "supermarket_shelf")
+    assert s.open(shelf).ok and s.contents[shelf]
+    st = s.contents[shelf][0]
+    assert s.take(st["item"], 1, shelf).ok
+    s.audit()

@@ -232,7 +232,7 @@ def answer(sim, chron, question, notes_info=None):
             return [_dist_line(sim, target)]
         places = [n for n in sim.world.nodes if n not in sim.world.home_rooms
                   and n != sim.pos and sim.world.nodes[n].kind == "coarse"
-                  and sim.world.nodes[n].public or n in ("n1", "n2")]
+                  and sim.world.nodes[n].public or n in ("n1", "n2", "super", "pharm")]
         return ["Bekannte Orte: " + "; ".join(_dist_line(sim, n).rstrip(".") for n in places)
                 + "."] if places else _where(sim)
     if topic == "can_do":

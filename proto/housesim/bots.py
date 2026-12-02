@@ -133,7 +133,7 @@ def take_useful(sim, water_target=12.0, kcal_target=12000.0):
     sim._sweep()
     include_cook = sim.count("camping_stove") > 0
     water_target = min(water_target, 0.5 * sim.capacity())   # Rest der Traglast fuer Nahrung
-    away = sim.world.nodes[sim.pos].kind in ("coarse",)
+    away = sim.world.nodes[sim.pos].kind in ("coarse",) or sim.pos in ("super", "pharm", "n1", "n2")
     water = sum(s["qty"] * IT.info(s["item"]).get("water", 0.0) for s in sim.inv)
     kcal = sum(s["qty"] * IT.info(s["item"]).get("kcal", 0.0) for s in sim.inv
                if include_cook or not IT.info(s["item"]).get("cook"))

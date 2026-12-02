@@ -185,7 +185,8 @@ def test_home_tiles_not_stolen_by_foreign_room_with_same_frame(env):
     hf, hc_ = w.home_frame, w.home_cell
     if hf is None:
         pytest.skip("Starthaus ohne Frame")
-    other = next(c for c in env["cw"].materialized() if c != hc_)
+    other = next((c for c in env["cw"].materialized() if c != hc_ and not w.cell_rooms.get(c)),
+                 None) or next(c for c in env["cw"].materialized() if c != hc_)
     x, y = w.nodes["outside"].pos
     fake = hw.Node("fake:r1", "Fremdraum", "room", pos=(x, y))
     fake.rects, fake.frame, fake.cell, fake.level = [(x - 3, y - 3, 6, 6)], hf, other, 0
