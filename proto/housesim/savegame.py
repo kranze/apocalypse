@@ -146,6 +146,9 @@ def _prune_orphans(sim):
     for nid in [n for n in sim.floors if n not in world.nodes and n != sim.pos]:
         for s in sim.floors.pop(nid):
             sim.ledger["sink"][("world_regen", s["item"])] += s["qty"]
+    from .world import LOCKS            # Schloesser verschwundener Gebaeude (Zellen neu erzeugt)
+    for lid in [k for k in dict.keys(sim.locks) if k not in LOCKS]:
+        dict.pop(sim.locks, lid)
 
 
 def apply(sess, payload):

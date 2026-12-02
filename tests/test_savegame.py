@@ -252,12 +252,14 @@ def test_load_prunes_orphaned_contents_and_floors(tmp_path):
     sim.contents["gone_container"] = [sim._stack("canned_food", 3)]
     sim.floors["gone_node"] = [sim._stack("canned_food", 2)]
     sim.ledger["source"][("test", "canned_food")] += 5
+    dict.__setitem__(sim.locks, "gonecell:bld0", "locked")      # Schloss eines verschwundenen Gebaeudes
     SG.save(sess_of(c1), store)
 
     c2 = TestClient(SRV.create_app(SEED, "stub", "template", tmp_path / "log2", store))
     sim2 = sess_of(c2).sim
     assert "gone_container" not in sim2.contents and "gone_node" not in sim2.floors
     assert sim2.ledger["sink"][("world_regen", "canned_food")] == 5
+    assert "gonecell:bld0" not in dict.keys(sim2.locks)
     sim2.audit()
     assert c2.post("/api/act", json={"text": "Ich trinke Wasser"}).status_code == 200
     sim2.audit()

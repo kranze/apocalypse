@@ -111,7 +111,8 @@ def state_excerpt(sim: Sim, max_options=40, registry=None):
                       "minutes": round(e["minutes"], 1),
                       "lock": e["lock"] if (e["lock"] and sim.locks.get(e["lock"]) == "locked")
                       else None})
-    locks = {lid: {"name": de_text(LOCKS[lid]["name"]), "state": st, "here": sim._at_lock(lid)}
+    locks = {lid: {"name": de_text(LOCKS[lid]["name"]) if lid in LOCKS else str(lid), "state": st,
+                  "here": sim._at_lock(lid)}
              for lid, st in sorted(sim.locks.items())
              if lid not in w.foreign_locks or sim._at_lock(lid)}
     places = []
