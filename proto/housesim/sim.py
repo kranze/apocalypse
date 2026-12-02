@@ -25,6 +25,7 @@ from . import items as IT
 from . import catalog as CAT
 from . import travel as TR
 from . import drive as DRIVE
+from . import contacts as CON
 from .names import de, de_text
 from .world import LOCKS, SPEED_M_MIN, build
 
@@ -620,6 +621,9 @@ class Sim:
         if self.hunger > 0.3 and self.thirst > 0.3:
             self.hp = min(1.0, self.hp + HP_REGEN_PER_DAY * f * (
                 self.profile.body["erholung"] if self.profile else 1.0))
+        # 4. Agenten/Kontakte (#98): Verabredungen nach Welt und Biologie fortschreiben
+        if "contacts" in self.__dict__:
+            CON.update(self)
         # Sterbe-Check
         if self.hp <= 0:
             self._die("injury")
@@ -1193,6 +1197,50 @@ class Sim:
                "text": text}
         self.my_answers.append(ans)
         return self._ok("reply", args, 3.0, text=text, answer=ans, name=s["name"])
+
+    # ------------------------------------------------------------------ Kontakte (#98)
+    def contact_talk(self, sid, channel, mode="talk", offer="none", direction="open", message=None):
+        """Gespraechszug mit einem Kontakt (Verhandlung, wer zu wem zieht). Der Sim-Kern bucht Zeit
+        (Handy/Funk), bewertet in ``contacts.talk`` und entscheidet allein; Texte der Gegenseite
+        sind nur Vorschlaege (``contacts.PROPOSER``) und haben keine Wirkung auf das Ergebnis."""
+        from . import contacts as CON
+        args = (sid, channel, mode)
+        if not self.alive:
+            return self._fail("contact", args, "tot")
+        if mode == "scan":
+            if channel not in ("cb", "ham"):
+                return self._fail("contact", args, "Abhören geht nur per Funk")
+            ok, why = CON.radio_status(self)[channel]["available"], CON.radio_status(self)[channel]["why"]
+            if not ok:
+                return self._fail("contact", args, why)
+            self._advance(CON.RADIO_MIN, "wait")
+            r = CON.scan(self, channel)
+            return self._ok("contact", args, CON.RADIO_MIN, scan=True, found=r["found"], channel=channel)
+        if mode == "cancel":
+            why = CON.precheck(self, sid, mode)
+            if why:
+                return self._fail("contact", args, why)
+            res = CON.talk(self, sid, channel, mode)
+            if not res["ok"]:
+                return self._fail("contact", args, res["reason"])
+            return self._ok("contact", args, 0.0, name=CON.name(self, sid), **{"result": res})
+        why = CON.precheck(self, sid, mode)
+        if why:
+            return self._fail("contact", args, why)
+        ok, why = CON.channel_ok(self, sid, channel)
+        if not ok:
+            return self._fail("contact", args, why)
+        minutes = {"messenger": CON.MESSAGE_MIN, "call": CON.CALL_MIN}.get(channel, CON.RADIO_MIN)
+        if channel in ("messenger", "call"):
+            r = self.phone_use(minutes)
+            if not r.ok:
+                return r
+        else:
+            self._advance(minutes, "wait")
+        res = CON.talk(self, sid, channel, mode, offer, direction, message)
+        if not res["ok"]:
+            return self._fail("contact", args, res["reason"])
+        return self._ok("contact", args, minutes, name=CON.name(self, sid), result=res, channel=channel)
 
     # ------------------------------------------------------------------ Entdeckungen (#64)
     def discover(self, nodes):

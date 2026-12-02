@@ -1,0 +1,55 @@
+{
+  "id": "contact_manage",
+  "name": "Kontakt verwalten",
+  "beschreibung": "Funk abhören (scan), einen Gegenvorschlag annehmen (accept_counter) oder eine Verabredung absagen (cancel). Ziel s1..s9, kanal messenger|call|cb|ham.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "ziel": {
+      "typ": "enum",
+      "werte": [
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7",
+        "s8",
+        "s9"
+      ],
+      "default": "s1"
+    },
+    "kanal": {
+      "typ": "enum",
+      "werte": [
+        "messenger",
+        "call",
+        "cb",
+        "ham"
+      ],
+      "default": "messenger"
+    },
+    "modus": {
+      "typ": "enum",
+      "werte": [
+        "scan",
+        "accept_counter",
+        "cancel"
+      ],
+      "default": "scan"
+    }
+  },
+  "bedingungen": [],
+  "wirkungen": [
+    {
+      "effect": "contact",
+      "params": {
+        "to": "$ziel",
+        "channel": "$kanal",
+        "mode": "$modus"
+      }
+    }
+  ],
+  "erzaehlung": "Du meldest dich bei einem Kontakt."
+}

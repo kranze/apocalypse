@@ -1,0 +1,76 @@
+{
+  "id": "contact_talk",
+  "name": "Mit einem Kontakt verhandeln",
+  "beschreibung": "Einem bekannten Überlebenden schreiben, anrufen oder funken und verhandeln, wer zu wem zieht (ziel s1..s9, kanal messenger|call|cb|ham). Die Gegenseite entscheidet der Sim-Kern.",
+  "version": 1,
+  "herkunft": "canon",
+  "params": {
+    "ziel": {
+      "typ": "enum",
+      "werte": [
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7",
+        "s8",
+        "s9"
+      ],
+      "default": "s1"
+    },
+    "kanal": {
+      "typ": "enum",
+      "werte": [
+        "messenger",
+        "call",
+        "cb",
+        "ham"
+      ],
+      "default": "messenger"
+    },
+    "angebot": {
+      "typ": "enum",
+      "werte": [
+        "none",
+        "location",
+        "supplies",
+        "safety",
+        "rural",
+        "town",
+        "skills",
+        "help"
+      ],
+      "default": "none"
+    },
+    "richtung": {
+      "typ": "enum",
+      "werte": [
+        "open",
+        "i_come",
+        "you_come"
+      ],
+      "default": "open"
+    },
+    "nachricht": {
+      "typ": "message",
+      "optional": true
+    }
+  },
+  "bedingungen": [],
+  "wirkungen": [
+    {
+      "effect": "contact",
+      "params": {
+        "to": "$ziel",
+        "channel": "$kanal",
+        "mode": "talk",
+        "offer": "$angebot",
+        "direction": "$richtung",
+        "message": "$nachricht"
+      }
+    }
+  ],
+  "erzaehlung": "Du nimmst Kontakt auf."
+}

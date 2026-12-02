@@ -93,7 +93,9 @@ async function main(): Promise<void> {
     scene.teleportCell(id, st.player.tile, st.player.frame ?? null, st.player.level ?? 0);
     void loadObjects();
   };
+  let onMeetings: ((m: NonNullable<State['meetings']>) => void) | null = null; // Treffpunkte (#98) -> Uebersichtskarte
   const refresh = (st: State, server = true) => {
+    onMeetings?.(st.meetings ?? []);
     // Zellwechsel durch den Server (nicht durch die eigene Positionsmeldung): Zelle nachladen, Figur dorthin
     if (loader && server && st.player.cell && st.player.cell !== scene.cellId && !scene.syncPending) void followCell(st);
     if (loader) void loader.update(st.world?.cells);
@@ -296,6 +298,7 @@ async function main(): Promise<void> {
       }, 900);
     },
   });
+  onMeetings = (m) => ovmap.setMeetings(m);
   if (import.meta.env.DEV) (window as unknown as { __ov: OverviewMap }).__ov = ovmap; // Debug-Hook (Leistungsmessung)
   window.addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() !== 'k' || e.ctrlKey || e.metaKey || e.altKey || ovmap.isOpen) return;

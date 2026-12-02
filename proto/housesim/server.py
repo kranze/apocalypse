@@ -32,6 +32,7 @@ from . import drive_api as DRVAPI
 from . import nature as NAT
 from . import items as IT
 from . import phone as PHONE
+from . import contacts as CON
 from . import travel as TR
 from . import pets as PETS
 from . import pv as PV
@@ -366,6 +367,7 @@ class Session:
     def state(self):
         sim, g = self.sim, self.game
         self.world_tick()
+        CON.update(sim)                       # Verabredungen: Ankunft per Reise/Fahrt (#98)
         prof = sim.profile
         m = int(sim.t + _start_min())
         day = int(m // 1440)
@@ -401,6 +403,7 @@ class Session:
             "ended": g.ended,
             **NAT.state_fields(sim, indoor, bool(sim.power_ok())),
             "pv": PV.state_view(sim),
+            "meetings": CON.markers(sim),
             **({"world": self.world_info()} if sim.world.cells is not None else {}),
             **({"drive": DRVAPI.state_field(self)} if sim.world.cells is not None else {}),
         }

@@ -18,10 +18,12 @@ from app.sim import constants as C
 from app.sim import decay_world
 
 from . import actions as ACT
+from . import contacts as CON
 from . import sources as SRC
 from . import survivors as SURV
 
-APPS = (("messages", "Nachrichten"), ("calls", "Telefon"), ("social", "Social"), ("news", "News"),
+APPS = (("messages", "Nachrichten"), ("calls", "Telefon"), ("social", "Social"), ("contacts", "Kontakte"),
+        ("news", "News"),
         ("flashlight", "Taschenlampe"), ("settings", "Einstellungen"))
 EMERGENCY_NUMBERS = ("112", "110", "911")
 MAX_TEXT = SURV.MAX_MSG
@@ -123,7 +125,8 @@ def view(s):
     ok, cwhy = can_charge(sim)
     unread = _unread(sim, net) if code is None else {"messages": 0, "social": 0}
     out.update(network=net, unread=unread, can_charge=ok, can_charge_reason=cwhy)
-    badges = {"messages": unread["messages"], "social": unread["social"]}
+    badges = {"messages": unread["messages"], "social": unread["social"],
+              "contacts": 1 if CON.window(sim)["phase"] == "closing" else 0}
     for a in out["apps"]:
         a["badge"] = badges.get(a["id"], 0)
     return out
@@ -238,6 +241,10 @@ def _content_social(s):
             "max_text": MAX_TEXT, "last_view": sim.social_last_t}
 
 
+def _content_contacts(s):
+    return CON.view(s.sim)
+
+
 def _content_news(s):
     sim = s.sim
     frags = {f["id"]: f for f in SRC._news_feed()}
@@ -269,9 +276,10 @@ def content(s, app):
     """Inhalt einer App: nur bereits Gesehenes. Ohne benutzbares Handy ``None``."""
     if app not in dict(APPS):
         raise PhoneError(f"unbekannte App {app!r}")
-    if _reason(s.sim)[0] is not None:
+    if _reason(s.sim)[0] is not None and not (app == "contacts" and s.sim.alive):
         return None
     fn = {"messages": _content_messages, "calls": _content_calls, "social": _content_social,
+          "contacts": _content_contacts,
           "news": _content_news, "settings": _content_settings,
           "flashlight": lambda s_: {"on": bool(getattr(s_, "phone_flashlight", False)),
                                     "note": "Nur Anzeige: Der Sim-Kern kennt noch kein Licht."}}[app]
@@ -369,6 +377,28 @@ def _plan(s, key, params):
         if str(params.get("text") or "").strip() or answer == "nachricht":
             args["nachricht"] = _message(params, _text(params), ["regional"])
         return "Antworten", [_step(s, "reply_social", args)], True
+    if key in ("contacts.talk", "contacts.scan", "contacts.accept_counter", "contacts.cancel"):
+        mode = key.split(".")[1]
+        channel = params.get("channel") or "messenger"
+        if channel not in CON.CHANNELS:
+            raise PhoneError(f"Unbekannter Kanal {channel!r}")
+        args = {"kanal": channel}
+        if mode != "scan":
+            sid = params.get("sid")
+            if not sid:
+                raise PhoneError("Kontakt fehlt (sid).")
+            args["ziel"] = sid
+        if mode != "talk":
+            label = {"scan": "Funk abhören", "cancel": "Verabredung absagen"}.get(mode, "Zusagen")
+            return label, [_step(s, "contact_manage", dict(args, modus=mode))], False
+        offer = params.get("offer") or "none"
+        direction = params.get("direction") or "open"
+        if offer not in CON.OFFERS or direction not in CON.DIRECTIONS:
+            raise PhoneError("Ungültiges Angebot oder ungültige Richtung.")
+        args.update(angebot=offer, richtung=direction)
+        if str(params.get("text") or "").strip():
+            args["nachricht"] = _message(params, _text(params), ["regional"])
+        return "Kontakt aufnehmen", [_step(s, "contact_talk", args)], False
     if key == "settings.charge":
         try:
             minutes = int(params.get("minutes", 60))
@@ -411,6 +441,9 @@ def act(s, app, action, params):
     # Fail-fast mit lesbarem Grund (nichts gebucht); der Sim-Kern prueft dieselben Bedingungen
     # bei der Ausfuehrung noch einmal selbst.
     code, why = _reason(sim)
+    if key.startswith("contacts."):              # Funk braucht kein Handy; Kanalpruefung im Sim-Kern
+        code, why = (None, None) if (params.get("channel") in ("cb", "ham") or key.endswith("cancel"))             else (code, why)
+        CON.set_proposer(CON.llm_proposer(getattr(s.game, "planner", None)))
     if key == "settings.charge":                 # Laden geht auch mit leerem Akku
         code, why = (code, why) if code in ("dead", "no_phone") else (None, None)
         if code is None:

@@ -72,3 +72,12 @@
 .ph-torch.on { background: #fff6d6; color: #5a4424; border-color: #ffe9a0; box-shadow: 0 0 60px 20px rgba(255,240,180,.5); }
 .phone.light .ph-screen { background: radial-gradient(circle at 50% 35%, rgba(255,240,180,.18), transparent 70%); }
 @media (max-width: 760px) { .phone { right: 8px; bottom: calc(42vh + 8px); height: min(520px, calc(58vh - var(--bar-h, 44px) - 20px)); } }
+
+/* Kontakte (#98) */
+.ph-window { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 8px; background: #22201d; }
+.ph-window.closing { border-color: var(--bad); } .ph-window.closed { opacity: .75; }
+.ph-urg { height: 5px; background: #3a362f; border-radius: 3px; margin: 6px 0; overflow: hidden; }
+.ph-urg i { display: block; height: 100%; background: var(--accent); } .ph-window.closing .ph-urg i { background: var(--bad); }
+.ph-item { display: block; width: 100%; text-align: left; background: #22201d; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font: inherit; padding: 7px 10px; margin-bottom: 6px; cursor: pointer; }
+.ph-dim { color: var(--dim); font-size: 12px; }
+.ph-msg.me { background: #3a2f1c; border-radius: 14px 14px 4px 14px; margin: 0 0 8px 24px; }
