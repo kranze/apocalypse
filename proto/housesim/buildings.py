@@ -25,7 +25,7 @@ from .world import Container, Node
 
 NEAR_TILES = 120            # Sichtweite fuer Klickziele fremder Gebaeude (Kacheln, 0,25 m = 30 m)
 KNN = 3                     # Verbindungen eines Eingangs zu den naechsten Aussenknoten der Zelle
-P_LOCKED = {"house": 0.8}   # Wahrscheinlichkeit einer verschlossenen Haustuer (sonst 0,7)
+P_LOCKED = {"house": 0.8, "supermarket": 0.8}   # Wahrscheinlichkeit einer verschlossenen Haustuer (sonst 0,7)
 SHOPS = ("supermarket", "pharmacy")      # Katalog-Orte mit eigenem Slot (``catalog.SLOTS``)
 
 LOCK_TYPES = {
@@ -145,6 +145,8 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
                 doors.append(k)
             elif kind == "front" and (na or nb) and "front" not in front:
                 front["front"] = (na or nb, [x, y, dw, dh], lvl)
+            elif kind == "gate" and (na or nb) and "gate" not in front and lvl == 0:
+                front["gate"] = (na or nb, [x, y, dw, dh], lvl)       # Ladetor (#105)
 
     front = {}
     door_edges(b["doors"], [r for r in all_rooms if r["level"] == 0], 0)
@@ -172,6 +174,24 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
     doors.append(k)
     if rng.random() < P_LOCKED.get(b["type"], 0.7):
         w.locks_init[lid] = "locked"
+    gate = front.get("gate")
+    gate_lid = None
+    if gate and gate[0] != entry and b["type"] not in ("house", "garage"):
+        # Ladetor/Anlieferung (#105): zweiter Zugang von aussen, immer verschlossen (Rolltor)
+        gate_lid = f"{lid}g"
+        gk = dict(W.LOCKS["pharm_door"])
+        gk["name"] = f"Ladetor {label}"
+        W.LOCKS[gate_lid] = gk
+        w.guard[gate_lid] = gate[0]
+        w.guard_all[gate_lid] = set(nodes)
+        w.foreign_locks.add(gate_lid)
+        w.locks_init[gate_lid] = "locked"
+        gm = (W._dist_m(w.nodes[gate[0]].pos, (gate[1][0], gate[1][1])) + 2.0) / W.SPEED_M_MIN
+        w.add_edge(ent, gate[0], max(0.1, gm) + W.DOOR_MIN, lock=gate_lid)
+        kg = tuple(sorted((ent, gate[0])))
+        w.bdoors[kg] = dict(rect=gate[1], node=gate[0], level=gate[2], bld=key)
+        w.add_passage(gate[0], tuple(gate[1]))
+        doors.append(kg)
     from . import windows as WIN                     # Fenster der Ebene 0 (#95)
     rms0 = [r for r in all_rooms if r["level"] == 0]
     WIN.register(w, c, bid, ex, b, lambda x, y: nid_of.get(W._room_at(rms0, x, y)), ent, key)
@@ -228,7 +248,7 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
                       rooms={nid_of[r["id"]]: (r.get("type", ""), r["level"]) for r in all_rooms
                              if r["id"] in nid_of},
                       area_m2=area, flats=len(flats) or 1,
-                      entry=entry, lock=lid, nodes=nodes, containers=conts, doors=sorted(doors),
+                      entry=entry, lock=lid, gate_lock=gate_lid, nodes=nodes, containers=conts, doors=sorted(doors),
                       center=(gx + org[0], gy + org[1]), radius=math.hypot(br[2], br[3]) / 2.0)
     return ent
 

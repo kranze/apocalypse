@@ -295,7 +295,162 @@ def shop_fallback(rng, w, h, stype):
     return hall(rng, w, h, "Verkaufsraum", "verkaufsraum", stype, furn)
 
 
-def shop(rng, w, h, stype):
+EXTRA_NAMES = {"chemist": "Drogerie", "pharmacy": "Apotheke", "bakery": "Backshop",
+               "pastry": "Backshop", "hairdresser": "Friseur", "florist": "Blumenladen",
+               "kiosk": "Kiosk", "newsagent": "Zeitschriften", "tobacco": "Tabakwaren",
+               "convenience": "Kiosk", "beverages": "Getraenkemarkt", "alcohol": "Getraenkemarkt",
+               "electronics": "Elektro", "mobile_phone": "Handyshop", "butcher": "Metzgerei",
+               "greengrocer": "Obst und Gemuese"}
+
+
+def extra_areas(poi_tags_list, main_type, limit=2):
+    """Weitere Laeden im selben Gebaeude (z. B. Drogerie, Friseur) -> [(Name, Laden-Typ)], je Name
+    hoechstens ein Bereich, stabil sortiert (deterministisch)."""
+    from . import classify
+    out, seen = [], set()
+    for t in poi_tags_list or ():
+        st, _u = classify.poi_type(t)
+        if st is None or st not in g.SHOP or st == main_type:
+            continue
+        key = t.get("shop") or t.get("amenity") or st
+        name = EXTRA_NAMES.get(key, "Laden")
+        if (name, st) in seen:
+            continue
+        seen.add((name, st))
+        out.append((name, st))
+    return sorted(out)[:limit]
+
+
+def _shop_furnish(lb, rng, rid, stype):
+    tag = g.SHOP[stype][0]
+    place_wall(lb, rid, "counter", rng)
+    for _ in range(3):
+        place_wall(lb, rid, "shelf", rng, tag)
+    place_free(lb, rid, "shelf", rng, T(0.75), tag)
+
+
+def _stock_furnish(lb, rng):
+    """Anbau eines Grossmarkts: Lagerhalle mit Kisten und Regalen (Katalog-Tag ``*_stock``)."""
+    for _ in range(rng.randint(2, 4)):
+        place_free(lb, 0, "storage_crate", rng, T(0.75))
+    for _ in range(3):
+        place_wall(lb, 0, "storage_rack", rng, g.SHOP["supermarket"][1])
+
+
+def supermarket_big(rng, w, h, extras=None, door_range=None):
+    """Grosser Supermarkt (#105). Rueckseite: Lager, ggf. weitere Laeden des Gebaeudes als eigene
+    Bereiche, Personalraum. Mitte: Verkaufsraum mit Kuehlregalen an der Rueckwand, Regalgaengen
+    (Trockensortiment) und Kuehltruhen/Tiefkuehlung an den Waenden. Vorn: Kassenzone vor der
+    Eingangstuer. Unten rechts: Anlieferung mit Ladetor (zweites Portal). Behaelter tragen die
+    Katalog-Tags (supermarket_shelf, cooler, cash_register, *_stock)."""
+    iw, ih = w - 2 * EW, h - 2 * EW
+    if iw < T(16.0) or ih < T(12.0):
+        raise LayoutError("zu klein fuer Grossmarkt")
+    lb = LB(w, h)
+    lb.template = "supermarket"
+    x0, x1, y0, y1 = EW, w - EW, EW, h - EW
+    bd = max(T(5.0), min(T(7.0), ih // 4))          # Tiefe des Rueckstreifens
+    wy = y0 + bd
+    lb.hwall(wy, x0, x1)
+    # ---- Rueckstreifen: Lager | Zusatzlaeden | Personalraum
+    sw = T(6.0)
+    sx = x1 - sw - IW
+    lb.vwall(sx, y0, wy)
+    extras = list(extras or [])
+    ew = T(9.0)
+    while extras and (sx - x0) - len(extras) * (ew + IW) < T(6.0):
+        extras.pop()
+    ex_rooms = []
+    xc = sx
+    for (name, st) in reversed(extras):
+        xs = xc - ew
+        lb.vwall(xs - IW, y0, wy)
+        ex_rooms.append((name, st, xs, xc))
+        xc = xs - IW
+    lager_x1 = xc
+    r_lager = lb.add_room("Lager", "lager", [(x0, y0, lager_x1, wy)])
+    exr = [(lb.add_room(name, "verkaufsraum", [(xs, y0, xe, wy)]), st, xs, xe)
+           for (name, st, xs, xe) in ex_rooms]
+    r_staff = lb.add_room("Personalraum", "buero", [(sx + IW, y0, x1, wy)])
+    # ---- Anlieferung unten rechts (nur bei genug Breite)
+    dock = iw >= T(26.0) and ih >= T(16.0)
+    dkw, dkd = T(8.0), T(5.0)
+    xd = yd = 0
+    if dock:
+        xd, yd = x1 - dkw, y1 - dkd
+        lb.hwall(yd - IW, xd - IW, x1)
+        lb.vwall(xd - IW, yd - IW, y1)
+        sales_rects = [(x0, wy + IW, x1, yd - IW), (x0, yd - IW, xd - IW, y1)]
+    else:
+        sales_rects = [(x0, wy + IW, x1, y1)]
+    r_sales = lb.add_room("Verkaufsraum", "verkaufsraum", sales_rects)
+    r_dock = lb.add_room("Anlieferung", "lager", [(xd, yd, x1, y1)]) if dock else None
+    # ---- Tueren: Haupteingang unten (Glastuer), Ladetor, innen
+    fw = T(2.5)
+    lim = (xd - IW if dock else x1) - 1
+    fa, fb = _door_span(x0 + T(2.0), lim - T(1.0), fw, door_range)
+    lb.door_h(y1, fa, fb, fw, "front", rng, EW)
+    if dock:
+        lb.door_h(y1, xd + 1, x1 - 1, T(2.5), "gate", rng, EW)
+        lb.door_v(xd - IW, yd + 1, y1 - 1, 4, "interior", rng)
+    lb.door_h(wy, x0 + 1, lager_x1 - 1, T(2.0), "interior", rng)         # Lager <-> Verkaufsraum
+    for (rid, _st, xs, xe) in exr:
+        lb.door_h(wy, xs + 1, xe - 1, 4, "interior", rng)
+    lb.door_v(sx, y0 + 1, wy - 1, 4, "interior", rng)                    # Lager <-> Personalraum
+    lb.reserve_doors(T(1.25))
+    shelf_tag, stock_tag = g.SHOP["supermarket"]
+    # ---- Kuehlregale an der Rueckwand des Verkaufsraums (Luecke alle drei Einheiten)
+    cw_, ch_ = T(OBJ["cooler"][0]), T(OBJ["cooler"][1])
+    x, k = x0 + T(1.0), 0
+    while x + cw_ <= x1 - T(1.0):
+        if g._fits(lb, r_sales, x, wy + IW, cw_, ch_):
+            g._add_obj(lb, "cooler", x, wy + IW, cw_, ch_, "cooler", rng)
+        k += 1
+        x += cw_ + (T(1.5) if k % 3 == 0 else 0)
+    # ---- Regalgaenge (Trockensortiment, Getraenke, Konserven, Drogerie ...)
+    g.place_grid(lb, r_sales, "shelf", rng, shelf_tag, T(2.5), T(1.6), 3, T(2.0), T(8.0))
+    # ---- Kassenzone vor dem Eingang
+    kw, kh = T(OBJ["counter"][0]), T(OBJ["counter"][1])
+    ky = y1 - T(5.5)
+    kx = x0 + T(1.0)
+    nk = 0
+    while kx + kw <= (xd - IW if dock else x1) - T(1.0) and nk < 6:
+        if g._fits(lb, r_sales, kx, ky, kw, kh):
+            g._add_obj(lb, "counter", kx, ky, kw, kh, "cash_register", rng)
+            nk += 1
+        kx += kw + T(3.0)
+    if nk == 0:
+        place_wall(lb, r_sales, "counter", rng)
+    for _ in range(3):
+        place_wall(lb, r_sales, "cooler", rng)                           # Tiefkuehltruhen
+    for _ in range(2):
+        place_wall(lb, r_sales, "shelf", rng, shelf_tag)
+    # ---- Zusatzlaeden, Lager, Anlieferung, Personalraum
+    for (rid, st, _xs, _xe) in exr:
+        _shop_furnish(lb, rng, rid, st)
+    for _ in range(rng.randint(3, 5)):
+        place_free(lb, r_lager, "storage_crate", rng, T(0.75))
+    for _ in range(4):
+        place_wall(lb, r_lager, "storage_rack", rng, stock_tag)
+    place_free(lb, r_lager, "high_rack", rng, T(1.0), "pallet_rack")
+    if r_dock is not None:
+        for _ in range(2):
+            place_free(lb, r_dock, "storage_crate", rng, T(0.5))
+    place_free(lb, r_staff, "office_desk", rng, T(0.5))
+    place_wall(lb, r_staff, "office_cabinet", rng)
+    place_wall(lb, r_staff, "fridge", rng)
+    add_windows(lb, rng, 0.4)
+    g.free_loose(lb, rng)
+    lb._bedroom = None
+    return lb
+
+
+def shop(rng, w, h, stype, extras=None, door_range=None):
+    if stype == "supermarket" and w >= T(18.0) and h >= T(14.0):      # Grossmarkt (#105)
+        try:
+            return _valid(supermarket_big, rng, w, h, extras, door_range)
+        except (ValueError, RuntimeError, IndexError):
+            pass
     if w >= T(7.5) and h >= T(7.0):
         try:
             return _valid(g.build_shop, rng, w, h, stype)
@@ -313,7 +468,7 @@ def industrial(rng, w, h, itype):
     return hall(rng, w, h, "Halle", "halle", itype)
 
 
-def build_rect(rng, btype, tpl, w, h, start=False, remains=0, door_range=None):
+def build_rect(rng, btype, tpl, w, h, start=False, remains=0, door_range=None, extras=None):
     """Innenraum fuer ein Rechteck (w, h in Kacheln). LayoutError, wenn nichts passt."""
     if btype == "house":
         return _valid(residential, rng, w, h, tpl, start, remains, door_range)
@@ -327,7 +482,7 @@ def build_rect(rng, btype, tpl, w, h, start=False, remains=0, door_range=None):
     if btype == "public":
         return _valid(public, rng, w, h, "public", door_range)
     if btype in g.SHOP:
-        return shop(rng, w, h, btype)
+        return shop(rng, w, h, btype, extras, door_range)
     if btype in g.IND:
         return industrial(rng, w, h, btype)
     return _valid(hall, rng, w, h, "Halle", "halle", "hall", None, door_range)
@@ -565,24 +720,28 @@ def exposed_range(rects, i):
     return None if best is None else (best[0] - x, best[1] - x)
 
 
-def build_composite(rng, btype, tpl, rects, W, H, start=False, remains=0):
+def build_composite(rng, btype, tpl, rects, W, H, start=False, remains=0, extras=None,
+                    attempts=40):
     """Mehrere Rechtecke (L/T/U). Haustuer im ``pick_main``-Teil. LayoutError bei Misserfolg."""
     main = pick_main(rects)
-    for attempt in range(40):
+    for attempt in range(attempts):
         subs = []
         for i, (x, y, rw, rh) in enumerate(rects):
             try:
                 sub = build_rect(rng, btype, tpl, rw, rh, start and i == main,
                                  remains if i == main else 0,
-                                 exposed_range(rects, i) if i == main else None)
+                                 exposed_range(rects, i) if i == main else None,
+                                 extras if i == main else None)
             except LayoutError:
                 if i == main:
                     raise
                 sub = _valid(hall, rng, rw, rh)         # zu kleiner Anbau: einfacher Raum
+            if i != main and btype == "supermarket":
+                sub = _valid(hall, rng, rw, rh, "Lager", "lager", "supermarket", _stock_furnish)
             subs.append(sub)
         lb = compose(rects, subs, main, W, H)
         if lb is None or not front_door_exposed(lb, [r for j, r in enumerate(rects) if j != main]):
             continue
-        if lb_valid(lb) or (attempt >= 20 and valid_relaxed(lb)):
+        if lb_valid(lb) or (attempt >= attempts // 2 and valid_relaxed(lb)):
             return lb
     raise LayoutError("L-Form nicht erzeugbar")
