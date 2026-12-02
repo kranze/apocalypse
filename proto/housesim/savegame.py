@@ -177,12 +177,12 @@ def apply(sess, payload):
         else:
             setattr(sess, k, v)
     sess.idea_cache = {}
-    _prune_orphans(sim)
     if cw is not None:                  # bewegte Fahrzeuge (#97): Behaelter an ihre neuen Orte
         from . import drive as DRIVE
         DRIVE.reapply(sim)
     from . import construct as CONS    # Bauen (#99): Standardwerte fuer aeltere Staende, Sperren, Zell-Diffs
     CONS.reapply(sim)
+    _prune_orphans(sim)                # erst nach reapply: Fahrzeug-Behaelter (#97) existieren dann (#106)
 
 
 # ------------------------------------------------------------------ kanonischer Hash (Tests)
