@@ -140,6 +140,8 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
                 w.add_edge(na, nb, max(0.1, mins) + W.DOOR_MIN)
                 k = tuple(sorted((na, nb)))
                 w.bdoors[k] = dict(rect=[x, y, dw, dh], node=na, level=lvl, bld=key)
+                w.add_passage(na, (x, y, dw, dh))
+                w.add_passage(nb, (x, y, dw, dh))
                 doors.append(k)
             elif kind == "front" and (na or nb) and "front" not in front:
                 front["front"] = (na or nb, [x, y, dw, dh], lvl)
@@ -166,6 +168,7 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
     w.add_edge(ent, entry, max(0.1, mins) + W.DOOR_MIN, lock=lid)
     k = tuple(sorted((ent, entry)))
     w.bdoors[k] = dict(rect=rect, node=entry, level=lvl, bld=key)
+    w.add_passage(entry, tuple(rect))
     doors.append(k)
     if rng.random() < P_LOCKED.get(b["type"], 0.7):
         w.locks_init[lid] = "locked"

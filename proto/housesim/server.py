@@ -181,7 +181,10 @@ class Layout:
         n = self.w.nodes[node]
         if not n.rects:
             return True
-        return tuple(tile) in set(self._tiles(node)) and tuple(tile) not in self._blocked(node)
+        tl = tuple(tile)
+        if any(rx <= tl[0] < rx + rw and ry <= tl[1] < ry + rh for (rx, ry, rw, rh) in n.passage):
+            return True                                   # Tuerkachel beim Durchgehen (kein Moebel in Tueren)
+        return tl in set(self._tiles(node)) and tl not in self._blocked(node)
 
     # -- Objekte
     def object_tile(self, oid, node, near_bed=False, taken_ids=()):
@@ -260,6 +263,9 @@ class Session:
                 tile = cw.local_tile(nc, cw.global_tile(cell, tile))
                 cell = nc
         target = w.node_at_tile(*tile, frame=frame, level=level, cell=cell)
+        door = w.passage_at(*tile, frame=frame, level=level, cell=cell)
+        if len(door) > 1 and sim.pos in door:     # Tuerkachel zwischen zwei Raeumen: Ziel ist die andere Seite
+            target = next(n for n in door if n != sim.pos)
         if target is None:                        # Ebene ohne Raum an dieser Kachel (#83)
             return {"ok": False, "narration": None, "events": [], "state": self.state()}
         if target == sim.pos:                     # gleicher Knoten: Laufen kostet keine Spielzeit

@@ -66,6 +66,7 @@ class Node:
         self.looted_per_day = 0.0
         self.rtype = ""
         self.rects = []         # Raum-Rechtecke (x, y, w, h) in Kacheln (nur Raeume des Starthauses)
+        self.passage = []       # Tuerkacheln (x, y, w, h), die an den Raum grenzen (Wegkachel, nicht Raum)
         self.frame = None       # Raster, in dem pos/rects liegen: None = Welt, sonst Frame-ID (#76)
         self.cell = None        # Hex-Welt (#88): Zelle, deren Raster pos/frame gehoeren; None = Einzel-Ausschnitt
         self.level = 0          # Ebene im Gebaeude (#83): -1 Keller, 0 EG, 1.. Obergeschosse
@@ -148,6 +149,22 @@ class World:
         self.nodes[c.node].containers.append(c.id)
         self.nodes[c.node].containers.sort()
 
+    def passage_at(self, x, y, frame=None, level=0, cell=None):
+        """Raeume, an deren Tuerkachel (``Node.passage``) die Kachel liegt (sortiert). Der Anker der Figur
+        steht beim Durchgehen kurz auf der Tuerkachel, die in keinem Raumrechteck liegt: ohne diese Zuordnung
+        wuerde die Kachel als Aussenkachel gelten und die Bewegung abgelehnt (Kellertueren, Haustuer)."""
+        cell = cell or self.home_cell
+        out = []
+        for n in self.nodes.values():
+            if n.passage and n.level == level and n.frame == frame and (n.cell is None or n.cell == cell)                     and any(rx <= x < rx + rw and ry <= y < ry + rh for (rx, ry, rw, rh) in n.passage):
+                out.append(n.id)
+        return sorted(out)
+
+    def add_passage(self, nid, rect):
+        n = self.nodes.get(nid)
+        if n is not None and n.rects:
+            n.passage.append(tuple(rect))
+
     def node_at_tile(self, x, y, frame=None, level=0, cell=None):
         """Kachel -> Knoten (Darstellung/Klick-Bewegung, #71): der Raum (bzw. Wohnung/Keller, #83), dessen
         Rechteck die Kachel auf ``level`` enthaelt, sonst der naechste Aussenknoten (outside/outdoor)
@@ -180,6 +197,9 @@ class World:
             for (rx, ry, rw, rh) in n.rects:
                 if rx <= x < rx + rw and ry <= y < ry + rh:
                     return nid
+        door = self.passage_at(x, y, frame, level, cell)
+        if door:
+            return door[0]
         if level != 0:
             return None
         wnear = [n for n in self.nodes.values() if n.water_source and n.cell == cell
@@ -551,6 +571,8 @@ def build(seed, wd=None, cells=None):
             nb = nid_of.get(rb) if rb is not None else None
             if na and nb:
                 if na == nb or "cellar" in (na, nb):
+                    if na == nb:
+                        w.add_passage(na, (x, y, dw, dh))      # Tuer zwischen Raeumen desselben Knotens (Keller)
                     continue
                 coarse = [n for n in (na, nb) if n in flat_lock]
                 if coarse:
@@ -562,15 +584,18 @@ def build(seed, wd=None, cells=None):
                 m = (_dist_m(w.nodes[na].pos, dc) + _dist_m(dc, w.nodes[nb].pos)) / SPEED_M_MIN
                 w.add_edge(na, nb, max(0.1, m) + DOOR_MIN)
                 w.door_rects[tuple(sorted((na, nb)))] = [x, y, dw, dh]
+                w.add_passage(na, (x, y, dw, dh))
+                w.add_passage(nb, (x, y, dw, dh))
             elif lvl == 0:
                 room = na or nb
                 if room and room in w.nodes and w.nodes[room].kind == "room":
                     m = (_dist_m(w.nodes[room].pos, dc) + _dist_m(dc, out.pos)) / SPEED_M_MIN
+                    w.add_passage(room, (x, y, dw, dh))
                     w.add_edge(room, "outside", max(0.1, m) + DOOR_MIN)
                     w.door_rects.setdefault(tuple(sorted((room, "outside"))), [x, y, dw, dh])
     door_edges(sb["doors"], rooms, 0)
     for e in lv_entries:
-        if e["level"] > 0:
+        if e["level"] != 0:
             door_edges(e["doors"], e["rooms"], e["level"])
     # ---- Treppen und Aufzuege (vertikale Portale, #83)
     def shaft_node(lv, rid):

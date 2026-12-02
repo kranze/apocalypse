@@ -431,8 +431,17 @@ class Sim:
                 return True
         return False
 
+    def _inside_exit(self, lid):
+        """Steht die Figur auf der Innenseite einer fremden Haustuer (Raum hinter dem Schloss mit direkter
+        Kante nach draussen)? Solche Tueren oeffnen sich von innen ohne Schluessel (Fenster-Einstieg)."""
+        if lid in ("cellar", "garage") or not self._guarded(lid, self.pos):
+            return False
+        return any(e["lock"] == lid for (a, _b), e in self.world.edges.items() if a == self.pos)
+
     def can_unlock(self, lid):
-        """Schluessel fuer das Schloss in Reichweite (Bund oder Einzelschluessel)?"""
+        """Schluessel fuer das Schloss in Reichweite (Bund oder Einzelschluessel)? Von innen: immer."""
+        if self._inside_exit(lid):
+            return True
         key = {"cellar": "cellar_key", "garage": "house_key"}.get(lid)
         return self.has_key_for(lid) or bool(key and self.count(key))
 
@@ -811,10 +820,11 @@ class Sim:
             lid = target[5:]
             if self.locks.get(lid) != "locked":
                 return self._fail("open", args, "nicht verschlossen")
+            inside = self._inside_exit(lid)             # von innen ohne Schluessel (Riegel/Drehknauf)
             key = LOCKS[lid].get("key") or {"cellar": "cellar_key", "garage": "house_key"}.get(lid)
-            if not key or (self.count(key) < 1 and not self.has_key_for(lid)):
+            if not inside and (not key or (self.count(key) < 1 and not self.has_key_for(lid))):
                 return self._fail("open", args, "dafuer fehlt der Schluessel")
-            if not self._at_lock(lid):
+            if not inside and not self._at_lock(lid):
                 return self._fail("open", args, "du bist nicht an dieser Tuer")
             self._advance(0.5, "work")
             self.locks[lid] = "open"
@@ -959,6 +969,8 @@ class Sim:
         return node == g or node in self.world.guard_all.get(lid, ())
 
     def _at_lock(self, lid):
+        if self._inside_exit(lid):
+            return True
         tgt = self._lock_nodes(lid)
         if not tgt:
             return False
@@ -1543,7 +1555,10 @@ class Sim:
             lk = LOCKS[lid]
             if self.can_unlock(lid):
                 out.append(dict(prim="open", args=("lock:" + lid,), minutes=0.5,
-                                note=f"{lk['name']} aufschliessen"))
+                                note=f"{lk['name']} " + ("von innen oeffnen" if self._inside_exit(lid)
+                                                         else "aufschliessen")))
+            if self._inside_exit(lid):
+                continue                                 # von innen bricht niemand die eigene Tuer auf
             tool = self.best_tool()
             if tool and IT.info(tool)["force"] >= lk["difficulty"]:
                 out.append(dict(prim="force", args=(lid, tool), minutes=lk["min_tool"],
