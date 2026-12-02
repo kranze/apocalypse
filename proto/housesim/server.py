@@ -32,9 +32,11 @@ from . import phone as PHONE
 from . import travel as TR
 from . import pets as PETS
 from . import profile as PROF
+from . import savegame as SAVE
 from .intent import get_planner
 from .names import DE_ITEM, HUNGER, SLEEPY, THIRST, de, de_text, stage  # noqa: F401
 from .play import INTRO, SESSIONS, Game, LLMNarrator, clock
+from .sim import get_world
 
 DEFAULT_PORT = 8160
 RECENT_LOG = 8                       # Zeilen "log_tail"
@@ -555,10 +557,38 @@ def _err(status, msg):
     return Utf8JSON(status_code=status, content={"error": msg})
 
 
-def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
+def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS, saves=None):
+    """``saves``: Ablage fuer den Spielstand (#91, ``savegame.SqliteStore``/``FileStore``) oder
+    ``None`` = nichts speichern/laden. Mit Ablage wird eine vorhandene Partie beim Start geladen
+    und nach jedem abgeschlossenen Zug/Move/Interaktion/Reise atomar gespeichert."""
     app = FastAPI(title="Haus-Sim API (v2-Prototyp)", default_response_class=Utf8JSON)
-    holder = app.state.holder = {"session": None}
+    holder = app.state.holder = {"session": None, "saves": saves, "save_error": None}
     glock = threading.Lock()
+
+    def persist(s, res=None):
+        """Spielstand nach einer abgeschlossenen Aktion schreiben (Fehler brechen den Zug nie ab)."""
+        if saves is not None:
+            try:
+                SAVE.save(s, saves)
+                holder["save_error"] = None
+            except Exception as e:  # noqa: BLE001
+                holder["save_error"] = f"{type(e).__name__}: {e}"
+                print(f"WARNUNG: Spielstand nicht gespeichert ({holder['save_error']})")
+        return res
+
+    if saves is not None:                       # vorhandene Partie fortsetzen (#91)
+        try:
+            prof = SAVE.peek_profile(saves, get_world(seed), seed=seed)
+            if prof is not None:
+                s0 = Session(seed, prof, backend, narrate, log_dir)
+                SAVE.load_into(s0, saves)
+                s0.world_tick()
+                holder["session"] = s0
+                print(f"Spielstand geladen (Tag {int(s0.sim.t // 1440)}, "
+                      f"{'lebt' if s0.sim.alive else 'tot'}).")
+        except Exception as e:  # noqa: BLE001 - alter/beschaedigter Stand: neues Spiel, nie abstuerzen
+            holder["session"] = None
+            print(f"Spielstand nicht geladen, neues Spiel ({type(e).__name__}: {e})")
 
     @app.exception_handler(HTTPException)
     async def _http(_r, e):
@@ -603,7 +633,7 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
         with glock:
             holder["session"] = s = Session(seed, profile, backend, narrate, log_dir)
         with s.lock:
-            return {"narration": GUI_INTRO, "state": s.state()}
+            return persist(s, {"narration": GUI_INTRO, "state": s.state()})
 
     @app.get("/api/state")
     def state():
@@ -618,7 +648,7 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
         if not text:
             raise HTTPException(400, "leere Eingabe")
         with s.lock:
-            return s.act(text)
+            return persist(s, s.act(text))
 
     @app.post("/api/move")
     def move(req: MoveReq):
@@ -636,7 +666,11 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
         if req.frame is not None and (grids is None or req.frame not in grids.frames):
             raise HTTPException(400, "unbekannter Frame")
         with s.lock:
-            return s.move((x, y), req.frame, req.level, req.cell)
+            before = (s.sim.t, s.sim.pos, s.tile, s.frame, s.level, s.cell)
+            res = s.move((x, y), req.frame, req.level, req.cell)
+            if before != (s.sim.t, s.sim.pos, s.tile, s.frame, s.level, s.cell):
+                persist(s)
+            return res
 
     # ---- Hex-Welt (#88): Zellen anlegen, Detail je Zelle laden
     def cellworld():
@@ -736,7 +770,7 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
                         "reason": "Reisen gibt es nur in der Hex-Welt (Server mit --cells)",
                         "narration": None, "events": [], "state": s.state()}
             try:
-                return s.travel_go(_travel_spec(req), req.mode)
+                return persist(s, s.travel_go(_travel_spec(req), req.mode))
             except TR.TravelError as e:
                 raise HTTPException(e.status, str(e))
 
@@ -768,7 +802,7 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
     def interact_do(req: DoReq):
         s = need()
         with s.lock:
-            return _ia(lambda: s.interact_do(req.option_id))
+            return _ia(lambda: persist(s, s.interact_do(req.option_id)))
 
     # -- Smartphone-Overlay (#75): Aufbereitung in phone.py, Handlungen = Sim-Kern-Aktionen
     @app.get("/api/phone")
@@ -786,6 +820,7 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
             except PHONE.PhoneError as e:
                 raise HTTPException(400, str(e))
             ph = PHONE.view(s)
+            persist(s)
             return {"ok": ph["available"], "reason": ph["reason"], "minutes": 0.0, "narration": None,
                     "events": [], "phone": ph, "state": s.state(), "content": content}
 
@@ -794,7 +829,7 @@ def create_app(seed=42, backend="stub", narrate="template", log_dir=SESSIONS):
         s = need()
         with s.lock:
             try:
-                return PHONE.act(s, req.app, req.action, req.params)
+                return persist(s, PHONE.act(s, req.app, req.action, req.params))
             except PHONE.PhoneError as e:
                 raise HTTPException(400, str(e))
 
@@ -838,6 +873,9 @@ def main(argv=None):
     ap.add_argument("--extracts", help="PBF-Auszuege fuer Detail-Daten (mit --cells)")
     ap.add_argument("--detail-radius-m", type=float, default=700.0,
                     help="Umkreis der Detail-Daten aus --extracts (ausserhalb: Uebersichtsdaten)")
+    ap.add_argument("--no-save", action="store_true",
+                    help="Partie nicht automatisch speichern/laden (#91); sonst Tabelle game im "
+                         "--cells-Spielstand bzw. Datei unter local/saves/")
     ap.add_argument("--legacy-only", action="store_true",
                     help="Behaelter nur mit den festen Loot-Tabellen (ohne Objekt-DB, #74)")
     a = ap.parse_args(argv)
@@ -868,7 +906,8 @@ def main(argv=None):
         from . import items as _IT
         _IT.LEGACY_ONLY = True
     _check_client_map(a.seed)
-    app = create_app(a.seed, a.backend, a.narrate, a.log_dir)
+    saves = None if a.no_save else SAVE.store_for(get_world(a.seed))
+    app = create_app(a.seed, a.backend, a.narrate, a.log_dir, saves)
     uvicorn.run(app, host=a.host, port=a.port, log_level="info")
     return 0
 

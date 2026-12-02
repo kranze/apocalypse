@@ -468,3 +468,7 @@ Zell-Export (Hex-Welt, nur OSM-Quelle) enthält zusätzlich zu den Garagen-Autos
   berührt nie den 1,6-m-Mittelstreifen einer Straße, Tür- und Eingangszonen bleiben frei; höchstens 90 Fahrzeuge je Zelle, 40 je Parkplatz.
 - Sprites: `art/sprites/mapping.json` → `objects` (Typ → Sprite, Front oben); fehlende Sprites zeichnet der Client als Draufsicht-Platzhalter (Farbe je Typ,
   Windschutzscheibe/Kabine, aufgeklappte Türen bei `doors_open`). Sprite-Liste: `art/ASSETLIST.md`.
+
+## Automatisches Speichern (#91)
+
+Der Server speichert die Partie nach jedem abgeschlossenen Zug/Move/Interaktion/Reise atomar (Hex-Welt: Tabelle `game` im `--cells`-SQLite; sonst `local/saves/haus_auto.sav`) und lädt sie beim Start; `GET /api/state` liefert sie dann direkt, der Client bietet „Weiterspielen“. `POST /api/new` ersetzt den Stand. Unbekannte/alte Formatversionen oder beschädigte Stände werden abgelehnt (neues Spiel, kein Absturz). `--no-save` schaltet es ab. Umsetzung: `proto/housesim/savegame.py` (`FORMAT_VERSION`).
