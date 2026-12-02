@@ -510,3 +510,7 @@ klickbar (laufen tut dann der Sim-Kern). Behälter am Toten (Tasche/Geldbeutel) 
 Scharnier aufgeschwenkt · verschlossen = rot getönt + Schloss-Symbol · aufgebrochen = Splitter in der Öffnung · verbarrikadiert = Bretter mit Nägeln.
 Fenster zu = Scheibe · offen = zwei aufgeschwenkte Flügel · eingeschlagen = Scherben + Risse · verbarrikadiert = senkrechte Bretter. Gezeichnet bei Sichtbreite ≤ 120 m
 (Fenster ≤ 60 m), nicht in der Gesamtansicht.
+
+## Automatisches Speichern (#91)
+
+Der Server speichert die Partie nach jedem abgeschlossenen Zug/Move/Interaktion/Reise atomar (Hex-Welt: Tabelle `game` im `--cells`-SQLite; sonst `local/saves/haus_auto.sav`) und lädt sie beim Start; `GET /api/state` liefert sie dann direkt, der Client bietet „Weiterspielen“. `POST /api/new` ersetzt den Stand. Unbekannte/alte Formatversionen oder beschädigte Stände werden abgelehnt (neues Spiel, kein Absturz). `--no-save` schaltet es ab. Umsetzung: `proto/housesim/savegame.py` (`FORMAT_VERSION`).
