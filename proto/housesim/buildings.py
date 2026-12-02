@@ -39,6 +39,16 @@ TYPE_NAMES = {"house": "Haus", "supermarket": "Supermarkt", "pharmacy": "Apothek
               "flower_shop": "Blumenladen", "warehouse": "Lager"}
 
 
+def building_label(ex, b):
+    """Anzeigename ohne interne ID (#108): nur nummeriert (1-basiert), wenn die Zelle mehrere
+    Gebaeude desselben Typs hat, sonst bloss der Typname."""
+    name = TYPE_NAMES.get(b["type"], "Gebaeude")
+    same = sorted(x["id"] for x in ex.get("buildings", ()) if x["type"] == b["type"])
+    if len(same) > 1 and b["id"] in same:
+        return f"{name} {same.index(b['id']) + 1}"
+    return name
+
+
 def zone_of(c, b):
     """Katalog-Ort des Gebaeudes: ``super~``/``pharm~`` nutzen die Laden-Slots, sonst ``bld~``."""
     base = {"supermarket": "super", "pharmacy": "pharm"}.get(b["type"], "bld")
@@ -91,7 +101,7 @@ def _building(w, c, ex, gr, b, rooms, lv_entries, objs, frames, org):
     rng = random.Random(f"{w.seed}|bld|{c}|{bid}")
     sp = w.special.get(key)                  # Sonderrolle (super/pharm/n1/n2, #105)
     zone = sp["alias"] if sp else zone_of(c, b)
-    label = f"{TYPE_NAMES.get(b['type'], 'Gebaeude')} {bid}"
+    label = building_label(ex, b)
     shop = b["type"] in SHOPS
     pre = f"{c}:"
     all_rooms = [dict(r, level=0) for r in rooms]
