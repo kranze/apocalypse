@@ -287,6 +287,18 @@ class Session:
                 "state": self.state()}
 
     # -- Interaktion (#73): Optionen/Ausfuehrung ueber interact.py, Ausfuehrung ueber Game.interact
+    def _same_raster(self, tgt, node):
+        """Liegt die Objekt-Kachel im Raster (Frame/Zelle/Ebene) des Knotens? (#113)
+        Sonst waeren Objekt- und Figur-Kachel in verschiedenen Koordinatensystemen."""
+        if not tgt.get("tile"):
+            return False
+        L = self.layout
+        if tgt.get("frame", L.frame_of(node)) != L.frame_of(node):
+            return False
+        if "cell" in tgt and tgt["cell"] != L.cell_of(node):
+            return False
+        return tgt.get("level", L.level_of(node)) == L.level_of(node)
+
     def interact_do(self, option_id):
         cand = IA.resolve(self, option_id)
         ok, why, _m = IA.check(self, cand)
@@ -304,9 +316,11 @@ class Session:
             shaft = self.layout.shaft_tile(self.node) if tgt.get("kind") in ("stairs", "elevator") \
                 else None
             self.tile = shaft or (self.layout.beside(self.node, tgt["tile"], occ)
-                                  if tgt.get("tile") and tgt.get("node") == self.node
+                                  if tgt.get("node") == self.node
+                                  and self._same_raster(tgt, self.node)
                                   else self.layout.anchor(self.node, occ))
-        elif (not res.rejected and tgt.get("tile") and tgt.get("node") == self.node
+        elif (not res.rejected and tgt.get("node") == self.node
+              and self._same_raster(tgt, self.node)
               and tgt.get("kind") not in ("stairs", "elevator")
               and math.hypot(self.tile[0] - tgt["tile"][0], self.tile[1] - tgt["tile"][1]) > 3.0):
             # Gleicher Knoten, aber die gemeldete Kachel ist veraltet/weit weg (der Client meldet
