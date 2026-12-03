@@ -22,6 +22,7 @@ import copy
 from dataclasses import dataclass, field
 
 from . import actions as ACT
+from . import bodies as BODIES
 from . import buildings as BL
 from . import dead as DEAD
 from . import drive as DRIVE
@@ -46,6 +47,7 @@ CLASS_OF = {"corpse": "corpse", "pet": "pet", "door": "door", "tap": "hahn",
 MAX_IDEAS, MAX_IDEA_STEPS = 5, 6
 ENUM_LABEL = {"garten": "in den Garten", "nebenan": "in den Nebenraum",
               "draussen": "nach draußen"}
+STATE_DE = {"unberuehrt": "unberührt"}
 AFFORDANCE_DE = {"cover": "Decke, Jacke oder Laken", "force": "Werkzeug",
                  "dig": "Schaufel oder Spaten", "contain_liquid": "leere Flasche oder Gefäß"}
 # Dinge, die eine Aktion verbessern, ohne Pflicht zu sein (steht in der Aktionsbeschreibung)
@@ -410,7 +412,7 @@ def targets(sess):
                                passable=WIN.passable(sim, rid[7:]),
                                latched=w.windows[rid[7:]]["latched"])
         elif kind == "corpse":
-            d["state"] = sim.obj_get(rid)
+            d["state"] = STATE_DE.get(sim.obj_get(rid), sim.obj_get(rid))
         elif kind == "pet":
             d["state"] = PETS.state_word(sim, rid)
         elif kind == "elevator":
@@ -621,7 +623,10 @@ def _expand_args(sim, d, obj_name, rid):
                 nxt += [(dict(a, **{name: it}), s + [f"mit {de(it)}"], u + [it], n)
                         for a, s, u, n in combos]
         elif p["typ"] == "enum" and name not in ("was",):
-            for v in p["werte"][:4]:
+            vals = p["werte"][:4]
+            if d["id"] == "carry_corpse" and name == "ziel":      # nur Ziele, die es hier gibt (#109)
+                vals = [v for v in vals if BODIES.carry_destination_exists(sim, v)]
+            for v in vals:
                 nxt += [(dict(a, **{name: v}), s + [ENUM_LABEL.get(v, v)], u, n)
                         for a, s, u, n in combos]
         else:
@@ -694,6 +699,10 @@ def _container_cands(sess, cid):
         m = float(IT.OPEN_MIN.get(c.otype, IT.DEFAULT_OPEN_MIN))
         cand = Cand(f"container/{cid}/open", f"{cname} durchsuchen", [Step("open", target=cid)],
                     "Aktion", ref=("container", cid), minutes=m + walk)
+        if DRIVE.vehicle_locked(sim, cid):            # verschlossen: erst aufbrechen (#109)
+            cand.static = (False, "Das Fahrzeug ist verschlossen – aufbrechen oder Schlüssel suchen",
+                           m + walk)
+            return [cand] + _vehicle_break_in_cands(sess, cid)
         if lk:
             cand.static = (False, _lock_reason(sim, lk), m + walk)
             tool = _tool_hint(lk)
@@ -732,6 +741,61 @@ def _container_cands(sess, cid):
                            f"zu schwer: Traglast {sim.load():.1f}/{newcap:.1f} kg",
                            cand.minutes)
             out.append(cand)
+    return out
+
+
+def _corpse_bags(sess, oid):
+    """Noch ungeoeffnete Taschen/Geldbeutel der Leiche ``oid`` (am selben Ort wie die Leiche)."""
+    sim, w = sess.sim, sess.sim.world
+    o = sim.objects.get(oid)
+    if o is None:
+        return []
+    return sorted(cid for cid, boid in w.dead_bags.items()
+                  if boid == oid and cid in w.containers and w.containers[cid].node == o["node"]
+                  and cid not in sim.contents)
+
+
+def _search_bags_cand(sess, oid):
+    """Option "Taschen durchsuchen" (#109): oeffnet Geldbeutel/Tasche der Leiche (vorhandene
+    Behaelter-Logik, Ansteckungsrisiko inklusive); danach sind sie normale Behaelter zum Ausnehmen."""
+    sim, w = sess.sim, sess.sim.world
+    bags = _corpse_bags(sess, oid)
+    if not bags:
+        return None
+    node = w.containers[bags[0]].node
+    minutes = sum(float(IT.OPEN_MIN.get(w.containers[b].otype, IT.DEFAULT_OPEN_MIN)) for b in bags)
+    steps = _pre(sim, node) + [Step("open", target=b) for b in bags]
+    return Cand(f"corpse/{oid}/search_bags", "Taschen durchsuchen", steps, "Aktion",
+                uses=[u for u in ("work_gloves", "face_mask") if sim.count(u)], ref=("corpse", oid),
+                minutes=minutes + _walk_min(sim, node))
+
+
+def _vehicle_break_in_cands(sess, cid):
+    """Aufbrech-Optionen eines verschlossenen Fahrzeugs (#109): mit Werkzeug oder blossen Haenden."""
+    sim = sess.sim
+    node = sess.sim.world.containers[cid].node
+    walk = _walk_min(sim, node)
+    out = []
+    tool = next((n for n in ("crowbar", "axe", "hammer", "wrench", "screwdriver")
+                 if sim.count(n) and IT.info(n).get("force", 0) >= DRIVE.FORCE_MIN_FORCE), None)
+    name = de_text(sess.sim.world.container_name(cid))
+    bt, bb = DRIVE.BREAKIN_TOOL, DRIVE.BREAKIN_BARE
+    if tool:
+        out.append(Cand(f"container/{cid}/force.{tool}",
+                        f"{name} mit {de(tool)} aufbrechen (Lärm {bt['noise']:g})",
+                        _pre(sim, node) + [Step("force", target="veh:" + cid, tool=tool)], "Aktion",
+                        uses=[tool], ref=("container", cid), minutes=bt["minutes"] + walk))
+    else:
+        c = Cand(f"container/{cid}/force.tool", f"{name} mit Werkzeug aufbrechen",
+                 _pre(sim, node) + [Step("force", target="veh:" + cid, tool="crowbar")], "Aktion",
+                 needs=[de("crowbar")], ref=("container", cid), minutes=bt["minutes"] + walk)
+        c.static = (False, f"Dafür fehlt ein Werkzeug – {de('crowbar')} oder Hammer würden helfen",
+                    c.minutes)
+        out.append(c)
+    out.append(Cand(f"container/{cid}/force.bare",
+                    f"Scheibe von {name} einschlagen (laut, {bb['injury']:.0%} Verletzungsrisiko)",
+                    _pre(sim, node) + [Step("force", target="veh:" + cid, tool=None)], "Aktion",
+                    ref=("container", cid), minutes=bb["minutes"] + walk))
     return out
 
 
@@ -866,6 +930,10 @@ def candidates(sess, ref):
     if kind in ("stairs", "elevator"):
         return _shaft_cands(sess, kind, rid)
     cands = _action_cands(sess, kind, rid, t["node"], t["name"])
+    if kind == "corpse":
+        c = _search_bags_cand(sess, rid)
+        if c:
+            cands.insert(0, c)
     if kind == "water":
         cands += _water_cands(sess, rid, t)
     if kind == "tap":

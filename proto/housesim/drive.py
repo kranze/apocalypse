@@ -494,6 +494,101 @@ def break_in(sim, vid, at_m=None):
             "tool": tool, "minutes": 3.0}
 
 
+FORCE_MIN_FORCE = 1.0                   # Werkzeug muss mindestens so viel Kraft haben (Scheibe/Tuer aufhebeln)
+BREAKIN_TOOL = dict(minutes=4.0, noise=3.0)
+BREAKIN_BARE = dict(minutes=8.0, noise=6.0, injury=0.3)     # Faust/Ellbogen gegen die Scheibe
+
+
+def _vehicle_row(sim, cid):
+    """(Basis, Abweichung|None) eines fahrbaren Fahrzeug-Behaelters oder None (ohne Nebenwirkung)."""
+    c = sim.world.containers.get(cid)
+    if c is None or ":o" not in str(cid) or c.tag not in VEH.VEHICLE_TAGS:
+        return None
+    try:
+        b = _base(sim, cid)
+    except DriveError:
+        return None
+    if b["type"] not in DRIVABLE:
+        return None
+    return b, D(sim)["v"].get(cid)
+
+
+def vehicle_locked(sim, cid):
+    """Ist ``cid`` ein verschlossenes Fahrzeug, das die Figur nicht mit Schluessel oeffnen kann?
+    Dann laesst es sich nicht durchsuchen (#109)."""
+    row = _vehicle_row(sim, cid)
+    if row is None:
+        return False
+    b, o = row
+    locked = o["locked"] if o else bool(b["vehicle"]["locked"])
+    return bool(locked and not held_key(sim, cid))
+
+
+def force_vehicle(sim, cid, tool=None):
+    """Fahrzeug aufbrechen (Sim-Primitiv ``force`` mit Ziel ``veh:<id>``): mit Werkzeug (Brecheisen,
+    Hammer ...) oder mit blossen Haenden (laut, Verletzungsrisiko, Handschuhe halbieren es). Wie bei
+    Tueren gelingt es sicher; danach ist das Fahrzeug offen (Schluessel/Kurzschliessen wie gehabt)."""
+    args = ("veh:" + str(cid), tool)
+    if not sim.alive:
+        return sim._fail("force", args, "tot")
+    row = _vehicle_row(sim, cid)
+    if row is None:
+        return sim._fail("force", args, "kein Fahrzeug")
+    if sim.world.containers[cid].node != sim.pos:
+        return sim._fail("force", args, "du bist nicht am Fahrzeug")
+    b, o0 = row
+    if not (o0["locked"] if o0 else bool(b["vehicle"]["locked"])):
+        return sim._fail("force", args, "nicht verschlossen")
+    if tool is None:
+        spec = BREAKIN_BARE
+    else:
+        if sim.count(tool) < 1 or IT.info(tool).get("force", 0.0) < FORCE_MIN_FORCE:
+            return sim._fail("force", args, f"{tool} taugt nicht zum Aufbrechen")
+        spec = dict(BREAKIN_TOOL, injury=0.0)
+    o = _ov(sim, cid)
+    sim._advance(spec["minutes"], "work")
+    if not sim.alive:
+        return sim._ok("force", args, spec["minutes"], died=True)
+    o["locked"] = False
+    sim._make_noise(spec["noise"])
+    sim.stats["forced"] += 1
+    inj = spec["injury"]
+    if inj and any(x["item"] == "work_gloves" and x.get("worn") for x in sim.personal):
+        inj *= 0.5
+    injured = False
+    if inj and sim.rng_force.random() < inj:
+        sim.hp -= 0.2
+        injured = True
+        sim.stats["injuries"] += 1
+        if sim.hp <= 0:
+            sim._die("injury")
+    return sim._ok("force", args, spec["minutes"], noise=spec["noise"], injured=injured, vehicle=cid)
+
+
+def key_to_corpse(sim, vid, bag_cid):
+    """Der Schluessel eines Fahrzeugs liegt beim toten Fahrer (#109): statt im Haus in dessen
+    Geldbeutel/Tasche. Nur wenn noch kein Schluessel existiert; entsteht erst beim Oeffnen des
+    Behaelters (``pending_stacks``, Quelle ``vehicle_key``). Rueckgabe: ob es geklappt hat."""
+    try:
+        row = _vehicle_row(sim, vid)
+        if row is None or (row[1]["key_in"] if row[1] else row[0]["vehicle"]["key_in"]):
+            return False
+        d = D(sim)
+        if vid in own_vehicles(sim):
+            return False
+        old = d["keys"].get(vid)
+        if old:
+            if vid in d["pending"].get(old, ()):
+                d["pending"][old].remove(vid)           # Schluessel war fuer ein Haus vorgesehen
+            else:
+                return False                            # existiert schon (Behaelter schon geoeffnet)
+        d["keys"][vid] = bag_cid
+        d["pending"].setdefault(bag_cid, []).append(vid)
+        return True
+    except DriveError:
+        return False
+
+
 def hotwire(sim, vid, at_m=None):
     """Kurzschliessen: Werkzeug + Faehigkeit (Mechanik/Elektrik); Zeit und etwas Laerm je Versuch."""
     if not sim.alive:
@@ -1301,23 +1396,25 @@ def _burn(sim, vid, o, amount):
 
 
 # ------------------------------------------------------------------ Zustand / Sicherheitsnetz
-def status(sim, at_m=None):
-    """Zustand fuer den Client (nur lesend)."""
+def status(sim, at_m=None, vid=None):
+    """Zustand fuer den Client (nur lesend). ``vid``: Zustand dieses (angeklickten) Fahrzeugs statt
+    des benutzten (#109: Typ, Akku/Tank, verschlossen, Schluessel auch vor dem Einsteigen)."""
     cw = getattr(sim.world, "cells", None)
     d = D(sim)
     if cw is None:
         return {"available": False, "reason": "Fahren gibt es nur in der Hex-Welt (Server mit --cells)"}
     v = None
-    if d["vehicle"]:
+    shown = vid or d["vehicle"]
+    if shown:
         try:
-            v = view(sim, d["vehicle"], at_m)
-            v["start"] = start_state(sim, d["vehicle"])
-            v["pumps"] = [p for p, _d in pumps_near(sim, d["vehicle"])]
-            v["cargo_kg"] = round(cargo_kg(sim, d["vehicle"]), 1)
+            v = view(sim, shown, at_m)
+            v["start"] = start_state(sim, shown)
+            v["pumps"] = [p for p, _d in pumps_near(sim, shown)]
+            v["cargo_kg"] = round(cargo_kg(sim, shown), 1)
             v["seats"] = SPEC[v["type"]]["seats"] if v["type"] in SPEC else 0
         except DriveError:
             v = None
-    return {"available": True, "reason": None, "in_vehicle": bool(d["in"] and v), "vehicle": v,
+    return {"available": True, "reason": None, "in_vehicle": bool(d["in"] and v and d["vehicle"] == shown), "vehicle": v,
             "passengers": passengers(sim), "canister_l": round(canister_l(sim), 2),
             "moved": {vid: dict(o["moved"]) for vid, o in sorted(d["v"].items()) if o.get("moved")},
             "trips": list(d["trips"])[-5:]}

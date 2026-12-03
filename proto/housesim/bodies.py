@@ -396,6 +396,20 @@ def carry_limit_kg(sim):
     return max(0.0, sim.capacity() - sim.load()) * BODY_CARRY_FACTOR * strength(sim)
 
 
+def carry_destination_exists(sim, to):
+    """Gibt es das Tragziel ``to`` von hier aus ueberhaupt (Gebaeude/Garten/Nachbarraum)? Verschlossene
+    Tueren zaehlen nicht dagegen: dann bleibt die Option sichtbar und nennt den Grund (#109)."""
+    w = sim.world
+    here = w.nodes[sim.pos]
+    if to == "draussen":
+        bd = w.bld.get(here.bld) if here.bld else None
+        return bool(bd and w.route(sim.pos, bd["entrance"]))
+    if to == "garten":
+        return GARDEN in w.nodes and bool(w.route(sim.pos, GARDEN))
+    return any((n in w.home_rooms or (here.bld and w.nodes[n].bld == here.bld))
+               and not w.edges[(sim.pos, n)]["outside"] for n in sorted(w.adj[sim.pos]))
+
+
 def carry_target(sim, to):
     """Ziel-Knoten + Weg + Minuten fuer 'garten' (Garten hinterm Haus) oder 'nebenan'
     (Nachbarraum im Haus). Rueckgabe (knoten, pfad, minuten) oder (None, None, grund)."""
@@ -553,9 +567,12 @@ def smell_word(level):
 
 def _stage_fact(sim, stage_no, group):
     """Erzaehlsatz zu einer Stufe; Stufe 1-2 mit passendem Pronomen (Einzahl nach Geschlecht des
-    Familienmitglieds, Mehrzahl bei mehreren Leichen im Raum, sonst neutral)."""
+    Familienmitglieds, Mehrzahl bei mehreren Leichen im Raum, sonst neutral). Draussen ohne "Raum"."""
     if stage_no > 2:
-        return STAGE_FACT[stage_no]
+        txt = STAGE_FACT[stage_no]
+        if DEAD.outdoors(sim, sim.pos):
+            txt = txt.replace("viele Fliegen im Raum", "viele Fliegen in der Luft")
+        return txt
     if len(group) > 1:
         return {1: "Sie liegen da, als würden sie schlafen.", 2: "Sie sind steif und kalt."}[stage_no]
     m = sim.corpse_member(group[0]) if group else None
@@ -596,7 +613,7 @@ def state_facts(sim):
         band = 0 if not w else 1 + int(room_smell(sim, sim.pos) >= 0.3) + int(
             room_smell(sim, sim.pos) >= 0.6)
         if band and sim.__dict__.get("smell_told") != band:
-            facts.append(f"Im Raum liegt {w}.")
+            facts.append(f"{'In der Luft' if DEAD.outdoors(sim, sim.pos) else 'Im Raum'} liegt {w}.")
         sim.__dict__["smell_told"] = band
     if sim.__dict__.get("nausea", 0.0) > 0.5 and not sim.__dict__.get("nausea_told"):
         facts.append("Dir ist übel.")

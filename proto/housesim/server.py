@@ -454,9 +454,8 @@ class Session:
             st = BODIES.body_stage(sim, oid)
             geo = w.cont_geo.get(o.get("cont")) if o.get("cont") else None
             frame, level = self.layout.frame_of(o["node"]), self.layout.level_of(o["node"])
-            if geo:                                    # im Fahrzeug: an dessen Stelle
-                rx, ry, rw, rh = geo["rect"]
-                tile, frame, level = (rx + rw // 2, ry + rh // 2), geo["frame"], geo["level"]
+            if geo:                                    # Fahrzeug-Toter: neben der Fahrertuer (#109)
+                tile, frame, level = DEAD.beside_vehicle(geo["rect"]), geo["frame"], geo["level"]
             else:
                 tile = self.layout.object_tile(oid, o["node"],
                                                near_bed=bool(m and m.relation == "partner"))

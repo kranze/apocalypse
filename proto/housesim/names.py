@@ -34,6 +34,9 @@ DE_ITEM = {
     "pliers": "Zange", "work_gloves": "Arbeitshandschuhe", "face_mask": "Atemschutzmaske", "first_aid_kit": "Erste-Hilfe-Set",
     "lighter": "Feuerzeug", "blanket": "Decke", "bed_sheet": "Bettlaken",
     "shopping_cart": "Einkaufswagen",
+    "warning_triangle": "Warndreieck", "safety_vest": "Warnweste", "sunglasses": "Sonnenbrille",
+    "parking_disc": "Parkscheibe", "phone_cable": "Handy-Ladekabel",
+    "charging_cable": "Ladekabel (Typ 2)", "car_key": "Autoschluessel",
 }
 DE_OTYPE = {
     "fridge": "Kuehlschrank", "kitchen_cabinet": "Kuechenschrank", "kitchen_counter":
