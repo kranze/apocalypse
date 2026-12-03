@@ -19,7 +19,14 @@ const V_MIN = 8; // sichtbare Meter (Breite) bei maximalem Zoom
 const V_MAX = 300; // ... bei minimalem Zoom; seit der Hex-Welt deutlich weiter (Gesamtkarte G darf darueber hinaus)
 const ROOF_FADE_V = 16; // unterhalb dieser Sichtbreite (m) verschwinden alle Daecher
 const WALK_MS = 1.4; // Gehtempo (m/s)
-const RUN_MS = 3; // Laufen mit Shift (m/s)
+const RUN_MS = 4.5; // Laufen mit Shift bzw. per Doppelklick (m/s)
+const CLICK_MAX_MS = 6; // Klick-Wege: Hoechsttempo auf langen Strecken (m/s)
+const CLICK_ZONE_M = 8; // Restweg (m), unterhalb dessen Klick-Wege im Gehtempo bleiben
+const CLICK_ACCEL = 3; // Beschleunigung auf Klick-Wegen (m/s^2)
+const CLICK_DECEL = 3; // Abbremsen zum Ziel hin (m/s^2): bestimmt, ab wann gebremst wird
+const DBLCLICK_MS = 300; // Doppelklick auf den Boden: zweiter Klick innerhalb dieser Zeit ...
+const DBLCLICK_PX = 24; // ... und innerhalb dieses Abstands (Bildschirmpixel)
+const STEP_SPEED_MAX = 3; // Schrittfrequenz waechst mit dem Tempo bis zu diesem Faktor
 const STEP_HZ = 3.5; // Schrittwechsel Stand/Gehen
 const CLICK_PX = 6; // Bewegung unterhalb dieser Strecke gilt als Klick, nicht als Ziehen
 const SCRIPT_MS = 2.2; // Tempo bei vom Sim-Kern angeordneten Wegen (Freitext-Bewegung, m/s)
@@ -150,6 +157,9 @@ export class WorldScene extends Phaser.Scene {
   private syncLevel = 0; // Ebene dieser Kachel (#83)
   private synced = false; // erst nach dem ersten teleport() (Spielstart/Weiterspielen) an den Server melden
   private curKey = 'out';
+  private runClick = false; // Doppelklick: Klick-Weg im Renntempo
+  private clickMs = WALK_MS; // aktuelles Tempo auf Klick-Wegen (m/s)
+  private lastClick = { t: -1e9, x: 0, y: 0 }; // fuer die Doppelklick-Erkennung
   private scripted = false; // Weg wurde vom Sim-Kern angeordnet (kein Rueckmelden)
 
   constructor(private world: World, private assets: AssetIndex) {
@@ -215,6 +225,7 @@ export class WorldScene extends Phaser.Scene {
       if (this.buildTool && document.body.classList.contains('playing') && this.buildTool(Math.floor(wx / TILE_W), Math.floor(wy / TILE_W))) return;
       const hit = document.body.classList.contains('playing') ? this.objectAt(wx, wy) : null;
       if (hit && this.onObject) {
+        this.lastClick.t = -1e9;
         const ev = p.event as MouseEvent;
         return this.onObject(hit, ev.clientX, ev.clientY);
       }
@@ -225,6 +236,10 @@ export class WorldScene extends Phaser.Scene {
         return;
       }
       this.walkTo(loc.f, loc.x, loc.y);
+      const now = performance.now();
+      const dbl = now - this.lastClick.t < DBLCLICK_MS && Math.hypot(p.x - this.lastClick.x, p.y - this.lastClick.y) < DBLCLICK_PX;
+      this.lastClick = dbl ? { t: -1e9, x: 0, y: 0 } : { t: now, x: p.x, y: p.y };
+      if (dbl && this.path.length) this.runClick = true;
       this.onGround?.();
     });
     this.input.keyboard!.on('keydown-H', () => this.gotoStart());
@@ -482,6 +497,7 @@ export class WorldScene extends Phaser.Scene {
     if (!r) return this.showHint('Dorthin kommt man nicht');
     if (Math.hypot(r.goal[0] - ta, r.goal[1] - tb) > 1.5) this.showHint('Naechste erreichbare Stelle');
     this.scripted = false;
+    this.runClick = false;
     this.path = r.steps;
     if (!this.path.length) this.path = [{ f, x: r.goal[0] + 1, y: r.goal[1] + 1 }];
   }
@@ -877,6 +893,28 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** Restweg des Klick-Pfads in Metern (Weltabstand, Portal-Spruenge eingerechnet). */
+  private pathRemainM(): number {
+    let [px, py] = this.figWorld();
+    let tot = 0;
+    for (const s of this.path) {
+      const [tx, ty] = this.grids.toWorld(s.f, s.x, s.y);
+      tot += Math.hypot(tx - px, ty - py);
+      px = tx;
+      py = ty;
+    }
+    return tot * this.world.tileM;
+  }
+
+  /** Tempo auf Klick-Wegen: waechst weich mit dem Restweg, bremst vor dem Ziel; `run` setzt ein Mindesttempo. */
+  private clickSpeed(dtS: number, run: boolean): number {
+    const r = this.pathRemainM();
+    let target = Math.min(CLICK_MAX_MS, Math.sqrt(WALK_MS * WALK_MS + 2 * CLICK_DECEL * Math.max(0, r - CLICK_ZONE_M)));
+    if (run) target = Math.max(target, Math.min(RUN_MS, Math.sqrt(WALK_MS * WALK_MS + 2 * CLICK_DECEL * Math.max(0, r - 2))));
+    const v = target < this.clickMs ? target : Math.min(target, this.clickMs + CLICK_ACCEL * dtS);
+    return Math.max(WALK_MS, v);
+  }
+
   /** Figur fortschreiben (zeitbasiert): WASD/Pfeile haben Vorrang vor dem Klick-Pfad. */
   private moveFigure(dt: number): void {
     if (this.driving) {
@@ -895,6 +933,7 @@ export class WorldScene extends Phaser.Scene {
       this.path = [];
       this.arrive = null;
       this.scripted = false;
+      this.runClick = false;
       const l = Math.hypot(vx, vy);
       const ux = vx / l, uy = vy / l; // Eingabe in Weltrichtung (Bildschirm)
       // im gedrehten Grundstueck: Eingabevektor um -Winkel in den Frame drehen, dann die lokale Kollision
@@ -909,6 +948,10 @@ export class WorldScene extends Phaser.Scene {
       this.tryPortal(ux, uy);
     } else if (this.path.length) {
       let left = d * (this.scripted ? SCRIPT_MS / WALK_MS : 1);
+      if (!this.scripted) {
+        this.clickMs = this.clickSpeed(Math.min(dt, 100) / 1000, k.SHIFT.isDown || this.runClick);
+        left = ((this.clickMs / this.world.tileM) * Math.min(dt, 100)) / 1000;
+      }
       while (left > 0 && this.path.length) {
         const s = this.path[0];
         if (s.hop) {
@@ -948,7 +991,9 @@ export class WorldScene extends Phaser.Scene {
     }
     // Blickwinkel weich nachfuehren (kuerzester Weg)
     this.shown += Phaser.Math.Angle.Wrap(this.heading - this.shown) * (1 - Math.exp(-dt / 55));
-    this.stepPhase = moved ? this.stepPhase + (dt / 1000) * STEP_HZ : 0;
+    if (!this.path.length) this.clickMs = WALK_MS;
+    const stepK = !(vx || vy) && !this.scripted && this.path.length ? Math.min(STEP_SPEED_MAX, this.clickMs / WALK_MS) : 1;
+    this.stepPhase = moved ? this.stepPhase + (dt / 1000) * STEP_HZ * stepK : 0;
     const c = this.center();
     this.props.placeFigure(c.x, c.y, this.shown, moved, this.stepPhase);
     this.world.player = [Math.round(this.fx - 1), Math.round(this.fy - 1)];
