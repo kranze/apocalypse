@@ -152,7 +152,8 @@ async function main(): Promise<void> {
     onSubmit: (t) => {
       ui.you(t);
       ui.busy(true);
-      void queue(async () => {
+      // erst die eigene Position melden (eigener Queue-Eintrag), dann der Zug - sonst gilt die alte Kachel
+      void scene.flushSync().then(() => queue(async () => {
         try {
           const r = await api.act(t);
           ui.busy(false);
@@ -164,7 +165,7 @@ async function main(): Promise<void> {
           ui.busy(false);
           ui.system(`Fehler: ${(e as Error).message}`);
         }
-      });
+      }));
     },
   });
 
@@ -175,7 +176,8 @@ async function main(): Promise<void> {
       run: (optionId, label) => {
         ui.you(label);
         ui.busy(true);
-        void queue(async () => {
+        // erst die Ankunft melden (eigener Queue-Eintrag), dann die Aktion - sonst gilt die alte Kachel
+        void scene.flushSync().then(() => queue(async () => {
           try {
             const r = await api.interactDo(optionId);
             ui.busy(false);
@@ -188,7 +190,7 @@ async function main(): Promise<void> {
             ui.busy(false);
             ui.system(`Fehler: ${(e as Error).message}`);
           }
-        });
+        }));
       },
       prefill: (text) => ui.prefill(text),
       useMode: (label) => scene.setUseMode(label),

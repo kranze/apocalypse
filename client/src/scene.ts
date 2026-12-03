@@ -66,6 +66,19 @@ export class WorldScene extends Phaser.Scene {
     return this.syncBusy || this.cellId !== this.syncCell;
   }
 
+  /** Vor einer Aktion: laufende Positionsmeldung abwarten und die aktuelle Kachel melden, damit der Sim-Kern
+   *  die Aktion an der echten Position ausfuehrt und keine veraltete Kachel zurueckmeldet (sonst laeuft die
+   *  Figur nach der Aktion dorthin zurueck). Bricht nach `maxMs` ab. */
+  async flushSync(maxMs = 3000): Promise<void> {
+    const t0 = performance.now();
+    const idle = async () => {
+      while (this.syncBusy && performance.now() - t0 < maxMs) await new Promise((r) => setTimeout(r, 25));
+    };
+    await idle();
+    if (!this.path.length) this.checkSync(false);
+    await idle();
+  }
+
   /** Liegt die vom Server gemeldete Position (Zelle, Kachel, Welt-Raster) nahe an der Figur? */
   closeTo(cell: string | null, tile: Tile, frame: FrameId, tol = 8): boolean {
     const L = this.layers.get(cell ?? '');
