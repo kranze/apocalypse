@@ -42,10 +42,10 @@ def player_m(sess):
     return cw.frame.tile_to_m(cw.export(sess.cell)["cell"]["origin_tile"], (float(tile[0]), float(tile[1])))
 
 
-def full_status(sess):
-    """Fahrstatus plus Ladepunkte in der Naehe der Figur (#104)."""
+def full_status(sess, vid=None):
+    """Fahrstatus plus Ladepunkte in der Naehe der Figur (#104); ``vid`` = angeklicktes Fahrzeug."""
     at = player_m(sess)
-    out = DR.status(sess.sim, at)
+    out = DR.status(sess.sim, at, vid)
     if out.get("available"):
         out["chargers"] = CH.status(sess.sim, at)["chargers"]
     return out
@@ -146,10 +146,10 @@ def register(app, holder, need, persist):
             raise
 
     @app.get("/api/drive")
-    def drive_status():
+    def drive_status(vehicle: str | None = None):
         s = need()
         with s.lock:
-            return guard(lambda: full_status(s))
+            return guard(lambda: full_status(s, vehicle))
 
     @app.post("/api/drive/plan")
     def drive_plan(req: DriveReq):

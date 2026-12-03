@@ -17,7 +17,7 @@ export interface DriveStart {
 }
 export interface DriveVehicle {
   id: string; type: string; unit: 'l' | 'kwh'; capacity: number; level: number | null; amount: number | null;
-  locked: boolean; wired: boolean; stuck: boolean; flat: boolean | null; dist_m?: number;
+  locked: boolean; key_in?: boolean; wired: boolean; stuck: boolean; flat: boolean | null; dist_m?: number;
   start?: DriveStart; pumps?: string[]; seats?: number; cargo_kg?: number;
   mine?: boolean; garage?: boolean;
 }
@@ -70,7 +70,7 @@ async function jpost<T>(url: string, body: unknown): Promise<T> {
 }
 
 export const driveApi = {
-  status: () => jget<DriveStatus>('/api/drive'),
+  status: (vehicle?: string) => jget<DriveStatus>(vehicle ? `/api/drive?vehicle=${encodeURIComponent(vehicle)}` : '/api/drive'),
   plan: (t: DriveTarget, mode?: DriveMode) => jpost<DrivePlan>('/api/drive/plan', { ...t, mode }),
   go: (t: DriveTarget, mode: DriveMode) => jpost<DriveGo>('/api/drive/go', { ...t, mode }),
   act: (what: 'enter' | 'breakin' | 'hotwire' | 'jump' | 'refuel' | 'unstick' | 'leave' | 'charge', body: Record<string, unknown> = {}) =>
@@ -137,7 +137,7 @@ export class DrivePanel {
     this.vid = vid;
     let s: DriveStatus;
     try {
-      s = await driveApi.status();
+      s = await driveApi.status(vid);
     } catch (e) {
       this.msg(`Fahrzeug-Zustand nicht verfügbar: ${(e as Error).message}`);
       return;
@@ -168,10 +168,12 @@ export class DrivePanel {
     const inV = !!s.in_vehicle && v !== null;
     if (v) {
       const st = v.start;
-      const bits = [`Tank/Akku: ${fuelText(v)}`];
-      if (v.locked) bits.push('verschlossen');
+      const bits = [`${vehicleName(v.type)}`, `${v.unit === 'kwh' ? 'Akku' : 'Tank'}: ${fuelText(v)}${v.level !== null ? ` (${Math.round(v.level * 100)} %)` : ''}`];
+      bits.push(v.locked ? 'verschlossen' : 'unverschlossen');
       if (v.wired) bits.push('kurzgeschlossen');
+      else if (v.key_in) bits.push('Schlüssel steckt');
       else if (st?.key) bits.push('Schlüssel vorhanden');
+      else bits.push('kein Schlüssel');
       if (v.flat) bits.push('Starterbatterie leer');
       if (v.stuck) bits.push('festgefahren');
       if (s.passengers) bits.push(`${s.passengers} Mitfahrer`);
@@ -188,7 +190,7 @@ export class DrivePanel {
     const st = v?.start;
     if (!inV) {
       btn('Einsteigen', 'In das Fahrzeug steigen', () => void this.act('enter'));
-      if (st?.locked) btn('Aufbrechen', 'Scheibe einschlagen (laut, braucht Werkzeug)', () => void this.act('breakin'), !st.can_break_in);
+      if (st?.locked) btn('Aufbrechen', st.can_break_in ? 'Scheibe einschlagen (laut)' : 'Braucht Werkzeug; ohne Werkzeug: Fahrzeug anklicken, Objektmenü „Scheibe einschlagen“', () => void this.act('breakin'), !st.can_break_in);
     } else {
       if (!st?.key && !st?.wired) btn('Kurzschließen', `Werkzeug und Geschick (Chance ca. ${Math.round((st?.p_hotwire ?? 0) * 100)} %)`, () => void this.act('hotwire'), !st?.can_hotwire);
       if (v?.stuck) btn('Freischaufeln', 'Festgefahrenes Fahrzeug befreien', () => void this.act('unstick'));

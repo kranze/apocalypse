@@ -781,6 +781,8 @@ class Sim:
                 out.append((item, r.randint(lo, hi)))
         veh = CAT.is_vehicle_tag(c.tag)              # Fahrzeug: kleine Fundstelle mit Kappen (#95)
         if veh:
+            if tag in ("car", "car_electric"):      # Pkw: Mischung je Fahrzeug, nur die eigene Tabelle (#109)
+                r.shuffle(out)
             out = [(i, min(n, CAT.VEH_MAX_QTY)) for i, n in out][:CAT.VEH_TOTAL_STACKS]
         if cid == self.world.key_container:
             out.append(("cellar_key", 1))
@@ -788,7 +790,8 @@ class Sim:
             out = []
             self.stats["looted_containers"] += 1
         db = []
-        if not self.legacy_only and not self._looted(cid):   # Objekt-DB (#74) ergaenzt den Grundstock
+        if not self.legacy_only and not self._looted(cid) and tag not in ("car", "car_electric"):
+            # Objekt-DB (#74) ergaenzt den Grundstock (Pkw nicht: sonst Werkstatt-Beute, #109)
             db = CAT.contents_for(self.seed, self.world, cid)
             if veh:
                 db = [(i, min(n, CAT.VEH_MAX_QTY), st)
@@ -841,6 +844,9 @@ class Sim:
             return self._fail("open", args, "Behaelter ist nicht hier")
         if target in self.contents:
             return self._fail("open", args, "bereits geoeffnet")
+        if DRIVE.vehicle_locked(self, target):          # verschlossenes Fahrzeug (#109)
+            return self._fail("open", args, "das Fahrzeug ist verschlossen: erst aufbrechen "
+                                            "oder mit dem Schluessel aufschliessen")
         minutes = float(IT.OPEN_MIN.get(c.otype, IT.DEFAULT_OPEN_MIN))
         self._advance(minutes, "search")
         if not self.alive:
@@ -985,6 +991,8 @@ class Sim:
         args = (access, tool)
         if not self.alive:
             return self._fail("force", args, "tot")
+        if str(access).startswith("veh:"):             # Fahrzeug aufbrechen (#109)
+            return DRIVE.force_vehicle(self, access[4:], tool)
         lk = LOCKS.get(access)
         if lk is None or access not in self.locks:
             return self._fail("force", args, "unbekannter Zugang")

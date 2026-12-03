@@ -78,6 +78,10 @@ ITEMS = {
     "blanket": dict(mass=1.2, cover=True),
     "bed_sheet": dict(mass=0.5, cover=True),
     "shopping_cart": dict(mass=8.0, cap=25.0, cart=True),
+    # Fahrzeug-Innenraum (#109)
+    "warning_triangle": dict(mass=0.8), "safety_vest": dict(mass=0.2), "sunglasses": dict(mass=0.05),
+    "parking_disc": dict(mass=0.03), "phone_cable": dict(mass=0.1),
+    "charging_cable": dict(mass=2.5, cable="type2"),
     "house_key": dict(mass=0.02, key="garage"),
     "cellar_key": dict(mass=0.02, key="cellar"),
     # Krimskrams (Ballast)
@@ -209,6 +213,18 @@ for _k in ("kiosk_shelf", "gas_station_shelf"):
 from ..worldgen.osmworld import vehicles as _VEH
 for _t, _tab in _VEH.LOOT.items():
     LOOT[_t] = [(i, lo, hi, .35) for (i, lo, hi) in _tab]
+# Pkw (#109): Innenraum (Handschuhfach/Ablage) und Kofferraum je Fahrzeug unterschiedlich (die
+# Auswuerfelung ist je Behaelter-ID deterministisch); E-Autos haben meist ein Typ-2-Ladekabel.
+_CABIN = [("first_aid_kit", 1, 1, .4), ("warning_triangle", 1, 1, .45), ("safety_vest", 1, 2, .4),
+          ("bottled_water", 1, 1, .3), ("snacks", 1, 1, .25), ("sunglasses", 1, 1, .3),
+          ("umbrella", 1, 1, .25), ("parking_disc", 1, 1, .3), ("blanket", 1, 1, .15),
+          ("phone_cable", 1, 1, .3), ("flashlight", 1, 1, .1), ("lighter", 1, 1, .08)]
+_TRUNK = [("canned_food", 1, 2, .08), ("pasta", 1, 1, .06), ("bread", 1, 1, .05),
+          ("chocolate", 1, 2, .06), ("bottled_water", 1, 3, .1),               # Einkauf
+          ("screwdriver", 1, 1, .08), ("wrench", 1, 1, .08), ("pliers", 1, 1, .05),
+          ("work_gloves", 1, 1, .08), ("rope", 1, 1, .05)]                      # Werkzeug
+LOOT["car"] = _CABIN + _TRUNK + [("fuel_canister", 1, 1, .06)]
+LOOT["car_electric"] = [("charging_cable", 1, 1, .85)] + _CABIN + _TRUNK
 # Taschen und Geldbeutel der Toten (#94, dead.py); mehr als Kleinkram gibt es nicht
 LOOT["corpse_wallet"] = [("coins", 1, 20, .7), ("banknotes", 1, 5, .5)]
 LOOT["corpse_bag"] = [("lighter", 1, 1, .25), ("snacks", 1, 1, .2), ("painkillers", 1, 1, .2),

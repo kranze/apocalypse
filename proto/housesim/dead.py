@@ -85,13 +85,21 @@ def _spec(w, sid, node, died_at, kind, bld=None, cont=None):
     return spec
 
 
-def _bag(w, spec, rect=None):
-    """Taschen/Geldbeutel neben der Leiche als Behaelter (Inhalt lazy beim Oeffnen)."""
+def beside_vehicle(rect):
+    """Kachel der Leiche eines Fahrzeug-Toten (#109): neben der Fahrertuer (links, mittig), damit
+    sie die Fahrzeugmitte (Klickziel) nicht verdeckt. ``rect`` = Fahrzeug (x, y, w, h)."""
+    rx, ry, rw, rh = rect
+    return (rx - 2, ry + rh // 2)
+
+
+def _bag(w, spec, rect=None, force=False):
+    """Taschen/Geldbeutel neben der Leiche als Behaelter (Inhalt lazy beim Oeffnen). ``force``:
+    mindestens der Geldbeutel (Fahrer hat Schluessel und Papiere dabei, #109)."""
     r = random.Random(f"{w.seed}|bag|{spec['id']}")
     node = w.nodes[spec["node"]]
     made = False
     for (otype, tag, name), p in zip(BAG_KINDS, (P_WALLET, P_BAG)):
-        if r.random() >= p:
+        if r.random() >= p and not (force and otype == "wallet"):
             continue
         cid = f"bag~{spec['id'][7:]}~{otype}"
         w.add_container(Container(cid, spec["node"], otype, tag, otype, name=name))
@@ -222,7 +230,11 @@ def _place_vehicle(w, c, cid, sid, died_at, touched):
     cont = w.containers[cid]
     geo = w.cont_geo.get(cid)
     sp = _spec(w, sid, cont.node, died_at, "vehicle", None, cid)
-    _bag(w, sp, rect=geo["rect"] if geo else None)
+    rect = None
+    if geo:                                      # Tasche/Geldbeutel neben der Leiche, nicht auf dem Auto
+        bx, by = beside_vehicle(geo["rect"])
+        rect = [bx - 2, by, 2, 1]
+    _bag(w, sp, rect=rect, force=True)
     touched.add(cont.node)
 
 
@@ -241,6 +253,23 @@ def spawn_corpse(sim, spec):
     sim.obj_state[oid] = {"zustand": "unberuehrt"}
     BODIES.init_corpse_state(sim, oid, died_at=spec["died_at"],
                              indoor=sim.world.nodes[node].kind == "room")
+    if spec.get("cont"):
+        _driver_key(sim, spec)
+
+
+P_DRIVER_KEY = 0.85          # der tote Fahrer hat den Fahrzeugschluessel meist bei sich (#109)
+
+
+def _driver_key(sim, spec):
+    """Schluessel des Fahrzeugs in den Geldbeutel/die Tasche des Toten legen (nur vorgemerkt; entsteht
+    beim Oeffnen, Ledger-Quelle ``vehicle_key``)."""
+    from . import drive as DR
+    if random.Random(f"{sim.seed}|dead|vkey|{spec['id']}").random() >= P_DRIVER_KEY:
+        return
+    bags = sorted(c for c, b in sim.world.dead_bags.items() if b == spec["id"])
+    if bags:
+        bags.sort(key=lambda c: not c.endswith("~wallet"))
+        DR.key_to_corpse(sim, spec["cont"], bags[0])
 
 
 def spawn_pet(sim, spec):
