@@ -650,7 +650,8 @@ export class WorldScene extends Phaser.Scene {
     // Tueren/Fenster: nie hinlaufen. Die Trefferflaeche liegt auf der Schwelle; wer ihre Mitte ansteuert, wechselt
     // den Raum (Sync), und die gewaehlte Option ("durch die Tuer nach X") ist dann weg (409). Der Sim-Kern laeuft
     // selbst hin, der Client folgt nach dem Ergebnis.
-    if (o.ref.kind === 'door' || o.ref.kind === 'window') return done();
+    if (o.ref.kind === 'door') return done();
+    if (o.ref.kind === 'window') return this.walkToWindow(b, done);
     if (!b || !o.tile || b.c) return done(); // ohne Position bzw. in einer Nachbarzelle: der Sim-Kern laeuft selbst hin
     // Naehe im Raster der Trefferflaeche pruefen (Figur im selben Frame: lokal; Welt-Ziel: Weltposition)
     const [nx, ny] = b.f === this.fFrame ? [this.fx, this.fy] : this.figWorld();
@@ -659,6 +660,37 @@ export class WorldScene extends Phaser.Scene {
     this.path = [];
     this.walkTo(b.f, b.x + b.w / 2, b.y + b.h / 2);
     if (!this.path.length) return done(); // kein Weg gefunden (walkTo zeigt den Hinweis)
+    this.arrive = done;
+  }
+
+  /** Fenster: vor das Fenster laufen, auf der Seite der Figur (gleicher Bereichsschluessel), nie durch die Schwelle. */
+  private walkToWindow(b: Box | null, done: () => void): void {
+    if (!b || b.c) return done();
+    const nav = this.grids.navOf(b.f);
+    const key = this.keyAt(this.fFrame, this.world.player);
+    const [wx, wy] = this.figWorld();
+    const cheb = (x: number, y: number): number => Math.max(b.x - x, x - (b.x + b.w), b.y - y, y - (b.y + b.h), 0);
+    let best: [number, number] | null = null;
+    let bd = Infinity;
+    const x0 = Math.max(0, Math.floor(b.x) - 4), x1 = Math.min(nav.n - 2, Math.ceil(b.x + b.w) + 3);
+    const y0 = Math.max(0, Math.floor(b.y) - 4), y1 = Math.min(nav.h - 2, Math.ceil(b.y + b.h) + 3);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (!nav.clear[y * nav.n + x]) continue;
+        const d = cheb(x + 1, y + 1);
+        if (d < 1 || d > 3) continue;
+        if (this.keyAt(b.f, [x, y]) !== key) continue;
+        const [tx, ty] = this.grids.toWorld(b.f, x + 1, y + 1);
+        const dist = Math.hypot(tx - wx, ty - wy);
+        if (dist < bd) { bd = dist; best = [x, y]; }
+      }
+    }
+    if (!best) return done();
+    const [nx, ny] = b.f === this.fFrame ? [this.fx, this.fy] : [wx, wy];
+    if (b.f === this.fFrame && Math.hypot(nx - (best[0] + 1), ny - (best[1] + 1)) < 1.5) return done();
+    this.path = [];
+    this.walkTo(b.f, best[0] + 1, best[1] + 1);
+    if (!this.path.length) return done();
     this.arrive = done;
   }
 
