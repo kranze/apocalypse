@@ -439,7 +439,8 @@ def test_social_media_action_works_without_technical_rejection(tmp_path):
     assert "Weltweit-Feed" in txt and "Profil " in txt
     assert "nicht erlaubt" not in txt and "Abfrage" not in txt
     assert g.sim.devices["phone"]["battery"] < b0 and g.sim.t > 0
-    assert "Handlung social_media" in "\n".join(lines_of(g.chron))
+    log = "\n".join(lines_of(g.chron))
+    assert "Soziale Medien ansehen" in log and "social_media" not in log  # #108: keine internen IDs
 
 
 def test_social_media_offline_text_is_plain(tmp_path):
