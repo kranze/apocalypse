@@ -70,6 +70,9 @@ LEGACY_MAP = {
     "water_boiled": None, "water_purified": None, "water_filter": None,
     "purification_tablets": None, "hydrant_key": None, "standpipe": None,
     "solar_inverter": None, "transfer_switch": None,
+    # Fahrzeug-Innenraum (#109): ohne Katalog-Gegenstueck, Spielwerte aus items.py
+    "charging_cable": None, "warning_triangle": None, "safety_vest": None, "sunglasses": None,
+    "parking_disc": None, "phone_cable": None,
 }
 # DB-Eintraege, die ein Altgegenstand abdeckt, werden NICHT zusaetzlich gezogen (Grundstock)
 LEGACY_COVERED = frozenset(v for v in LEGACY_MAP.values() if v)
